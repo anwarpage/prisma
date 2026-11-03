@@ -1,0 +1,111 @@
+# Software Requirements Specification (SRS)
+**Nama Sistem:** PRISMA (*Pengelolaan Riwayat, Informasi, dan Sistem Manajemen Magang Adaptif*)  
+**Instansi:** Badan Pusat Statistik (BPS) Kabupaten Banjar  
+**Versi Dokumen:** 1.0 (Living Document — *Subject to Iterative Feedback*)  
+**Arsitektur Utama:** Next.js (Frontend & Core Web API) + Python FastAPI (AI/ML Microservice) + PostgreSQL + Docker  
+
+---
+
+## 1. Functional Requirements (FR)
+
+Kebutuhan fungsional dikelompokkan berdasarkan modul utama sistem:
+
+### 1.1 Autentikasi & Manajemen Peran (RBAC)
+* **FR-AUTH-01:** Sistem harus menyediakan halaman autentikasi (Login/Logout) menggunakan kredensial email/NIP/NIM dan *password*.
+* **FR-AUTH-02:** Sistem harus membedakan hak akses ke dalam 3 hirarki peran:
+  1. `INTERN` (Anak Magang)
+  2. `MENTOR` (Admin / Pembimbing BPS)
+  3. `SUPER_ADMIN` (Kepala BPS)
+* **FR-AUTH-03:** Sistem harus membatasi pembuatan akun `INTERN` dan `MENTOR` hanya oleh pengguna berlevel `MENTOR` (Admin Pengelola) atau `SUPER_ADMIN` (tidak ada registrasi publik bebas).
+
+### 1.2 Manajemen Biodata, Riwayat, & Pengelompokan Magang
+* **FR-DATA-01:** Sistem harus dapat menyimpan, menampilkan, mengubah, dan menghapus (CRUD) data peserta magang yang mencakup: Nama Lengkap, NIM/NISN, Asal Universitas/Institusi, Jurusan/Program Studi, Jalur Masuk (`Kampus Mandiri` atau `Maganghub Kemnaker`), Tanggal Mulai, Tanggal Selesai, Lama Magang (terhitung otomatis dalam hari/bulan), Mentor Pembimbing, dan Judul/Deskripsi Proyek Magang.
+* **FR-DATA-02:** Sistem harus menyediakan fitur pengelompokan (*grouping*) dan penyaringan (*filtering*) daftar peserta berdasarkan **Universitas**, **Jurusan**, **Tahun/Periode**, **Jalur Masuk**, dan **Mentor Pembimbing**.
+* **FR-DATA-03:** Sistem harus menampilkan informasi kapasitas tampung magang aktif saat ini untuk membantu Admin menentukan ketersediaan kuota penerimaan jalur mandiri.
+
+### 1.3 Manajemen Arsip Surat & Projek
+* **FR-ARCH-01:** Sistem harus mengizinkan Admin (`MENTOR`) mengunggah file **Surat Pengajuan/Pengantar Magang** (format PDF) dan mengaitkannya dengan satu atau lebih peserta magang dalam satu pengajuan.
+* **FR-ARCH-02:** Sistem harus menyimpan metadata surat (Nomor Surat, Tanggal Surat, Asal Instansi, File Path) agar mudah dicari kembali sebagai arsip digital.
+* **FR-ARCH-03:** Sistem harus mengizinkan `INTERN` maupun `MENTOR` mendokumentasikan **Proyek Akhir Magang** (Judul Projek, Deskripsi Singkat, Tautan Repositori/Hasil, atau File Laporan).
+
+### 1.4 Sistem Evaluasi & Review Dua Arah (*Two-Way Review*)
+* **FR-REV-01:** Sistem harus menyediakan formulir penilaian dari `MENTOR` kepada `INTERN` bimbingannya (mencakup skor numerik/rubrik dan ulasan teks).
+* **FR-REV-02:** Sistem harus menyediakan formulir penilaian/umpan balik dari `INTERN` kepada `MENTOR` pembimbingnya (mencakup rating dan ulasan teks).
+* **FR-REV-03 (Isolasi Privasi Mentor):** Pengguna dengan peran `MENTOR` **hanya boleh** melihat dan mengelola *review* dua arah yang melibatkan dirinya dan anak magang bimbingannya sendiri. Sistem wajib menolak akses `MENTOR` terhadap *review* milik mentor lain.
+* **FR-REV-04 (Visibilitas Anak Magang):** Pengguna dengan peran `INTERN` **hanya boleh** melihat *review* yang ditujukan kepadanya dan *review* yang ia tulis untuk mentornya sendiri.
+* **FR-REV-05 (Visibilitas Kepala BPS):** Pengguna dengan peran `SUPER_ADMIN` harus dapat melihat seluruh rekaman *review* dua arah dari semua mentor dan semua anak magang di BPS Kabupaten Banjar.
+
+### 1.5 Layanan Cerdas AI / Data Science (FastAPI Engine)
+* **FR-AI-01 (Smart Entity Normalization):** Saat pengguna memasukkan atau mengimpor nama Universitas dan Jurusan, sistem harus mendeteksi kemiripan teks (*fuzzy/semantic matching*) terhadap kamus data baku dan menormalisasi input anomali (contoh: `"ULM"`, `"Univ. Lambung Mangkurat"` $\rightarrow$ `"Universitas Lambung Mangkurat"`) sebelum disimpan.
+* **FR-AI-02 (Resume/CV Screening & Mentor Recommendation):** Untuk jalur seleksi (Maganghub Kemnaker) atau penempatan awal, sistem harus dapat mengekstrak teks dari CV (PDF), menghitung skor kecocokan (*compatibility score*) terhadap kebutuhan bidang/fungsi di BPS, serta merekomendasikan Mentor yang sesuai.
+* **FR-AI-03 (Review Sentiment & Summary Analytics):** Sistem harus menganalisis teks ulasan pada *review* dua arah untuk mengklasifikasikan sentimen (`Positif`, `Netral`, `Negatif`) dan menampilkannya pada *Executive Dashboard* Kepala BPS.
+
+---
+
+## 2. Non-Functional Requirements (NFR)
+
+| Kategori | ID | Spesifikasi Kebutuhan |
+| :--- | :--- | :--- |
+| **Performance** | **NFR-PERF-01** | Waktu respons halaman web (*page load* & operasi CRUD standar) tidak boleh melebihi **2 detik** pada jaringan lokal (LAN) kantor BPS. |
+| **Performance** | **NFR-PERF-02** | Waktu pemrosesan *endpoint* AI (ekstraksi PDF CV & perhitungan skor rekomendasi) tidak boleh melebihi **5–8 detik** per dokumen pada eksekusi CPU. |
+| **Reliability** | **NFR-REL-01** | Apabila *microservice* AI (FastAPI) sedang tidak aktif/*down*, aplikasi utama (Next.js) **harus tetap berjalan normal** (*graceful degradation*) sehingga staf tetap bisa menginput data secara manual. |
+| **Usability** | **NFR-USA-01** | Antarmuka pengguna (UI) harus responsif (nyaman diakses melalui PC Desktop maupun Laptop/Tablet pimpinan) dan menggunakan bahasa Indonesia yang jelas sesuai terminologi BPS. |
+| **Maintainability** | **NFR-MNT-01** | Seluruh komponen sistem (Web, AI API, Database) harus dikemas menggunakan **Docker Compose** agar mudah di-*deploy* dan dipelihara oleh tim IPDS BPS Kabupaten Banjar setelah masa magang berakhir. |
+
+---
+
+## 3. Data Requirements
+
+### 3.1 Entitas Data Utama
+1. **`users`**: Menyimpan kredensial dan role (`id`, `name`, `email`, `password_hash`, `role`, `created_at`).
+2. **`institutions` & `majors` (Master Data Baku)**: Menyimpan daftar standar nama Universitas/Sekolah dan Jurusan beserta daftar *alias*/singkatan anomalinya untuk referensi normalisasi AI.
+3. **`intern_profiles`**: Menyimpan detail anak magang (`user_id`, `nim`, `institution_id`, `major_id`, `admission_track` [MANDIRI/MAGANGHUB], `start_date`, `end_date`, `mentor_id`, `project_title`, `project_url`, `status`).
+4. **`internship_letters` (Arsip Surat)**: Menyimpan dokumen surat (`id`, `letter_number`, `sender_institution_id`, `file_path`, `upload_date`, relasi ke peserta).
+5. **`reviews` (Evaluasi Dua Arah)**: Menyimpan evaluasi (`id`, `intern_id`, `mentor_id`, `reviewer_role` [INTERN/MENTOR], `rating_score`, `comment_text`, `sentiment_label`, `created_at`).
+
+### 3.2 Format, Validasi, & Batas Dataset
+* **Format Dokumen Arsip & CV:** Wajib berformat `.pdf` dengan ukuran maksimal **5 MB** per file.
+* **Format Impor Massal (Opsional):** Mendukung `.xlsx` atau `.csv` untuk impor data peserta dari Maganghub Kemnaker.
+* **Validasi Tanggal:** `end_date` wajib lebih besar dari `start_date`.
+* **Validasi Entitas:** Nama universitas dan jurusan tidak disimpan sebagai *free-text* liar tanpa melalui proses pencocokan ke tabel *Master Data* (`institutions` & `majors`).
+
+---
+
+## 4. Interface & Integration Requirements
+
+### 4.1 User Interface (UI)
+* Dibangun menggunakan **Next.js (App Router)** dengan komponen modern (Tailwind CSS + shadcn/ui).
+* Menyediakan 3 *Layout/View* utama sesuai role:
+  1. **Executive View (Kepala BPS):** Grafik analitik, tabel rekapitulasi per kampus/jurusan, dan panel *monitoring* seluruh *review* dua arah.
+  2. **Workspace View (Mentor/Admin):** Tabel manajemen peserta, form unggah surat, panel *AI Resume Screening*, dan form evaluasi bimbingan.
+  3. **Portal View (Anak Magang):** Kartu profil, form dokumentasi projek, dan form *review* mentor.
+
+### 4.2 API & Internal Microservice Integration
+* **Komunikasi Next.js $\leftrightarrow$ PostgreSQL:** Menggunakan ORM (Prisma / Drizzle) melalui koneksi TCP internal Docker.
+* **Komunikasi Next.js $\leftrightarrow$ FastAPI (AI Service):** Menggunakan protokol HTTP REST API internal (`JSON` / `Multipart-Form-Data` untuk unggah PDF):
+  * `POST /api/v1/normalize-entity` $\rightarrow$ Menerima teks input kampus/jurusan mentah, mengembalikan entitas standar beserta skor kemiripannya (*confidence score*).
+  * `POST /api/v1/screen-resume` $\rightarrow$ Menerima file PDF CV, mengembalikan hasil ekstraksi *skill*, skor kecocokan, dan rekomendasi bidang/mentor.
+  * `POST /api/v1/analyze-review` $\rightarrow$ Menerima teks ulasan, mengembalikan label sentimen dan kata kunci utama.
+
+---
+
+## 5. Security & Privacy Requirements
+
+* **SEC-01 (Strict Row-Level Privacy on Reviews):** Pengecekan hak akses pembacaan data *review* **wajib dilakukan di sisi Server (Backend API/Server Actions)**, bukan sekadar disembunyikan di tampilan Frontend. Query database untuk role `MENTOR` wajib menyertakan klausa filter `WHERE mentor_id = current_user.id`.
+* **SEC-02 (Password & Session Security):** Kata sandi wajib di-*hash* menggunakan algoritma `bcrypt` atau `Argon2`. Sesi login dikelola menggunakan *HTTP-Only Cookie* / JWT terenkripsi.
+* **SEC-03 (Protected Document Storage):** File PDF surat pengantar dan CV tidak boleh disimpan di folder `public/` yang bisa diakses sembarangan lewat URL langsung tanpa autentikasi, melainkan disajikan melalui *protected route* yang memeriksa sesi login pengguna.
+* **SEC-04 (Internal Service Isolation):** Port milik PostgreSQL dan FastAPI hanya diekspos di dalam jaringan internal Docker (`docker network`), sehingga dari luar hanya port aplikasi web utama (Next.js / Reverse Proxy) yang dapat diakses.
+
+---
+
+## 6. Acceptance & Traceability Matrix
+
+Tabel berikut memetakan bagaimana setiap kebutuhan utama diverifikasi saat pengujian bersama mentor BPS (*User Acceptance Testing / UAT*):
+
+| ID Requirement | Fitur Terkait (PRD) | Kriteria Penerimaan (Acceptance Criteria) | Metode Verifikasi |
+| :--- | :--- | :--- | :--- |
+| **FR-DATA-01 & FR-ARCH-01** | F-01, F-02 | Admin berhasil menginput biodata peserta, NIM, lama magang, projek, dan mengunggah PDF surat pengajuan, serta data tampil di daftar riwayat. | *Demo & Functional Testing* |
+| **FR-DATA-02 & FR-AI-01** | F-03 | Saat diuji dengan input nama kampus yang berbeda penulisan (misal: *"ULM"* dan *"Universitas Lambung Mangkurat"*), sistem mendeteksi kemiripan dan mengelompokkannya ke dalam 1 grup universitas yang sama. | *Data Input Test* |
+| **FR-REV-01 s.d. FR-REV-05** | F-05 | 1. Anak magang & Mentor A bisa saling memberi dan melihat *review*.<br>2. Mentor B login dan **terbukti tidak bisa** melihat *review* Mentor A.<br>3. Kepala BPS login dan **terbukti bisa** melihat *review* Mentor A dan Mentor B. | *Role-Based Security Testing* |
+| **FR-AI-02** | F-04 | Saat diunggah sampel CV PDF pendaftar Maganghub, sistem menampilkan ringkasan keahlian dan rekomendasi penempatan dalam waktu `< 8 detik`. | *Integration Testing* |
+| **NFR-REL-01** | MVP | Saat container FastAPI dimatikan paksa, Admin tetap bisa menyimpan biodata dan surat secara manual tanpa terjadi *crash* pada web. | *Fault Tolerance Test* |
