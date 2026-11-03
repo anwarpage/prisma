@@ -1,4 +1,4 @@
-# Design System & Brand Guidelines
+# Brand Guidelines & Design System
 **Nama Sistem:** PRISMA (*by BPS Kabupaten Banjar*)  
 **Instansi:** Badan Pusat Statistik (BPS) Kabupaten Banjar  
 **Versi Dokumen:** 1.0  
@@ -82,12 +82,13 @@ Di dalam aplikasi PRISMA, terdapat kombinasi identitas **BPS Kabupaten Banjar** 
 
 ## 5. Dimana Menyimpan Data Desain Ini di Dalam Project?
 
-Agar seluruh halaman website otomatis konsisten (tanpa harus menghafal kode warna `#005596` berulang-ulang di setiap halaman), berikut adalah tempat penyimpanannya di struktur project **Next.js**:
+Agar seluruh halaman website otomatis konsisten (tanpa harus menghafal kode warna `#005596` berulang-ulang di setiap halaman), berikut adalah tempat penyimpanannya di struktur project `D:\prisma`:
 
 ```text
-d:\project_magang\
-├── docs\ atau root\
-│   └── design_system.md          <-- 1. Dokumen panduan ini (sebagai acuan dokumentasi)
+D:\prisma\
+├── docs\
+│   ├── brand_guidelines.md       <-- 1. Dokumen panduan ini (sebagai acuan dokumentasi)
+│   └── diagrams\                 <--    Folder penyimpanan file gambar diagram jika ada (.png/.svg)
 │
 └── prisma-web\ (Folder Project Next.js nantinya)
     ├── public\
