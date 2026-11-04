@@ -22,7 +22,9 @@ Seluruh dokumen spesifikasi dan rancangan arsitektur proyek ini dikelola dengan 
 ---
 
 ## 🛠️ Tech Stack Utama
-* **Frontend & Core Web Backend:** Next.js (App Router), TypeScript, Tailwind CSS, shadcn/ui, Prisma ORM
-* **AI & Data Science Microservice:** Python, FastAPI, Scikit-Learn (TF-IDF & Cosine Similarity), RapidFuzz (Entity Normalization), PyMuPDF
-* **Database:** PostgreSQL
+> Daftar rincian lengkap seluruh *library*, *package*, dan fungsinya dapat dilihat pada [**Bab 2 Technical Design Document (`docs/technical_design.md`)**](./docs/technical_design.md#2-daftar-lengkap-tech-stack-full-tech-stack-inventory).
+
+* **Frontend, SaaS Landing Page & Core Web Backend:** Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS, shadcn/ui, Recharts, Auth.js (NextAuth v5), Prisma ORM
+* **AI & Data Science Microservice:** Python 3.11+, FastAPI, Scikit-Learn (TF-IDF & Cosine Similarity), RapidFuzz (Entity Normalization), PyMuPDF (`fitz`), IndoNLP/Lexicon
+* **Database:** PostgreSQL 16
 * **Deployment & Infrastructure:** Docker & Docker Compose (Server Internal BPS Kabupaten Banjar)

@@ -34,7 +34,26 @@ flowchart LR
 
 ---
 
-## 2. Struktur Folder Repository (`D:\prisma`)
+## 2. Daftar Lengkap Tech Stack (Full Tech Stack Inventory)
+
+Tabel ini adalah acuan terpusat untuk seluruh teknologi, *framework*, dan *library* yang digunakan dalam proyek **PRISMA**:
+
+| Layer / Kategori | Teknologi / Library | Fungsi & Peran di PRISMA |
+| :--- | :--- | :--- |
+| **Frontend & SaaS UI** | **Next.js 15 (App Router)**, **React 19**, **TypeScript** | *Framework* utama untuk membangun *Public SaaS Landing Page* serta *Multi-Role Dashboard* yang cepat dan *type-safe*. |
+| **Styling & Design System** | **Tailwind CSS**, **shadcn/ui (Radix UI)**, **Lucide Icons** | Komponen antarmuka modern yang dikustomisasi dengan palet warna resmi BPS (`#005596`, `#6CBE45`, `#F7941E`). |
+| **Data Visualization** | **Recharts** | Menampilkan grafik statistik sebaran kampus/jurusan, kuota aktif, dan tren sentimen di *Executive Dashboard* Kepala BPS. |
+| **Core Web Backend & Auth** | **Next.js Server Actions**, **Auth.js (NextAuth v5)**, **bcrypt** | Menangani operasi CRUD bisnis utama, sesi login terenkripsi, serta *Server-Side RBAC Guard* untuk isolasi privasi *review*. |
+| **Database & ORM** | **PostgreSQL 16**, **Prisma ORM**, **Zod** | Penyimpanan relasional utama (7 tabel), migrasi skema otomatis, dan validasi skema input form di sisi server. |
+| **AI & DS Microservice** | **Python 3.11+**, **FastAPI**, **Uvicorn**, **Pydantic** | Layanan *microservice* REST API berkinerja tinggi khusus untuk menjalankan algoritma *Data Science & NLP*. |
+| **Entity Normalization (AI)** | **RapidFuzz** (*Levenshtein & Jaro-Winkler*) | Mendeteksi dan menstandarisasi anomali penulisan nama Universitas & Jurusan secara *real-time* saat entri/impor data. |
+| **Resume Screening (AI)** | **PyMuPDF (`fitz`)**, **Scikit-Learn** (*TF-IDF & Cosine Similarity*) | Mengekstrak teks PDF CV pendaftar Maganghub dan menghitung skor rekomendasi penempatan Mentor/Fungsi BPS berbasis CPU. |
+| **Sentiment Analytics (AI)** | **IndoNLP / InSet Lexicon**, **Pandas / NumPy** | Mengklasifikasikan sentimen ulasan (*Positif/Netral/Negatif*) dan mengekstrak kata kunci dari *review* dua arah. |
+| **DevOps & Deployment** | **Docker**, **Docker Compose** | Membungkus kontainer `web`, `ai-service`, dan `postgres` beserta *persistent volume* arsip PDF untuk server internal BPS. |
+
+---
+
+## 3. Struktur Folder Repository (`D:\prisma`)
 
 Seluruh kode sumber, layanan AI, dan dokumentasi disimpan dalam satu repositori terpadu (*Monorepo*) agar mudah dikelola di GitHub dan mudah di-*deploy* ke server BPS:
 
@@ -57,8 +76,14 @@ D:\prisma\
 │   ├── public\
 │   │   └── assets\logos\               # Logo BPS & PRISMA
 │   ├── src\
-│   │   ├── app\                        # Next.js App Router (Dashboard, Peserta, Arsip, Review)
-│   │   ├── components\                 # UI Components (shadcn/ui dengan tema Biru/Hijau/Oranye BPS)
+│   │   ├── app\
+│   │   │   ├── (marketing)\            # Public SaaS Landing Page (Hero, About, How to Use, FAQ)
+│   │   │   │   └── page.tsx
+│   │   │   ├── (auth)\                 # Halaman Autentikasi (/login)
+│   │   │   └── (dashboard)\            # Halaman Sistem Internal Terproteksi RBAC (Peserta, Arsip, Review)
+│   │   ├── components\
+│   │   │   ├── landing\                # Komponen SaaS Landing Page (Navbar Publik, Hero, Stepper How-to-Use)
+│   │   │   └── ui\                     # UI Components (shadcn/ui dengan tema Biru/Hijau/Oranye BPS)
 │   │   ├── lib\                        # Auth configuration, Prisma client, AI API client
 │   │   └── actions\                    # Server Actions (CRUD dengan proteksi RBAC ketat)
 │   └── Dockerfile
@@ -87,11 +112,11 @@ D:\prisma\
 
 ---
 
-## 3. Desain Pipeline Data Science & AI (FastAPI Engine)
+## 4. Desain Pipeline Data Science & AI (FastAPI Engine)
 
 Bagian ini merupakan nilai jual akademik dan teknis utama proyek magang kamu sebagai *Data Scientist / AI Engineer*:
 
-### 3.1 Pipeline 1: *Smart Entity Normalization* (Anti-Anomali Kampus & Jurusan)
+### 4.1 Pipeline 1: *Smart Entity Normalization* (Anti-Anomali Kampus & Jurusan)
 * **Tujuan:** Mencegah duplikasi nama kampus/jurusan akibat ketikan bebas atau impor Excel (misal: `"ULM"`, `"Univ. Lambung Mangkurat"`, `"Universitas Lambung Mangkurat Banjarbaru"`).
 * **Tahapan Algoritma:**
   1. **Text Preprocessing:** Mengubah teks ke huruf kecil (*case folding*), menghapus tanda baca, dan mengekspansi singkatan umum (`"univ"` $\rightarrow$ `"universitas"`, `"poltek"` $\rightarrow$ `"politeknik"`, `"tek."` $\rightarrow$ `"teknik"`).
@@ -102,7 +127,7 @@ Bagian ini merupakan nilai jual akademik dan teknis utama proyek magang kamu seb
      * Skor $60\% - 84\%$: Ditandai sebagai `SUGGESTED` di UI Admin (*"Apakah maksud Anda: Universitas Lambung Mangkurat?"*).
      * Skor $< 60\%$: Ditawarkan untuk ditambahkan sebagai entitas kampus/jurusan baru.
 
-### 3.2 Pipeline 2: *Resume Screening & Content-Based Mentor Matching*
+### 4.2 Pipeline 2: *Resume Screening & Content-Based Mentor Matching*
 * **Tujuan:** Menyaring berkas PDF CV (jalur Maganghub Kemnaker) dan merekomendasikan fungsi/mentor BPS yang paling cocok.
 * **Tahapan Algoritma:**
   1. **PDF Text Extraction:** Menggunakan `PyMuPDF (fitz)` untuk mengekstrak teks bersih dari CV PDF dalam waktu `< 1 detik`.
@@ -113,7 +138,7 @@ Bagian ini merupakan nilai jual akademik dan teknis utama proyek magang kamu seb
        $$\text{Similarity}(\vec{u}, \vec{v}) = \frac{\vec{u} \cdot \vec{v}}{\|\vec{u}\| \|\vec{v}\|}$$
   4. **Quota-Aware Ranking:** Mengurutkan rekomendasi mentor berdasarkan gabungan skor kemiripan tertinggi dan ketersediaan kuota bimbingan (`current_active_interns < max_quota`).
 
-### 3.3 Pipeline 3: *Two-Way Review Sentiment & Keyword Analytics*
+### 4.3 Pipeline 3: *Two-Way Review Sentiment & Keyword Analytics*
 * **Tujuan:** Memberikan ringkasan cepat kepada Kepala BPS mengenai kepuasan anak magang dan evaluasi mentor.
 * **Tahapan Algoritma:**
   1. Menggabungkan skor kuantitatif rubrik (skala 1–5) dengan analisis leksikon bahasa Indonesia (*InSet Lexicon / IndoNLP* + *TF-IDF Bigram Extraction*) pada kolom komentar teks.
@@ -121,7 +146,7 @@ Bagian ini merupakan nilai jual akademik dan teknis utama proyek magang kamu seb
 
 ---
 
-## 4. Kontrak API Internal (Next.js $\leftrightarrow$ FastAPI)
+## 5. Kontrak API Internal (Next.js $\leftrightarrow$ FastAPI)
 
 ### `POST /api/v1/normalize-entity`
 * **Request Body:**
@@ -164,7 +189,7 @@ Bagian ini merupakan nilai jual akademik dan teknis utama proyek magang kamu seb
 
 ---
 
-## 5. Implementasi Keamanan Privasi Review Dua Arah (Kode Pola RBAC)
+## 6. Implementasi Keamanan Privasi Review Dua Arah (Kode Pola RBAC)
 
 Untuk menjamin syarat mutlak dari mentor BPS bahwa **Mentor tidak boleh melihat review milik Mentor lain**, sedangkan **Kepala BPS bisa melihat semua**, setiap pemanggilan data *review* di Next.js wajib melewati fungsi *Server Guard* berikut:
 

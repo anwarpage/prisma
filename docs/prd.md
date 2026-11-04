@@ -74,6 +74,7 @@ Sistem PRISMA menerapkan hirarki pengguna (*Role Hierarchy*) sebanyak 3 tingkata
 Agar pengerjaan proyek tetap terfokus dan selesai tepat waktu sebelum masa magang berakhir (29 Januari), batasan ruang lingkup ditetapkan sebagai berikut:
 
 ### 4.1 In-Scope (Apa yang Dikerjakan)
+* **Public SaaS-Style Landing Page:** Halaman depan publik (tanpa login) yang menyajikan informasi **About PRISMA**, **Fitur Unggulan**, **Panduan Alur Magang (*How to Use* untuk Jalur Mandiri & Maganghub Kemnaker)**, serta **FAQ** sebelum masuk ke halaman Login.
 * **Sistem Manajemen Internal:** Pengelolaan data riwayat peserta magang aktif maupun alumni (biodata, NIM, durasi/lama magang, jalur masuk, dan proyek akhir).
 * **Manajemen Arsip Surat Magang:** Penyimpanan file PDF surat pengajuan/pengantar magang dan dokumen terkait.
 * **Pengelompokan & Normalisasi Cerdas:** Fitur pengelompokan otomatis berdasarkan Universitas dan Jurusan dengan pembersihan anomali teks.
@@ -81,7 +82,7 @@ Agar pengerjaan proyek tetap terfokus dan selesai tepat waktu sebelum masa magan
 * **Modul AI Pendukung Keputusan:** *Resume screening/scoring* untuk seleksi berkas (Maganghub) & rekomendasi pencocokan bidang/mentor, serta ringkasan sentimen *review*.
 
 ### 4.2 Non-Goals / Out-of-Scope (Apa yang TIDAK Dikerjakan)
-* **Bukan Portal Pendaftaran Publik Terbuka:** Sistem ini **bukan** website lowongan magang tempat masyarakat umum mendaftar secara bebas dari luar (pendaftaran awal tetap melalui mekanisme surat kampus atau portal resmi Maganghub Kemnaker). Akun anak magang dibuat/didistribusikan setelah mereka terdaftar di BPS.
+* **Bukan Portal Pendaftaran Akun Publik Bebas:** Meskipun memiliki *Public Landing Page* bergaya SaaS untuk informasi dan edukasi alur magang, sistem ini **tidak** menyediakan form registrasi akun terbuka bagi publik (pendaftaran awal tetap melalui mekanisme surat kampus atau portal resmi Maganghub Kemnaker, dan akun anak magang dibuat setelah diterima di BPS).
 * **Bukan Sistem Presensi/Absensi Harian Biometrik:** Tidak menggantikan mesin *fingerprint* atau aplikasi presensi harian internal pegawai BPS.
 * **Bukan Sistem Penggajian/Keuangan:** Tidak mengelola pencairan uang saku (jika ada dari Kemnaker).
 * **Bukan Generator Infografis Publikasi BPS:** Masalah publikasi infografis statistik umum BPS berada di luar ruang lingkup PRISMA.
@@ -100,13 +101,14 @@ Bagian ini menjawab pertanyaan kritis (*Devil's Advocate*) mengapa setiap fitur 
 | **F-04** | **Dual-Track Screening & Mentor Matching (AI/DS)** | Fitur bantu seleksi berkas (*CV/Resume parsing & scoring*) khusus pendaftar jalur Maganghub Kemnaker serta rekomendasi penempatan Mentor/Fungsi BPS berdasarkan kecocokan keahlian dan sisa kuota kapasitas. | **Kenapa tidak dibaca manual saja CV-nya satu-satu?**<br>Membaca puluhan PDF CV dari Maganghub dan mencocokkannya dengan beban kerja 5–6 fungsi di BPS memakan waktu dan subjektif. AI memberikan *shortlist* objektif dalam hitungan detik beserta alasan kecocokannya (*explainable matching*). |
 | **F-05** | **Private Two-Way Review System (Evaluasi 2 Arah)** | Evaluasi dua arah (Mentor menilai Anak Magang, Anak Magang menilai Mentor) dengan matriks visibilitas ketat: terisolasi per pasangan bimbingan, namun terbuka penuh bagi Kepala BPS. | **Kenapa tidak chat via WhatsApp Pribadi saja ke Mentornya?**<br>1. **WhatsApp tidak terlihat oleh Kepala BPS:** Pimpinan tidak bisa mengawasi kinerja pembimbingan pegawai jika *feedback* hanya lewat *chat* pribadi.<br>2. **Rasa Sungkan (*Bias*):** Mahasiswa takut jujur jika harus WA pribadi ke mentor. Sistem resmi dengan rubrik penilaian menurunkan hambatan psikologis.<br>3. **Audit & Syarat Sertifikat:** Sistem bisa mengunci unduhan Surat Selesai Magang sampai kedua pihak mengisi evaluasi—hal yang mustahil dipaksa lewat WA.<br>4. **Rekapitulasi Kuantitatif:** Skor dari sistem bisa dihitung rata-ratanya dan dianalisis sentimennya untuk evaluasi tahunan layanan publik BPS. |
 | **F-06** | **Executive Dashboard & Review Analytics** | Visualisasi rekapitulasi jumlah magang per kampus/jurusan, kapasitas tampung saat ini, serta ringkasan sentimen ulasan magang untuk Kepala BPS. | **Kenapa Kepala BPS butuh Dashboard khusus?**<br>Kepala BPS tidak punya waktu membuka tabel mentah atau membaca ratusan *review* satu per satu. Beliau membutuhkan ringkasan eksekutif (*bird's-eye view*) untuk mengambil kebijakan kerja sama kampus dan mengevaluasi kualitas layanan magang kantor. |
+| **F-07** | **Public SaaS Landing Page & Panduan Alur Magang** | Halaman muka publik modern dengan menu *Hero, About, Features, How to Use (Alur Jalur Mandiri vs Maganghub)*, *Role Preview*, dan *FAQ* sebelum pengguna masuk ke portal Login. | **Kenapa tidak langsung halaman form Login kosong saja?**<br>Halaman login kaku membuat peserta magang baru bingung mengenai alur administrasi di BPS Kabupaten Banjar. *Landing page* bergaya SaaS berfungsi sebagai pusat informasi resmi (*onboarding guide*) sekaligus meningkatkan citra profesional layanan publik BPS. |
 
 ---
 
 ## 6. Minimum Viable Product (MVP)
 
 Untuk rilis iterasi pertama (MVP) yang wajib siap diujicobakan bersama mentor BPS:
-1. **Autentikasi & Hirarki 3 Role:** Login dan pembagian hak akses untuk `Anak Magang`, `Admin (Mentor)`, dan `Super Admin (Kepala BPS)`.
+1. **Public SaaS Landing Page & Autentikasi 3 Role:** Halaman depan informatif (*About, How to Use, Features*) serta Login dan pembagian hak akses untuk `Anak Magang`, `Admin (Mentor)`, dan `Super Admin (Kepala BPS)`.
 2. **CRUD Data Peserta, Proyek, & Upload Surat Pengajuan:** Fungsionalitas penuh untuk mencatat biodata, NIM, lama magang, proyek, dan mengunggah file PDF surat pengajuan.
 3. **Pengelompokan Universitas & Jurusan + Normalisasi Dasar:** Tampilan direktori/statistik yang mengelompokkan peserta berdasarkan kampus dan jurusan dengan validasi anti-anomali.
 4. **Sistem Review Dua Arah Berprivasi:** Form penilaian dan ulasan timbal balik dengan aturan privasi (*mentor tidak bisa melihat review mentor lain; Kepala BPS bisa melihat semua*).
@@ -118,7 +120,7 @@ Untuk rilis iterasi pertama (MVP) yang wajib siap diujicobakan bersama mentor BP
 
 ### 7.1 Constraints (Batasan)
 * **Batas Waktu (*Timeline*):** Pengembangan, pengujian, dan *deployment* harus selesai sebelum masa magang berakhir pada **29 Januari**.
-* **Sumber Daya Pengembang:** Dikerjakan oleh 1 orang *Software / AI Engineer* (peserta magang) sehingga arsitektur harus *modular* dan mudah dipelihara (*maintainable*).
+* **Sumber Daya Pengembang:** Dikerjakan secara berpasangan (*Pair Engineering*) oleh 2 mahasiswa magang (`M. Kaspul Anwar` & `Achmad Fauzil Adhiem`) sehingga arsitektur dibuat *modular* antara Backend/AI dan Frontend/UI.
 * **Infrastruktur Server:** Aplikasi akan di-*deploy* pada server internal BPS Kabupaten Banjar (menggunakan kontainerisasi Docker).
 
 ### 7.2 Assumptions (Asumsi)

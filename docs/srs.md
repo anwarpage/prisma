@@ -10,7 +10,8 @@
 
 Kebutuhan fungsional dikelompokkan berdasarkan modul utama sistem:
 
-### 1.1 Autentikasi & Manajemen Peran (RBAC)
+### 1.1 Halaman Publik (SaaS Landing Page), Autentikasi, & Manajemen Peran (RBAC)
+* **FR-PUB-01:** Sistem harus menyediakan **Public SaaS Landing Page** yang dapat diakses tanpa login pada rute utama (`/`), memuat navigasi: *Beranda (Hero)*, *Tentang PRISMA (About)*, *Fitur Unggulan*, *Alur Penggunaan (How to Use: Jalur Mandiri vs Maganghub Kemnaker)*, *FAQ*, dan tombol menuju halaman Login (`/login`).
 * **FR-AUTH-01:** Sistem harus menyediakan halaman autentikasi (Login/Logout) menggunakan kredensial email/NIP/NIM dan *password*.
 * **FR-AUTH-02:** Sistem harus membedakan hak akses ke dalam 3 hirarki peran:
   1. `INTERN` (Anak Magang)
@@ -76,10 +77,11 @@ Kebutuhan fungsional dikelompokkan berdasarkan modul utama sistem:
 
 ### 4.1 User Interface (UI)
 * Dibangun menggunakan **Next.js (App Router)** dengan komponen modern (Tailwind CSS + shadcn/ui) mengacu pada `docs/brand_guidelines.md`.
-* Menyediakan 3 *Layout/View* utama sesuai role:
-  1. **Executive View (Kepala BPS):** Grafik analitik, tabel rekapitulasi per kampus/jurusan, dan panel *monitoring* seluruh *review* dua arah.
-  2. **Workspace View (Mentor/Admin):** Tabel manajemen peserta, form unggah surat, panel *AI Resume Screening*, dan form evaluasi bimbingan.
-  3. **Portal View (Anak Magang):** Kartu profil, form dokumentasi projek, dan form *review* mentor.
+* Menyediakan **1 Public Marketing View** dan **3 Protected Dashboard Views** sesuai role:
+  1. **Public SaaS Landing View (Tanpa Login):** Halaman informasi modern bergaya SaaS dengan menu *About*, *Features*, *How to Use* (panduan visual alur magang di BPS Kabupaten Banjar), dan *FAQ*.
+  2. **Executive View (Kepala BPS):** Grafik analitik, tabel rekapitulasi per kampus/jurusan, dan panel *monitoring* seluruh *review* dua arah.
+  3. **Workspace View (Mentor/Admin):** Tabel manajemen peserta, form unggah surat, panel *AI Resume Screening*, dan form evaluasi bimbingan.
+  4. **Portal View (Anak Magang):** Kartu profil, form dokumentasi projek, dan form *review* mentor.
 
 ### 4.2 API & Internal Microservice Integration
 * **Komunikasi Next.js $\leftrightarrow$ PostgreSQL:** Menggunakan ORM (Prisma / Drizzle) melalui koneksi TCP internal Docker.

@@ -13,7 +13,7 @@ Proyek PRISMA dikerjakan secara berpasangan (*Pair Engineering*) oleh 2 mahasisw
 | Kode PIC | Nama Lengkap & NIM | Fokus Peran Utama (*Primary Role*) | Tanggung Jawab Utama (*Jobdesk*) |
 | :---: | :--- | :--- | :--- |
 | **MKA** | **M. Kaspul Anwar**<br>*(NIM: 230104040212)* | **Lead AI/Data Science Engineer & Backend Architect** | • Arsitektur sistem, skema database PostgreSQL (Prisma ORM), & keamanan *Server-Side RBAC*.<br>• Pengembangan *Microservice* **Python FastAPI** (*Smart Entity Normalization*, *AI Resume Screening & Mentor Matching*, *Review Sentiment Analytics*).<br>• Integrasi API antara Next.js $\leftrightarrow$ FastAPI serta kontainerisasi Docker. |
-| **AFA** | **Achmad Fauzil Adhiem**<br>*(NIM: 230104040210)* | **Lead Frontend/UI Engineer & Core Web Feature Developer** | • Implementasi *Design System* & tema warna resmi BPS (`brand_guidelines.md`) di Next.js + Tailwind + shadcn/ui.<br>• Pengembangan antarmuka dan alur kerja **Manajemen Peserta, Brankas Arsip Surat PDF, Grouping Kampus/Jurusan, & UI Review 2 Arah**.<br>• Pembuatan visualisasi grafik pada *Executive Dashboard* Kepala BPS & pengujian *User Acceptance Testing (UAT)*. |
+| **AFA** | **Achmad Fauzil Adhiem**<br>*(NIM: 230104040210)* | **Lead Frontend/UI Engineer & Core Web Feature Developer** | • Implementasi *Design System* & tema warna resmi BPS (`brand_guidelines.md`) di Next.js + Tailwind + shadcn/ui.<br>• Pembangunan **Public SaaS Landing Page** (*Hero, About, Features, How to Use, FAQ*) sebelum halaman Login.<br>• Pengembangan antarmuka dan alur kerja **Manajemen Peserta, Brankas Arsip Surat PDF, Grouping Kampus/Jurusan, & UI Review 2 Arah**.<br>• Pembuatan visualisasi grafik pada *Executive Dashboard* Kepala BPS & pengujian *User Acceptance Testing (UAT)*. |
 | **ALL** | **Kolaborasi Bersama (MKA & AFA)** | **Product Alignment, Testing, & Deployment** | • Diskusi *feedback* berkala (*Sprint Review*) dengan Mentor BPS Kabupaten Banjar.<br>• Pengujian integrasi (*End-to-End Testing*), *deployment* ke server BPS, dan penyusunan dokumentasi laporan. |
 
 > **Catatan Fleksibilitas:** Pembagian di atas bersifat saling mendukung (*cross-functional*). Keduanya memahami alur *fullstack* Next.js maupun integrasi AI sehingga dapat saling mem-*backup* pada setiap fase.
@@ -42,75 +42,79 @@ flowchart LR
 
 ---
 
-## 2. Milestones (Target Setiap Tahap)
+## 2. Milestones & Phase Progress Tracker (Target Setiap Tahap)
 
-Setiap fase memiliki satu titik pencapaian (*Milestone*) konkret yang dapat didemokan langsung kepada Mentor di BPS Kabupaten Banjar:
+Setiap fase memiliki satu titik pencapaian (*Milestone*) konkret yang dapat didemokan langsung kepada Mentor di BPS Kabupaten Banjar.
 
-| ID Milestone | Nama Milestone | Fase Terkait | Target Waktu | Deliverable / Wujud Hasil yang Didemokan ke Mentor BPS |
-| :---: | :--- | :---: | :---: | :--- |
-| **M-0** | **Blueprint & Design Freeze** | Phase 0 | Minggu 1 Nov | Seluruh 7 dokumen rekayasa perangkat lunak siap di GitHub dan disetujui arahnya oleh Mentor BPS. |
-| **M-1** | **Auth & Role Skeleton Ready** | Phase 1 | Minggu 3 Nov | Aplikasi web dengan warna resmi BPS sudah bisa Login untuk 3 *Role* (`Kepala BPS`, `Mentor`, `Anak Magang`) dengan menu *Sidebar* yang berbeda. |
-| **M-2** | **Core Admin & Archive MVP** | Phase 2 | Minggu 2 Des | Staf/Mentor BPS sudah bisa menginput biodata peserta, menyimpan PDF Surat Pengajuan, mendata proyek magang, dan melihat *grouping* per kampus/jurusan. |
-| **M-3** | **Two-Way Review Complete** | Phase 3 | Minggu 4 Des | Fitur *review* dua arah berjalan penuh dengan bukti keamanan bahwa Mentor A tidak bisa mengintip *review* Mentor B, dan Kepala BPS bisa melihat semuanya. |
-| **M-4** | **AI-Powered Smart System** | Phase 4 | Minggu 2 Jan | Microservice FastAPI aktif menstandarisasi ketikan kampus anomali (*"ULM"* $\rightarrow$ *"Universitas Lambung Mangkurat"*), menyaring PDF CV Maganghub, dan memberi label sentimen *review*. |
-| **M-5** | **Production Release on BPS Server** | Phase 5 | Minggu 4 Jan *(Sebelum 29 Jan)* | Sistem PRISMA berjalan stabil di dalam kontainer Docker pada server BPS Kabupaten Banjar dan telah melalui uji terima (UAT). |
+> **Keterangan Status Pelacakan (*Tracking Legend*):**  
+> ✅ `Done` (Selesai) | 🔄 `In Progress` (Sedang Dikerjakan) | ⏳ `Pending` (Belum Dimulai) | ❌ `Blocked / Cancelled` (Tertunda/Batal)
+
+| Status | ID Milestone | Nama Milestone | Fase Terkait | Target Waktu | Deliverable / Wujud Hasil yang Didemokan ke Mentor BPS |
+| :---: | :---: | :--- | :---: | :---: | :--- |
+| 🔄 | **M-0** | **Blueprint & Design Freeze** | Phase 0 | Minggu 1 Nov | Seluruh 7 dokumen rekayasa perangkat lunak siap di GitHub dan disetujui arahnya oleh Mentor BPS. |
+| ⏳ | **M-1** | **SaaS Landing Page, Auth & Role Skeleton Ready** | Phase 1 | Minggu 3 Nov | Website memiliki *Public SaaS Landing Page* (*About, How to Use, Features*) dan halaman Login untuk 3 *Role* (`Kepala BPS`, `Mentor`, `Anak Magang`) dengan menu *Sidebar* berbeda. |
+| ⏳ | **M-2** | **Core Admin & Archive MVP** | Phase 2 | Minggu 2 Des | Staf/Mentor BPS sudah bisa menginput biodata peserta, menyimpan PDF Surat Pengajuan, mendata proyek magang, dan melihat *grouping* per kampus/jurusan. |
+| ⏳ | **M-3** | **Two-Way Review Complete** | Phase 3 | Minggu 4 Des | Fitur *review* dua arah berjalan penuh dengan bukti keamanan bahwa Mentor A tidak bisa mengintip *review* Mentor B, dan Kepala BPS bisa melihat semuanya. |
+| ⏳ | **M-4** | **AI-Powered Smart System** | Phase 4 | Minggu 2 Jan | Microservice FastAPI aktif menstandarisasi ketikan kampus anomali (*"ULM"* $\rightarrow$ *"Universitas Lambung Mangkurat"*), menyaring PDF CV Maganghub, dan memberi label sentimen *review*. |
+| ⏳ | **M-5** | **Production Release on BPS Server** | Phase 5 | Minggu 4 Jan *(Sebelum 29 Jan)* | Sistem PRISMA berjalan stabil di dalam kontainer Docker pada server BPS Kabupaten Banjar dan telah melalui uji terima (UAT). |
 
 ---
 
-## 3. Tasks / Work Breakdown Structure (WBS & Penugasan PIC)
+## 3. Tasks / Work Breakdown Structure (WBS, Penugasan PIC, & Status Tracking)
 
-Berikut adalah rincian pekerjaan (*Work Breakdown Structure*) beserta pembagian **PIC** (`MKA` = M. Kaspul Anwar, `AFA` = Achmad Fauzil Adhiem, `ALL` = Bersama):
+Berikut adalah rincian pekerjaan (*Work Breakdown Structure*) beserta pembagian **PIC** (`MKA` = M. Kaspul Anwar, `AFA` = Achmad Fauzil Adhiem, `ALL` = Bersama) dan pelacakan progresnya:
 
-### Phase 0: Perencanaan & Validasi
-| Task ID | Nama Pekerjaan (Task Description) | Output / Komponen | PIC |
-| :---: | :--- | :--- | :---: |
-| **T-0.1** | Penyusunan dokumen PRD, SRS, ADR, Brand Guidelines, Analysis, Technical, & Implementation Plan | Folder `docs/*.md` | **ALL** |
-| **T-0.2** | Setup repositori GitHub, cabang kerja (`main`, `dev`), dan standar `.gitignore` | GitHub Repository | **MKA** |
-| **T-0.3** | Diskusi validasi *prototype*/dokumen awal bersama Mentor BPS Kabupaten Banjar | Catatan *Feedback* Mentor | **ALL** |
+### Phase 0: Perencanaan & Validasi `[Progress: 2/3]`
+| Status | Task ID | Nama Pekerjaan (Task Description) | Output / Komponen | PIC |
+| :---: | :---: | :--- | :--- | :---: |
+| ✅ | **T-0.1** | Penyusunan dokumen PRD, SRS, ADR, Brand Guidelines, Analysis, Technical, & Implementation Plan | Folder `docs/*.md` | **ALL** |
+| ✅ | **T-0.2** | Setup repositori GitHub, cabang kerja (`main`, `dev`), dan standar `.gitignore` | GitHub Repository | **MKA** |
+| 🔄 | **T-0.3** | Diskusi validasi *prototype*/dokumen awal bersama Mentor BPS Kabupaten Banjar | Catatan *Feedback* Mentor | **ALL** |
 
-### Phase 1: Foundation, Database, & Autentikasi
-| Task ID | Nama Pekerjaan (Task Description) | Output / Komponen | PIC |
-| :---: | :--- | :--- | :---: |
-| **T-1.1** | Inisialisasi project Next.js (TypeScript) di folder `web/` & konfigurasi Tailwind palet warna BPS | `web/tailwind.config.ts`, `globals.css` | **AFA** |
-| **T-1.2** | Desain & migrasi skema database PostgreSQL menggunakan Prisma ORM (7 tabel utama) | `web/prisma/schema.prisma` | **MKA** |
-| **T-1.3** | Pembuatan *Database Seeder* (Akun Kepala BPS, Mentor, Peserta Dummy, & Master Kampus Kalsel) | `web/prisma/seed.ts` | **MKA** |
-| **T-1.4** | Implementasi autentikasi (Auth.js/NextAuth) & *Role-Based Middleware* (`SUPER_ADMIN`, `MENTOR`, `INTERN`) | `web/src/lib/auth.ts`, `middleware.ts` | **MKA** |
-| **T-1.5** | Pembuatan *App Shell* (Halaman Login BPS, *Sidebar* dinamis per role, *Header*, & komponen dasar UI) | `web/src/components/layout/*` | **AFA** |
+### Phase 1: Foundation, Database, & Autentikasi `[Progress: 0/6]`
+| Status | Task ID | Nama Pekerjaan (Task Description) | Output / Komponen | PIC |
+| :---: | :---: | :--- | :--- | :---: |
+| ⏳ | **T-1.1** | Inisialisasi project Next.js (TypeScript) di folder `web/` & konfigurasi Tailwind palet warna BPS | `web/tailwind.config.ts`, `globals.css` | **AFA** |
+| ⏳ | **T-1.2** | Desain & migrasi skema database PostgreSQL menggunakan Prisma ORM (7 tabel utama) | `web/prisma/schema.prisma` | **MKA** |
+| ⏳ | **T-1.3** | Pembuatan *Database Seeder* (Akun Kepala BPS, Mentor, Peserta Dummy, & Master Kampus Kalsel) | `web/prisma/seed.ts` | **MKA** |
+| ⏳ | **T-1.4** | Implementasi autentikasi (Auth.js/NextAuth) & *Role-Based Middleware* (`SUPER_ADMIN`, `MENTOR`, `INTERN`) | `web/src/lib/auth.ts`, `middleware.ts` | **MKA** |
+| ⏳ | **T-1.5** | Pembuatan *App Shell* (Halaman Login BPS, *Sidebar* dinamis per role, *Header*, & komponen dasar UI) | `web/src/components/layout/*` | **AFA** |
+| ⏳ | **T-1.6** | Pembangunan **Public SaaS Landing Page** (*Navbar Publik, Hero, About, Features, How to Use Dual-Track, & FAQ*) | `web/src/app/(marketing)/page.tsx` | **AFA** |
 
-### Phase 2: Manajemen Peserta, Arsip Surat, & Pengelompokan
-| Task ID | Nama Pekerjaan (Task Description) | Output / Komponen | PIC |
-| :---: | :--- | :--- | :---: |
-| **T-2.1** | Server Actions & API untuk CRUD Peserta Magang, perhitungan durasi otomatis, dan cek sisa kuota aktif | `web/src/actions/intern-actions.ts` | **MKA** |
-| **T-2.2** | Antarmuka (UI) Tabel Peserta Magang, Form Tambah/Edit (Jalur Kampus vs Maganghub), & Detail Peserta | `web/src/app/(dashboard)/interns/*` | **AFA** |
-| **T-2.3** | Modul Upload & Penyimpanan Terproteksi **Surat Pengajuan Magang (PDF)** beserta relasi 1 surat ke $N$ peserta | `web/src/actions/letter-actions.ts` | **MKA** |
-| **T-2.4** | Antarmuka (UI) **Brankas Arsip Surat** (Pencarian nomor surat, preview/unduh PDF, filter instansi) | `web/src/app/(dashboard)/letters/*` | **AFA** |
-| **T-2.5** | Antarmuka & logika **Repositori Proyek Magang** (Input judul projek, deskripsi, link/file laporan oleh Intern/Mentor) | `web/src/app/(dashboard)/projects/*` | **AFA** |
-| **T-2.6** | Halaman **Direktori & Pengelompokan (*Grouping*)** peserta berdasarkan Universitas dan Jurusan | `web/src/app/(dashboard)/grouping/*` | **AFA** |
+### Phase 2: Manajemen Peserta, Arsip Surat, & Pengelompokan `[Progress: 0/6]`
+| Status | Task ID | Nama Pekerjaan (Task Description) | Output / Komponen | PIC |
+| :---: | :---: | :--- | :--- | :---: |
+| ⏳ | **T-2.1** | Server Actions & API untuk CRUD Peserta Magang, perhitungan durasi otomatis, dan cek sisa kuota aktif | `web/src/actions/intern-actions.ts` | **MKA** |
+| ⏳ | **T-2.2** | Antarmuka (UI) Tabel Peserta Magang, Form Tambah/Edit (Jalur Kampus vs Maganghub), & Detail Peserta | `web/src/app/(dashboard)/interns/*` | **AFA** |
+| ⏳ | **T-2.3** | Modul Upload & Penyimpanan Terproteksi **Surat Pengajuan Magang (PDF)** beserta relasi 1 surat ke $N$ peserta | `web/src/actions/letter-actions.ts` | **MKA** |
+| ⏳ | **T-2.4** | Antarmuka (UI) **Brankas Arsip Surat** (Pencarian nomor surat, preview/unduh PDF, filter instansi) | `web/src/app/(dashboard)/letters/*` | **AFA** |
+| ⏳ | **T-2.5** | Antarmuka & logika **Repositori Proyek Magang** (Input judul projek, deskripsi, link/file laporan oleh Intern/Mentor) | `web/src/app/(dashboard)/projects/*` | **AFA** |
+| ⏳ | **T-2.6** | Halaman **Direktori & Pengelompokan (*Grouping*)** peserta berdasarkan Universitas dan Jurusan | `web/src/app/(dashboard)/grouping/*` | **AFA** |
 
-### Phase 3: Sistem Review Dua Arah Berprivasi
-| Task ID | Nama Pekerjaan (Task Description) | Output / Komponen | PIC |
-| :---: | :--- | :--- | :---: |
-| **T-3.1** | Implementasi *Server-Side RBAC Guard* untuk query dan penyimpanan *Review* Dua Arah + *Completion Gate* | `web/src/actions/review-actions.ts` | **MKA** |
-| **T-3.2** | UI Formulir Penilaian Mentor $\rightarrow$ Anak Magang (Rubrik skor kedisiplinan, komunikasi, hasil projek) | `web/src/components/reviews/mentor-form.tsx` | **AFA** |
-| **T-3.3** | UI Formulir Umpan Balik Anak Magang $\rightarrow$ Mentor & tampilan kartu hasil evaluasi timbal balik | `web/src/components/reviews/intern-form.tsx` | **AFA** |
-| **T-3.4** | Halaman *God-View Monitoring Review* khusus untuk `SUPER_ADMIN` (Kepala BPS) | `web/src/app/(dashboard)/executive/reviews/*` | **AFA** |
+### Phase 3: Sistem Review Dua Arah Berprivasi `[Progress: 0/4]`
+| Status | Task ID | Nama Pekerjaan (Task Description) | Output / Komponen | PIC |
+| :---: | :---: | :--- | :--- | :---: |
+| ⏳ | **T-3.1** | Implementasi *Server-Side RBAC Guard* untuk query dan penyimpanan *Review* Dua Arah + *Completion Gate* | `web/src/actions/review-actions.ts` | **MKA** |
+| ⏳ | **T-3.2** | UI Formulir Penilaian Mentor $\rightarrow$ Anak Magang (Rubrik skor kedisiplinan, komunikasi, hasil projek) | `web/src/components/reviews/mentor-form.tsx` | **AFA** |
+| ⏳ | **T-3.3** | UI Formulir Umpan Balik Anak Magang $\rightarrow$ Mentor & tampilan kartu hasil evaluasi timbal balik | `web/src/components/reviews/intern-form.tsx` | **AFA** |
+| ⏳ | **T-3.4** | Halaman *God-View Monitoring Review* khusus untuk `SUPER_ADMIN` (Kepala BPS) | `web/src/app/(dashboard)/executive/reviews/*` | **AFA** |
 
-### Phase 4: Microservice Data Science / AI (FastAPI)
-| Task ID | Nama Pekerjaan (Task Description) | Output / Komponen | PIC |
-| :---: | :--- | :--- | :---: |
-| **T-4.1** | Inisialisasi layanan Python FastAPI di folder `ai-service/` & penyusunan kamus `master_entities.json` | `ai-service/app/main.py` | **MKA** |
-| **T-4.2** | Pembangunan Pipeline 1: *Smart Entity Normalization* (`RapidFuzz` + alias lookup untuk kampus & jurusan) | `ai-service/app/core/fuzzy_matcher.py` | **MKA** |
-| **T-4.3** | Pembangunan Pipeline 2: *PDF CV Parser (`PyMuPDF`) & Mentor/Division Recommender (`TF-IDF + Cosine`)* | `ai-service/app/core/tfidf_matcher.py` | **MKA** |
-| **T-4.4** | Pembangunan Pipeline 3: *Two-Way Review Sentiment & Keyword Extractor* | `ai-service/app/routers/review_analyzer.py` | **MKA** |
-| **T-4.5** | Integrasi UI Next.js dengan *endpoint* AI (Badge skor kecocokan CV, saran koreksi nama kampus, & fallback manual) | `web/src/lib/ai-client.ts` & UI Components | **MKA & AFA** |
+### Phase 4: Microservice Data Science / AI (FastAPI) `[Progress: 0/5]`
+| Status | Task ID | Nama Pekerjaan (Task Description) | Output / Komponen | PIC |
+| :---: | :---: | :--- | :--- | :---: |
+| ⏳ | **T-4.1** | Inisialisasi layanan Python FastAPI di folder `ai-service/` & penyusunan kamus `master_entities.json` | `ai-service/app/main.py` | **MKA** |
+| ⏳ | **T-4.2** | Pembangunan Pipeline 1: *Smart Entity Normalization* (`RapidFuzz` + alias lookup untuk kampus & jurusan) | `ai-service/app/core/fuzzy_matcher.py` | **MKA** |
+| ⏳ | **T-4.3** | Pembangunan Pipeline 2: *PDF CV Parser (`PyMuPDF`) & Mentor/Division Recommender (`TF-IDF + Cosine`)* | `ai-service/app/core/tfidf_matcher.py` | **MKA** |
+| ⏳ | **T-4.4** | Pembangunan Pipeline 3: *Two-Way Review Sentiment & Keyword Extractor* | `ai-service/app/routers/review_analyzer.py` | **MKA** |
+| ⏳ | **T-4.5** | Integrasi UI Next.js dengan *endpoint* AI (Badge skor kecocokan CV, saran koreksi nama kampus, & fallback manual) | `web/src/lib/ai-client.ts` & UI Components | **MKA & AFA** |
 
-### Phase 5: Executive Dashboard, Docker, & Deployment
-| Task ID | Nama Pekerjaan (Task Description) | Output / Komponen | PIC |
-| :---: | :--- | :--- | :---: |
-| **T-5.1** | Pembangunan **Executive Dashboard Kepala BPS** (Kartu KPI, Grafik Tren Kampus/Jurusan, & Grafik Sentimen) | `web/src/app/(dashboard)/executive/*` | **AFA** |
-| **T-5.2** | Pembuatan `Dockerfile` (Web & AI) serta orkestrasi `docker-compose.yml` + volume persisten | `docker-compose.yml` | **MKA** |
-| **T-5.3** | Pengujian *End-to-End*, *Role Security Testing*, dan *User Acceptance Testing (UAT)* bersama Mentor BPS | Dokumen Hasil UAT | **ALL** |
-| **T-5.4** | *Deployment* ke server internal BPS Kabupaten Banjar & serah terima buku panduan penggunaan | Sistem Live di Server BPS | **ALL** |
+### Phase 5: Executive Dashboard, Docker, & Deployment `[Progress: 0/4]`
+| Status | Task ID | Nama Pekerjaan (Task Description) | Output / Komponen | PIC |
+| :---: | :---: | :--- | :--- | :---: |
+| ⏳ | **T-5.1** | Pembangunan **Executive Dashboard Kepala BPS** (Kartu KPI, Grafik Tren Kampus/Jurusan, & Grafik Sentimen) | `web/src/app/(dashboard)/executive/*` | **AFA** |
+| ⏳ | **T-5.2** | Pembuatan `Dockerfile` (Web & AI) serta orkestrasi `docker-compose.yml` + volume persisten | `docker-compose.yml` | **MKA** |
+| ⏳ | **T-5.3** | Pengujian *End-to-End*, *Role Security Testing*, dan *User Acceptance Testing (UAT)* bersama Mentor BPS | Dokumen Hasil UAT | **ALL** |
+| ⏳ | **T-5.4** | *Deployment* ke server internal BPS Kabupaten Banjar & serah terima buku panduan penggunaan | Sistem Live di Server BPS | **ALL** |
 
 ---
 
