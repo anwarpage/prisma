@@ -1,7 +1,7 @@
 # Architecture Decision Records (ADR)
 **Nama Sistem:** PRISMA (*Pengelolaan Riwayat, Informasi, dan Sistem Manajemen Magang Adaptif*)  
 **Instansi:** Badan Pusat Statistik (BPS) Kabupaten Banjar  
-**Versi Dokumen:** 1.0 (Living Document)  
+**Versi Dokumen:** 1.1 (Living Document — *Diperbarui dengan Migrasi Arsitektur Web ke PHP Laravel & Standarisasi Local Dev Laragon + PostgreSQL/DBeaver*)  
 
 Dokumen ini mencatat keputusan-keputusan arsitektur dan produk paling krusial (*key decisions*) dalam pengembangan sistem **PRISMA**. Setiap catatan menjelaskan konteks masalah, opsi yang dipertimbangkan, keputusan yang diambil, serta konsekuensinya.
 
@@ -13,10 +13,12 @@ Dokumen ini mencatat keputusan-keputusan arsitektur dan produk paling krusial (*
 | :--- | :--- | :--- | :--- |
 | **ADR-001** | Pivot Produk dari *Auto-EDA* (AMATI) ke Sistem Manajemen Magang Cerdas (PRISMA) | Accepted | November 2026 |
 | **ADR-002** | Batasan Sistem sebagai Manajemen Internal (*Non-Public Registration Portal*) | Accepted | November 2026 |
-| **ADR-003** | Arsitektur Hibrida: Next.js (Fullstack Web) + Python FastAPI (AI/DS Microservice) | Accepted | November 2026 |
+| **ADR-003** | Arsitektur Hibrida: PHP Laravel (Fullstack Web) + Python FastAPI (AI/DS Microservice) | Accepted (Updated) | November 2026 |
 | **ADR-004** | Pemilihan Algoritma *Lightweight NLP/ML* Berbasis CPU dibanding *Heavy LLM* | Accepted | November 2026 |
-| **ADR-005** | Isolasi Privasi *Review* Dua Arah di Level Server (*Server-Side RBAC*) | Accepted | November 2026 |
-| **ADR-006** | Kontainerisasi Penuh Menggunakan Docker & Docker Compose pada Server BPS | Accepted | November 2026 |
+| **ADR-005** | Isolasi Privasi *Review* Dua Arah di Level Server (*Laravel Policies & Eloquent Scopes*) | Accepted (Updated) | November 2026 |
+| **ADR-006** | Strategi Infrastruktur Ganda: Laragon 6 (Local Dev) & Docker Compose (Server BPS) | Accepted (Updated) | November 2026 |
+| **ADR-007** | Migrasi *Core Web Stack* dari Next.js ke PHP Laravel (*Sustainability*, Keamanan RBAC, & Efisiensi) | Accepted | November 2026 |
+| **ADR-008** | Standarisasi Basis Data PostgreSQL + DBeaver (Kesiapan AI/ML & Portabilitas Eloquent ORM) | Accepted | November 2026 |
 
 ---
 
@@ -47,17 +49,17 @@ Dokumen ini mencatat keputusan-keputusan arsitektur dan produk paling krusial (*
 
 ---
 
-### ADR-003: Arsitektur Hibrida: Next.js (Fullstack Web) + Python FastAPI (AI/DS Microservice)
-* **Konteks:** Aplikasi membutuhkan antarmuka web manajemen (CRUD, autentikasi berjenjang, unggah berkas) sekaligus pemrosesan *Data Science* (normalisasi entitas kampus/jurusan, ekstraksi PDF *resume*, dan analisis sentimen *review*).
+### ADR-003: Arsitektur Hibrida: PHP Laravel (Fullstack Web) + Python FastAPI (AI/DS Microservice)
+* **Konteks:** Aplikasi membutuhkan antarmuka web bergaya *SaaS Modern* dan manajemen internal yang aman (CRUD, autentikasi berjenjang 3 *role*, unggah berkas PDF terproteksi) sekaligus pemrosesan *Data Science* (normalisasi entitas kampus/jurusan, ekstraksi PDF *resume*, dan analisis sentimen *review*).
 * **Opsi yang Dipertimbangkan:**
-  1. Monolitik penuh di JavaScript/TypeScript (Next.js saja, semua fungsi AI dipaksakan di Node.js).
-  2. Monolitik penuh di Python (Django/FastAPI + React terpisah untuk semua CRUD).
-  3. **Arsitektur Hibrida:** **Next.js (App Router)** menangani UI dan CRUD bisnis utama langsung ke PostgreSQL, sedangkan **Python FastAPI** berdiri sebagai *microservice* khusus untuk tugas *Data Science & AI*.
-* **Keputusan:** Memilih **Opsi 3 (Arsitektur Hibrida Next.js + FastAPI)**.
+  1. Monolitik penuh di PHP/Laravel (semua fungsi NLP/ML dipaksakan di PHP tanpa Python).
+  2. Monolitik penuh di Python (Django/FastAPI + SPA React terpisah untuk semua CRUD).
+  3. **Arsitektur Hibrida:** **PHP Laravel (Blade + Livewire/Filament + Tailwind CSS)** menangani UI *SaaS Landing Page*, *Dashboard* Multi-Role, autentikasi, dan CRUD bisnis utama ke PostgreSQL, sedangkan **Python FastAPI** berdiri sebagai *microservice* khusus untuk tugas *Data Science & AI*.
+* **Keputusan:** Memilih **Opsi 3 (Arsitektur Hibrida PHP Laravel + Python FastAPI)**.
 * **Alasan & Konsekuensi:**
-  * (+) Pengembangan web dan dashboard menjadi sangat cepat karena memanfaatkan keahlian utama pengembang di ekosistem Next.js.
-  * (+) Ekosistem *Data Science* terbaik (Scikit-Learn, Pandas, RapidFuzz, PyMuPDF, Sastrawi/IndoNLP) tetap berjalan secara *native* di Python melalui FastAPI.
-  * (+) *Graceful Degradation*: Jika servis AI sedang dimatikan atau diperbarui, web utama Next.js tetap bisa berjalan normal untuk operasional CRUD manual.
+  * (+) Pengembangan web, *dashboard*, tabel interaktif, dan keamanan RBAC menjadi sangat cepat dan terstandar berkat fitur *batteries-included* di ekosistem Laravel.
+  * (+) Ekosistem *Data Science* terbaik (`Scikit-Learn`, `Pandas`, `RapidFuzz`, `PyMuPDF`, `IndoNLP`) tetap berjalan secara *native* di Python melalui FastAPI dan dipanggil secara mulus oleh Laravel melalui `Illuminate\Support\Facades\Http`.
+  * (+) *Graceful Degradation*: Jika servis AI sedang dimatikan atau diperbarui, web utama Laravel tetap berjalan 100% normal untuk operasional CRUD manual.
 
 ---
 
@@ -75,18 +77,52 @@ Dokumen ini mencatat keputusan-keputusan arsitektur dan produk paling krusial (*
 
 ---
 
-### ADR-005: Isolasi Privasi *Review* Dua Arah di Level Server (*Server-Side RBAC*)
+### ADR-005: Isolasi Privasi *Review* Dua Arah di Level Server (*Laravel Policies & Eloquent Scopes*)
 * **Konteks:** Mentor dan Anak Magang harus bisa saling memberikan evaluasi (*two-way review*). Mentor **dilarang** melihat *review* milik mentor lain, sedangkan Kepala BPS (`SUPER_ADMIN`) bisa melihat semuanya.
-* **Keputusan:** Menerapkan pemfilteran hak akses secara ketat di **Server-Side Query** (bukan sekadar menyembunyikan tombol di tampilan UI).
+* **Keputusan:** Menerapkan pemfilteran hak akses secara ketat di **Server-Side (Laravel Policy, Gate, & Eloquent Query Scope)**, bukan sekadar menyembunyikan tombol di tampilan UI.
 * **Alasan & Konsekuensi:**
   * (+) Menjamin privasi penilaian antar-pegawai/mentor di lingkungan kantor BPS.
-  * (+) Setiap *request* API/Server Action otomatis memverifikasi sesi `user.id` dan `user.role` sebelum mengeksekusi query ke database PostgreSQL.
+  * (+) Setiap *request* HTTP/Livewire otomatis memverifikasi sesi `auth()->user()->id` dan `auth()->user()->role` melalui `ReviewPolicy` sebelum mengeksekusi query Eloquent ke PostgreSQL.
 
 ---
 
-### ADR-006: Kontainerisasi Penuh Menggunakan Docker & Docker Compose
-* **Konteks:** Sistem terdiri dari 3 komponen (Next.js App, FastAPI AI Service, dan PostgreSQL Database) yang harus di-*deploy* ke server kantor BPS Kabupaten Banjar.
-* **Keputusan:** Membungkus seluruh layanan menggunakan `Docker` dan mengorkestrasinya dengan satu file `docker-compose.yml`.
+### ADR-006: Strategi Infrastruktur Ganda: Laragon 6 (Local Dev) & Docker Compose (Server BPS)
+* **Konteks:** Sistem terdiri dari 3 komponen (Laravel Web App, FastAPI AI Service, dan PostgreSQL Database). Selama pengembangan di laptop Windows, penggunaan Docker Desktop (WSL2) secara terus-menerus memakan RAM besar, namun saat *deployment* ke server kantor BPS dibutuhkan kemudahan instalasi lintas lingkungan.
+* **Keputusan:** Menggunakan **Laragon 6 + Python `.venv` + PostgreSQL Native** saat pengembangan lokal (*Local Development*) di laptop, dan menyediakan **`docker-compose.yml`** (serta opsi *deployment native* PHP/Linux) untuk *deployment* produksi di server BPS Kabupaten Banjar.
 * **Alasan & Konsekuensi:**
-  * (+) Menghindari masalah *"jalan di laptop saya, tapi error di server kantor"* (*dependency hell* antara versi Node.js dan Python).
-  * (+) Memudahkan tim IT/IPDS BPS Kabupaten Banjar untuk menyalakan, mematikan, atau memindahkan sistem hanya dengan satu perintah (`docker compose up -d --build`).
+  * (+) *Zero Container Overhead* saat ngoding di laptop: Laragon + FastAPI + PostgreSQL hanya memakan total ~200–400 MB RAM di Windows.
+  * (+) Fleksibilitas penuh saat *deployment* ke server BPS: Tim IPDS BPS dapat menjalankan sistem dengan satu perintah (`docker compose up -d --build`) atau langsung memasangnya di *web server* PHP internal BPS.
+
+---
+
+### ADR-007: Migrasi *Core Web Stack* dari Next.js ke PHP Laravel (*Sustainability*, Keamanan RBAC, & Efisiensi)
+* **Konteks:** Pada rancangan awal (Versi 1.0), *stack* web utama direncanakan menggunakan **Next.js 15 (App Router) + Prisma ORM + Auth.js v5 + shadcn/ui**. Namun, sebelum penulisan kode dimulai, dilakukan evaluasi ulang secara menyeluruh (*architectural review*) dengan mempertimbangkan keberlanjutan sistem di lingkungan BPS, kematangan keamanan multi-role, beban `node_modules` di perangkat pengembang, serta kesesuaian karakteristik bisnis PRISMA.
+* **Opsi yang Dipertimbangkan:**
+  1. Tetap menggunakan **Next.js 15 (App Router) + Auth.js + Prisma ORM**.
+  2. Menggunakan **PHP Laravel (Backend) + React (Frontend via Inertia.js + `shadcn/ui`)**.
+  3. Bermigrasi penuh ke **PHP Laravel 11/12 Murni (Blade + Livewire 3 / FilamentPHP + Tailwind CSS + Eloquent ORM)** tanpa *framework* React untuk *Frontend SaaS Landing Page*, *Dashboard*, dan *Core Web Backend*.
+* **Keputusan:** Memilih **Opsi 3 (Migrasi Penuh Aplikasi Web ke PHP Laravel Murni Tanpa React)**.
+* **Argumen Teknis & Alasan Keputusan:**
+  1. **Keberlanjutan Jangka Panjang (*Sustainability & Maintainability*) di Instansi BPS:**
+     Di lingkungan Badan Pusat Statistik (baik BPS Pusat maupun fungsi IPDS Kabupaten/Kota), **PHP dan Laravel adalah standar de facto** pengembangan sistem informasi internal. Mewariskan sistem berbasis Laravel memastikan tim IT/IPDS BPS Kabupaten Banjar maupun mahasiswa magang angkatan berikutnya dapat langsung memelihara, mengembangkan, dan mengintegrasikan PRISMA ke infrastruktur BPS yang lebih luas tanpa hambatan bahasa pemrograman.
+  2. **Keunggulan Keamanan Autentikasi & Multi-Role (`SUPER_ADMIN`, `MENTOR`, `INTERN`):**
+     Berbeda dengan Next.js yang membutuhkan perakitan manual *library* pihak ketiga (`Auth.js` v5) dan rawan celah keamanan apabila pengembang lupa menyisipkan validasi sesi di setiap *Server Action*, Laravel memiliki sistem keamanan **bawaan pabrik (*batteries-included*)** yang telah teruji puluhan tahun: *Session-based Authentication* terenkripsi, proteksi *CSRF Token* otomatis, *Rate Limiting* anti *brute-force*, *Password Hashing* (`Bcrypt`/`Argon2`), serta manajemen otorisasi *Role-Based Access Control (RBAC)* terpusat melalui **Laravel Gates & Policies**.
+  3. **Mengapa Laravel Murni (Opsi 3) Lebih Unggul daripada Laravel + React (Opsi 2) untuk PRISMA:**
+     Meskipun Laravel + React (Opsi 2) memungkinkan penulisan komponen UI dengan React, pendekatan tersebut tetap membawa ketergantungan `node_modules` yang besar serta memaksa tim memelihara dua bahasa/ekosistem sekaligus (PHP di backend & TypeScript/React di frontend). Karena PRISMA adalah **Sistem Informasi Manajemen & Analitik Internal** (bukan aplikasi *real-time client-state* ekstrem seperti sistem ujian CBT), seluruh kebutuhan interaktivitas dan tampilan *SaaS Modern* sudah dapat dipenuhi 100% oleh **Laravel Blade + Alpine.js + Livewire 3 (`wire:navigate`) / FilamentPHP + Tailwind CSS** dengan kode hingga 50% lebih ringkas.
+  4. **Kemampuan Membangun UI Bergaya *SaaS Modern* Tanpa Beban SPA React:**
+     Tampilan visual modern ala SaaS ditentukan oleh sistem desain (**Tailwind CSS**), bukan oleh penggunaan React/Next.js. Baik *Public SaaS Landing Page* maupun *Dashboard* Multi-Role tetap memiliki estetika modern berstandar BPS dan perpindahan halaman instan tanpa *full-page reload*.
+  5. **Efisiensi Ekstrem pada Penggunaan RAM & Kecepatan Kompilasi:**
+     Server pengembangan Next.js (`next dev` + TypeScript Server + Prisma) menghabiskan **1,5 GB – 3,2 GB RAM** dan membebani CPU saat kompilasi rute. Sebaliknya, **Laravel Murni (via Laragon 6) + Python FastAPI** hanya memakan total **~200 – 400 MB RAM** (5x–8x lebih ringan) dengan waktu respons halaman `< 50 ms` di lingkungan lokal.
+
+---
+
+### ADR-008: Standarisasi Basis Data PostgreSQL + DBeaver (Kesiapan AI/ML & Portabilitas Eloquent ORM)
+* **Konteks:** Dengan digunakannya Laragon 6 pada pengembangan lokal (yang secara bawaan menyertakan MySQL dan HeidiSQL/phpMyAdmin), muncul pertimbangan apakah basis data proyek harus diubah ke MySQL atau tetap mempertahankan **PostgreSQL** bersama aplikasi manajemen basis data **DBeaver**.
+* **Opsi yang Dipertimbangkan:**
+  1. Beralih ke MySQL bawaan Laragon + HeidiSQL/phpMyAdmin.
+  2. Tetap menggunakan **PostgreSQL 16** sebagai mesin basis data utama dan **DBeaver** sebagai *Database GUI Manager*, berdampingan dengan Laragon 6 (yang hanya menjalankan PHP & Web Server).
+* **Keputusan:** Memilih **Opsi 2 (Tetap Menggunakan PostgreSQL + DBeaver)**.
+* **Alasan & Konsekuensi:**
+  * (+) **Dukungan Optimal untuk Data Science, AI, & JSONB:** PostgreSQL memiliki tipe data `JSONB` berkinerja tinggi (digunakan untuk menyimpan `aliases` kampus/jurusan, `expertise_tags` mentor, `rubric_scores`, dan `ai_keywords`) serta sangat kompatibel dengan ekosistem Python (`SQLAlchemy`, `Pandas`, `psycopg2`, hingga ekstensi masa depan seperti `pgvector`).
+  * (+) **Kenyamanan Manajemen Data dengan DBeaver:** DBeaver memberikan antarmuka administrasi PostgreSQL, visualisasi ERD otomatis, serta fitur *export/import dump* `.sql` yang jauh lebih lengkap dibandingkan phpMyAdmin (yang tidak mendukung PostgreSQL) maupun HeidiSQL.
+  * (+) **Portabilitas Penuh Saat *Deployment* ke Server BPS:** Berkat abstraksi **Laravel Migration & Eloquent ORM**, skema database PRISMA dapat dijalankan secara *native* di PostgreSQL server BPS (via Docker atau Linux package), namun tetap memiliki jaminan *fallback* instan: jika server tujuan di BPS hanya menyediakan MySQL/MariaDB, sistem dapat langsung berjalan hanya dengan mengubah konfigurasi `.env` (`DB_CONNECTION=mysql`) tanpa mengubah satu baris kode aplikasi pun.

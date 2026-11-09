@@ -1,15 +1,15 @@
 # Technical Design Document (TDD)
 **Nama Sistem:** PRISMA (*Pengelolaan Riwayat, Informasi, dan Sistem Manajemen Magang Adaptif*)  
 **Instansi:** Badan Pusat Statistik (BPS) Kabupaten Banjar  
-**Versi Dokumen:** 1.0 (Living Document)  
+**Versi Dokumen:** 1.1 (Living Document — *Arsitektur PHP Laravel + Python FastAPI + PostgreSQL/DBeaver + Laragon 6/Docker*)  
 
-Dokumen ini merinci arsitektur sistem secara teknis, struktur direktori *monorepo*, spesifikasi *pipeline Data Science / AI* di FastAPI, kontrak API (*API Specification*), mekanisme keamanan *Server-Side RBAC*, serta konfigurasi *deployment* menggunakan Docker.
+Dokumen ini merinci arsitektur sistem secara teknis, struktur direktori *monorepo*, spesifikasi *pipeline Data Science / AI* di FastAPI, kontrak API (*API Specification*), mekanisme keamanan *Server-Side RBAC (Laravel Policy & Eloquent Scopes)*, serta konfigurasi lingkungan pengembangan lokal (**Laragon 6 + DBeaver**) dan *deployment* produksi (**Docker Compose**).
 
 ---
 
 ## 1. System Architecture Diagram
 
-PRISMA menggunakan pola **Containerized Hybrid Microservice Architecture**. Seluruh komponen berjalan di dalam satu jaringan terisolasi (`prisma-net`) pada server internal BPS Kabupaten Banjar:
+PRISMA menggunakan pola **Hybrid Service Architecture (PHP Laravel + Python FastAPI)**. Saat pengembangan lokal di Windows, sistem berjalan ringan melalui **Laragon 6 + PostgreSQL (DBeaver)**, sedangkan pada server internal BPS Kabupaten Banjar seluruh komponen dapat dijalankan di dalam satu jaringan terisolasi (`prisma-net`) via Docker Compose maupun *native server*:
 
 ```mermaid
 flowchart LR
@@ -17,78 +17,96 @@ flowchart LR
         Browser["Web Browser (Kepala BPS, Mentor, Anak Magang)"]
     end
 
-    subgraph DockerHost ["Server Internal BPS Kab. Banjar (Docker Compose)"]
-        direction TB
-        NextApp["Next.js 15 Fullstack App\n(UI + Server Actions + Auth.js)\nPort: 3000"]
-        FastAPI["Python FastAPI Service\n(AI / NLP / Resume & Entity Engine)\nPort: 8000 (Internal)"]
-        Postgres[("PostgreSQL 16 Database\nPort: 5432 (Internal)")]
-        Storage[["Docker Volume:\n/app/storage/pdfs\n(Protected PDF Archive)"]]
-
-        NextApp -->|"Prisma ORM (TCP)"| Postgres
-        NextApp -->|"REST API (HTTP JSON/Multipart)"| FastAPI
-        NextApp -->|"Read/Write Stream"| Storage
+    subgraph DevTools ["Database Manager (Local / Remote Admin)"]
+        DBeaver["DBeaver GUI\n(Database Inspector & ERD)"]
     end
 
-    Browser -->|"HTTP / HTTPS"| NextApp
+    subgraph ServerHost ["Lingkungan Eksekusi (Laragon 6 Local Dev / Docker Server BPS)"]
+        direction TB
+        LaravelApp["PHP Laravel 11/12 Fullstack App\n(Blade + Livewire/Filament + Policy RBAC)\nPort: 80 / 8000"]
+        FastAPI["Python FastAPI Service\n(AI / NLP / Resume & Entity Engine)\nPort: 8001 (Internal)"]
+        Postgres[("PostgreSQL 16 Database\nPort: 5432 (Internal)")]
+        Storage[["Protected Storage Disk:\nstorage/app/private/pdfs\n(Brankas PDF Surat & CV)"]]
+
+        LaravelApp -->|"Eloquent ORM (pdo_pgsql)"| Postgres
+        LaravelApp -->|"Laravel Http Client (JSON/Multipart)"| FastAPI
+        LaravelApp -->|"Laravel Storage Facade"| Storage
+    end
+
+    Browser -->|"HTTP / HTTPS"| LaravelApp
+    DBeaver -.->|"TCP Port 5432 (Admin Only)"| Postgres
 ```
 
 ---
 
 ## 2. Daftar Lengkap Tech Stack (Full Tech Stack Inventory)
 
-Tabel ini adalah acuan terpusat untuk seluruh teknologi, *framework*, dan *library* yang digunakan dalam proyek **PRISMA**:
+Tabel ini adalah acuan terpusat untuk seluruh teknologi, *framework*, dan *perkakas* yang digunakan dalam proyek **PRISMA**:
 
 | Layer / Kategori | Teknologi / Library | Fungsi & Peran di PRISMA |
 | :--- | :--- | :--- |
-| **Frontend & SaaS UI** | **Next.js 15 (App Router)**, **React 19**, **TypeScript** | *Framework* utama untuk membangun *Public SaaS Landing Page* serta *Multi-Role Dashboard* yang cepat dan *type-safe*. |
-| **Styling & Design System** | **Tailwind CSS**, **shadcn/ui (Radix UI)**, **Lucide Icons** | Komponen antarmuka modern yang dikustomisasi dengan palet warna resmi BPS (`#005596`, `#6CBE45`, `#F7941E`). |
-| **Data Visualization** | **Recharts** | Menampilkan grafik statistik sebaran kampus/jurusan, kuota aktif, dan tren sentimen di *Executive Dashboard* Kepala BPS. |
-| **Core Web Backend & Auth** | **Next.js Server Actions**, **Auth.js (NextAuth v5)**, **bcrypt** | Menangani operasi CRUD bisnis utama, sesi login terenkripsi, serta *Server-Side RBAC Guard* untuk isolasi privasi *review*. |
-| **Database & ORM** | **PostgreSQL 16**, **Prisma ORM**, **Zod** | Penyimpanan relasional utama (7 tabel), migrasi skema otomatis, dan validasi skema input form di sisi server. |
-| **AI & DS Microservice** | **Python 3.11+**, **FastAPI**, **Uvicorn**, **Pydantic** | Layanan *microservice* REST API berkinerja tinggi khusus untuk menjalankan algoritma *Data Science & NLP*. |
+| **Frontend & SaaS UI** | **PHP 8.2+**, **Laravel 11/12**, **Blade**, **Livewire 3 (`wire:navigate`) / FilamentPHP**, **Alpine.js** | *Framework* utama untuk membangun *Public SaaS Landing Page* serta *Multi-Role Dashboard* modern bergaya SPA tanpa beban kompilasi JS berat. |
+| **Styling & Design System** | **Tailwind CSS**, **Vite**, **Heroicons / Lucide Icons** | Sistem desain antarmuka modern yang dikustomisasi dengan palet warna resmi BPS (`#005596`, `#6CBE45`, `#F7941E`). |
+| **Data Visualization** | **Chart.js / ApexCharts** (atau *Filament Chart Widgets*) | Menampilkan grafik statistik sebaran kampus/jurusan, kuota aktif, dan tren sentimen di *Executive Dashboard* Kepala BPS. |
+| **Core Web Backend & Auth** | **Laravel Session Guard**, **Laravel Gates & Policies**, **Bcrypt / Argon2**, **CSRF Middleware** | Menangani operasi CRUD bisnis utama, autentikasi sesi tahan banting, *rate-limiting* login, serta *Server-Side RBAC Guard* untuk isolasi privasi *review*. |
+| **Database, ORM, & DBMS** | **PostgreSQL 16**, **Laravel Eloquent ORM & Migrations**, **DBeaver** | Penyimpanan relasional utama (7 tabel + tipe `JSONB`), migrasi skema lintas platform, serta **DBeaver** sebagai GUI pengelolaan & inspeksi tabel. |
+| **AI & DS Microservice** | **Python 3.11+**, **FastAPI**, **Uvicorn**, **Pydantic** | Layanan *microservice* REST API berkinerja tinggi khusus untuk menjalankan algoritma *Data Science & NLP* (berjalan di port internal `8001`). |
 | **Entity Normalization (AI)** | **RapidFuzz** (*Levenshtein & Jaro-Winkler*) | Mendeteksi dan menstandarisasi anomali penulisan nama Universitas & Jurusan secara *real-time* saat entri/impor data. |
 | **Resume Screening (AI)** | **PyMuPDF (`fitz`)**, **Scikit-Learn** (*TF-IDF & Cosine Similarity*) | Mengekstrak teks PDF CV pendaftar Maganghub dan menghitung skor rekomendasi penempatan Mentor/Fungsi BPS berbasis CPU. |
 | **Sentiment Analytics (AI)** | **IndoNLP / InSet Lexicon**, **Pandas / NumPy** | Mengklasifikasikan sentimen ulasan (*Positif/Netral/Negatif*) dan mengekstrak kata kunci dari *review* dua arah. |
-| **DevOps & Deployment** | **Docker**, **Docker Compose** | Membungkus kontainer `web`, `ai-service`, dan `postgres` beserta *persistent volume* arsip PDF untuk server internal BPS. |
+| **Local Dev & Deployment** | **Laragon 6** (Local Dev Windows), **Docker & Docker Compose** (Server BPS) | **Laragon 6** untuk menjalankan PHP/Apache secara ultra-ringan di laptop pengembang, dan **Docker Compose** untuk kemudahan *deployment* di server internal BPS. |
 
 ---
 
 ## 3. Struktur Folder Repository (`D:\prisma`)
 
-Seluruh kode sumber, layanan AI, dan dokumentasi disimpan dalam satu repositori terpadu (*Monorepo*) agar mudah dikelola di GitHub dan mudah di-*deploy* ke server BPS:
+Seluruh kode sumber aplikasi web Laravel, layanan AI Python, dan dokumentasi disimpan dalam satu repositori terpadu (*Monorepo*) agar mudah dikelola di GitHub dan mudah di-*deploy* ke server BPS:
 
 ```text
 D:\prisma\
 ├── docs\                               # Seluruh dokumen rekayasa perangkat lunak & diagram
 │   ├── prd.md                          # Product Requirements Document (+ Justifikasi Fitur)
 │   ├── srs.md                          # Software Requirements Specification
-│   ├── adr.md                          # Architecture Decision Records
+│   ├── adr.md                          # Architecture Decision Records (+ Argumen Laravel & PostgreSQL)
 │   ├── brand_guidelines.md             # Palet Warna BPS, Font, dan Aturan Visual
 │   ├── analysis_design.md              # ERD, User Flow, RBAC Matrix (Mermaid Diagrams)
 │   ├── technical_design.md             # Dokumen Arsitektur Teknis & AI Pipeline ini
 │   ├── implementation_plan.md          # Roadmap Sprint Mingguan s.d. 29 Januari
 │   └── diagrams\                       # (Opsional) Export gambar .png/.svg untuk laporan cetak
 │
-├── web\                                # Aplikasi Utama Next.js (TypeScript)
-│   ├── prisma\
-│   │   ├── schema.prisma               # Skema Database PostgreSQL
-│   │   └── seed.ts                     # Data awal (Akun Kepala BPS, Kamus Kampus Kalimantan Selatan)
+├── web\                                # Aplikasi Utama PHP Laravel 11/12
+│   ├── app\
+│   │   ├── Enums\                      # Enum Role (SuperAdmin, Mentor, Intern) & Status Magang
+│   │   ├── Http\
+│   │   │   ├── Controllers\            # Controller Landing Page, Auth, & Unduhan PDF Terproteksi
+│   │   │   └── Middleware\             # RoleMiddleware & Security Headers
+│   │   ├── Livewire\                   # (Atau Filament\) Komponen UI Interaktif Dashboard Multi-Role
+│   │   ├── Models\                     # Model Eloquent (User, Institution, Major, MentorProfile, InternProfile, InternshipLetter, Review)
+│   │   ├── Policies\                   # Aturan Otorisasi Ketat (ReviewPolicy, InternProfilePolicy, LetterPolicy)
+│   │   └── Services\
+│   │       └── FastApiAiService.php    # HTTP Client Service menuju Python FastAPI (+ Graceful Fallback)
+│   ├── database\
+│   │   ├── migrations\                 # Skema Tabel PostgreSQL (7 tabel utama)
+│   │   └── seeders\                    # DatabaseSeeder (Akun Kepala BPS, Mentor, & Kamus Kampus Kalsel)
 │   ├── public\
-│   │   └── assets\logos\               # Logo BPS & PRISMA
-│   ├── src\
-│   │   ├── app\
-│   │   │   ├── (marketing)\            # Public SaaS Landing Page (Hero, About, How to Use, FAQ)
-│   │   │   │   └── page.tsx
-│   │   │   ├── (auth)\                 # Halaman Autentikasi (/login)
-│   │   │   └── (dashboard)\            # Halaman Sistem Internal Terproteksi RBAC (Peserta, Arsip, Review)
-│   │   ├── components\
-│   │   │   ├── landing\                # Komponen SaaS Landing Page (Navbar Publik, Hero, Stepper How-to-Use)
-│   │   │   └── ui\                     # UI Components (shadcn/ui dengan tema Biru/Hijau/Oranye BPS)
-│   │   ├── lib\                        # Auth configuration, Prisma client, AI API client
-│   │   └── actions\                    # Server Actions (CRUD dengan proteksi RBAC ketat)
+│   │   └── assets\logos\               # Logo Resmi BPS & PRISMA
+│   ├── resources\
+│   │   ├── views\
+│   │   │   ├── marketing\              # Public SaaS Landing Page (Hero, About, Features, How to Use, FAQ)
+│   │   │   ├── auth\                   # Halaman Login Resmi BPS
+│   │   │   ├── dashboard\              # Halaman Sistem Internal Terproteksi RBAC (Executive, Mentor, Intern)
+│   │   │   └── components\             # Komponen Blade Reusable bertema Biru/Hijau/Oranye BPS
+│   │   └── css\app.css                 # Konfigurasi Tailwind CSS
+│   ├── routes\
+│   │   └── web.php                     # Definisi Rute Publik & Rute Terproteksi Middleware Auth/Role
+│   ├── storage\
+│   │   └── app\private\pdfs\           # Brankas Penyimpanan PDF Surat & CV Terproteksi (di-ignore Git)
+│   ├── .env.example                    # Template konfigurasi DB_CONNECTION=pgsql & AI_SERVICE_URL
+│   ├── composer.json
+│   ├── tailwind.config.js
 │   └── Dockerfile
 │
-├── ai-service\                         # Microservice Data Science & AI (Python FastAPI)
+├── ai-service\                         # Microservice Data Science & AI (Python FastAPI - Port 8001)
 │   ├── app\
 │   │   ├── main.py                     # Entrypoint FastAPI
 │   │   ├── routers\
@@ -104,8 +122,7 @@ D:\prisma\
 │   ├── requirements.txt
 │   └── Dockerfile
 │
-├── storage\                            # Volume lokal untuk menyimpan PDF Surat & CV (di-ignore Git)
-├── docker-compose.yml                  # Orkestrasi Next.js + FastAPI + PostgreSQL
+├── docker-compose.yml                  # Orkestrasi Laravel + FastAPI + PostgreSQL untuk Server BPS
 ├── .gitignore
 └── README.md
 ```
@@ -146,7 +163,9 @@ Bagian ini merupakan nilai jual akademik dan teknis utama proyek magang kamu seb
 
 ---
 
-## 5. Kontrak API Internal (Next.js $\leftrightarrow$ FastAPI)
+## 5. Kontrak API Internal (PHP Laravel $\leftrightarrow$ Python FastAPI)
+
+Aplikasi utama Laravel memanggil *microservice* FastAPI menggunakan `Illuminate\Support\Facades\Http::timeout(8)` dengan mekanisme *try-catch graceful fallback* (apabila FastAPI tidak aktif, Laravel tetap mengizinkan input manual):
 
 ### `POST /api/v1/normalize-entity`
 * **Request Body:**
@@ -178,10 +197,10 @@ Bagian ini merupakan nilai jual akademik dan teknis utama proyek magang kamu seb
 * **Response Body (`200 OK`):**
   ```json
   {
-    "extracted_skills": ["Python", "Next.js", "PostgreSQL", "Analisis Data"],
+    "extracted_skills": ["Python", "PHP Laravel", "PostgreSQL", "Analisis Data"],
     "overall_fit_score": 88.5,
     "recommended_divisions": [
-      { "division": "IPDS", "match_score": 92.0, "reason": "Kuat di Web Dev & Python" },
+      { "division": "IPDS", "match_score": 92.0, "reason": "Kuat di Web Dev (Laravel) & Python" },
       { "division": "Statistik Sosial", "match_score": 74.0, "reason": "Memiliki dasar olah data" }
     ]
   }
@@ -189,40 +208,69 @@ Bagian ini merupakan nilai jual akademik dan teknis utama proyek magang kamu seb
 
 ---
 
-## 6. Implementasi Keamanan Privasi Review Dua Arah (Kode Pola RBAC)
+## 6. Implementasi Keamanan Privasi Review Dua Arah (Kode Pola RBAC Laravel)
 
-Untuk menjamin syarat mutlak dari mentor BPS bahwa **Mentor tidak boleh melihat review milik Mentor lain**, sedangkan **Kepala BPS bisa melihat semua**, setiap pemanggilan data *review* di Next.js wajib melewati fungsi *Server Guard* berikut:
+Untuk menjamin syarat mutlak dari mentor BPS bahwa **Mentor tidak boleh melihat review milik Mentor lain**, sedangkan **Kepala BPS bisa melihat semua**, pemanggilan data *review* di Laravel dikunci menggunakan kombinasi **Eloquent Local Scope (`scopeVisibleTo`)** pada model `Review` dan **`ReviewPolicy`**:
 
-```typescript
-// Pola Keamanan Query di Server Action Next.js (src/actions/review-actions.ts)
-export async function getReviewsForCurrentUser(sessionUser: SessionUser) {
-  // 1. Jika Kepala BPS (SUPER_ADMIN) -> Bisa melihat SEMUA review tanpa filter pembatas
-  if (sessionUser.role === "SUPER_ADMIN") {
-    return await prisma.review.findMany({
-      include: { intern: true, mentor: true },
-      orderBy: { createdAt: "desc" },
-    });
-  }
+```php
+<?php
+// Pola Keamanan Query di Model Eloquent Laravel (web/app/Models/Review.php)
+namespace App\Models;
 
-  // 2. Jika Mentor BPS (MENTOR) -> HANYA boleh melihat review yang mentorId-nya adalah dirinya sendiri
-  if (sessionUser.role === "MENTOR") {
-    return await prisma.review.findMany({
-      where: { mentor: { userId: sessionUser.id } },
-      include: { intern: true },
-      orderBy: { createdAt: "desc" },
-    });
-  }
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
-  // 3. Jika Anak Magang (INTERN) -> HANYA boleh melihat review yang internId-nya adalah dirinya sendiri
-  if (sessionUser.role === "INTERN") {
-    return await prisma.review.findMany({
-      where: { intern: { userId: sessionUser.id } },
-      include: { mentor: true },
-      orderBy: { createdAt: "desc" },
-    });
-  }
+class Review extends Model
+{
+    /**
+     * Scope RBAC ketat untuk memfilter visibilitas Review Dua Arah di level Server.
+     */
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        // 1. Jika Kepala BPS (SUPER_ADMIN) -> Bisa melihat SEMUA review tanpa filter pembatas
+        if ($user->role === 'SUPER_ADMIN') {
+            return $query->with(['intern.user', 'mentor.user'])->latest();
+        }
 
-  throw new Error("Unauthorized Access");
+        // 2. Jika Mentor BPS (MENTOR) -> HANYA boleh melihat review yang melibatkan dirinya sendiri
+        if ($user->role === 'MENTOR') {
+            return $query->whereHas('mentor', function (Builder $q) use ($user) {
+                $q->where('user_id', $user->id);
+            })->with(['intern.user'])->latest();
+        }
+
+        // 3. Jika Anak Magang (INTERN) -> HANYA boleh melihat review yang melibatkan dirinya sendiri
+        if ($user->role === 'INTERN') {
+            return $query->whereHas('intern', function (Builder $q) use ($user) {
+                $q->where('user_id', $user->id);
+            })->with(['mentor.user'])->latest();
+        }
+
+        abort(403, 'Akses tidak sah.');
+    }
 }
 ```
-Dengan pola di atas, meskipun seorang Mentor mencoba memanipulasi URL di *browser*, database tetap hanya akan mengembalikan data bimbingannya sendiri.
+
+Dan dilengkapi dengan proteksi otorisasi per baris pada `web/app/Policies/ReviewPolicy.php`:
+
+```php
+<?php
+namespace App\Policies;
+
+use App\Models\Review;
+use App\Models\User;
+
+class ReviewPolicy
+{
+    public function view(User $user, Review $review): bool
+    {
+        return match ($user->role) {
+            'SUPER_ADMIN' => true,
+            'MENTOR'      => $review->mentor?->user_id === $user->id,
+            'INTERN'      => $review->intern?->user_id === $user->id,
+            default       => false,
+        };
+    }
+}
+```
+Dengan pola ganda (*Query Scope* + *Policy*) di atas, meskipun seorang Mentor mencoba memanipulasi parameter ID di URL *browser*, Laravel otomatis mengembalikan `403 Forbidden` dan database PostgreSQL hanya akan mengembalikan data bimbingannya sendiri.

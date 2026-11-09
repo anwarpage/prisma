@@ -1,7 +1,7 @@
 # Brand Guidelines & Design System
 **Nama Sistem:** PRISMA (*by BPS Kabupaten Banjar*)  
 **Instansi:** Badan Pusat Statistik (BPS) Kabupaten Banjar  
-**Versi Dokumen:** 1.0  
+**Versi Dokumen:** 1.1 (Living Document — *Diperbarui untuk Struktur PHP Laravel + Blade/Livewire/Filament + Tailwind CSS*)  
 
 Dokumen ini menjadi acuan tunggal (*Single Source of Truth*) untuk identitas visual, palet warna, tipografi, logo, dan komponen antarmuka (UI) pada aplikasi **PRISMA**. Seluruh halaman wajib mematuhi panduan ini agar tampilan website konsisten dan selaras dengan identitas resmi **Badan Pusat Statistik (BPS)**.
 
@@ -19,7 +19,7 @@ PRISMA dirancang dengan gaya **"Modern Government Enterprise"**—memadukan kewi
 
 ## 2. Palet Warna (Color Palette)
 
-Berikut adalah kode warna (HEX & Tailwind CSS Token) yang wajib didefinisikan di dalam konfigurasi tema (`tailwind.config.ts` dan `globals.css`):
+Berikut adalah kode warna (HEX & Tailwind CSS Token) yang wajib didefinisikan di dalam konfigurasi tema (`tailwind.config.js` dan `resources/css/app.css` pada project Laravel):
 
 ### 2.1 Brand Colors (Identitas BPS)
 | Peran Warna | Nama Token | Kode HEX | Penggunaan Utama di UI PRISMA |
@@ -54,7 +54,7 @@ Agar mata pengguna tidak lelah saat melihat tabel data peserta dan dokumen surat
 
 Website modern instansi dan *dashboard* analitik membutuhkan *font* yang sangat jelas saat menampilkan huruf maupun deretan angka (seperti NIM, Nomor Surat, dan Skor AI).
 
-* **Primary Font (UI & Body):** **`Plus Jakarta Sans`** atau **`Inter`** (via `next/font/google`).
+* **Primary Font (UI & Body):** **`Plus Jakarta Sans`** atau **`Inter`** (via Google Fonts / Bunny Fonts di layout utama Blade `resources/views/layouts/app.blade.php` & konfigurasi tema Filament).
   * *Alasan:* Sangat bersih, modern, gratis, dan memiliki keterbacaan tinggi di layar komputer kantor.
 * **Monospace Font (Khusus NIM, Nomor Surat, & Skor AI):** **`JetBrains Mono`** atau **`Geist Mono`**.
   * *Alasan:* Memudahkan staf membedakan angka `0` dan huruf `O`, atau angka `1` dan huruf `l` pada NIM dan Nomor Surat Pengantar.
@@ -90,7 +90,7 @@ D:\prisma\
 │   ├── brand_guidelines.md       <-- 1. Dokumen panduan ini (sebagai acuan dokumentasi)
 │   └── diagrams\                 <--    Folder penyimpanan file gambar diagram jika ada (.png/.svg)
 │
-└── prisma-web\ (Folder Project Next.js nantinya)
+└── web\ (Folder Project Utama PHP Laravel)
     ├── public\
     │   └── assets\
     │       ├── logos\
@@ -100,20 +100,24 @@ D:\prisma\
     │       └── images\
     │           └── bg-login-bps.webp     <--    Foto Kantor BPS Kab. Banjar untuk halaman Login
     │
-    ├── src\
-    │   ├── app\
-    │   │   ├── layout.tsx                <-- 3. Tempat load Font (Plus Jakarta Sans / Inter)
-    │   │   └── globals.css               <-- 4. Tempat CSS Variables (--primary: #005596, dll)
-    │   │
-    │   └── lib\
-    │       └── constants\
-    │           └── theme.ts              <-- 5. Konstanta warna untuk Grafik/Chart (Recharts)
+    ├── resources\
+    │   ├── views\
+    │   │   ├── layouts\
+    │   │   │   ├── guest.blade.php       <-- 3. Layout Public SaaS Landing Page & Login (Load Font Plus Jakarta Sans)
+    │   │   │   └── app.blade.php         <--    Layout Dashboard Multi-Role
+    │   │   └── components\               <--    Komponen Blade reusable (Button, Badge, StatCard BPS)
+    │   └── css\
+    │       └── app.css                   <-- 4. Tempat direktif Tailwind & CSS Variables (--primary: #005596, dll)
     │
-    └── tailwind.config.ts                <-- 6. Tempat mendaftarkan class `bg-bps-blue`, `text-bps-orange`
+    ├── app\
+    │   └── Support\
+    │       └── BpsTheme.php              <-- 5. Konstanta warna untuk Grafik/Chart (Chart.js / ApexCharts) & Panel
+    │
+    └── tailwind.config.js                <-- 6. Tempat mendaftarkan class `bg-bps-blue`, `text-bps-orange`
 ```
 
-### Contoh Cara Pakai di Kode Nanti (`tailwind.config.ts`):
-Saat kamu mendaftarkan palet warna di `tailwind.config.ts`, kamu cukup menulis class seperti:
-* `<button className="bg-bps-blue hover:bg-bps-navy text-white">` (Otomatis biru resmi BPS!)
-* `<span className="bg-bps-orange/10 text-bps-orange">` (Otomatis untuk label AI/Maganghub!)
-* `<span className="bg-bps-green/10 text-bps-green">` (Otomatis untuk label Jalur Kampus / Aktif!)
+### Contoh Cara Pakai di Kode Blade Nanti (`tailwind.config.js`):
+Saat Anda mendaftarkan palet warna di `tailwind.config.js`, Anda cukup menulis class standar di file `.blade.php` seperti:
+* `<button class="bg-bps-blue hover:bg-bps-navy text-white">` (Otomatis biru resmi BPS!)
+* `<span class="bg-bps-orange/10 text-bps-orange">` (Otomatis untuk label AI/Maganghub!)
+* `<span class="bg-bps-green/10 text-bps-green">` (Otomatis untuk label Jalur Kampus / Aktif!)

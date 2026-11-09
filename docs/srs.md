@@ -1,8 +1,8 @@
 # Software Requirements Specification (SRS)
 **Nama Sistem:** PRISMA (*Pengelolaan Riwayat, Informasi, dan Sistem Manajemen Magang Adaptif*)  
 **Instansi:** Badan Pusat Statistik (BPS) Kabupaten Banjar  
-**Versi Dokumen:** 1.1 (Living Document — *Subject to Iterative Feedback*)  
-**Arsitektur Utama:** Next.js (Frontend & Core Web API) + Python FastAPI (AI/ML Microservice) + PostgreSQL + Docker  
+**Versi Dokumen:** 1.2 (Living Document — *Diperbarui untuk Arsitektur PHP Laravel + Python FastAPI + PostgreSQL*)  
+**Arsitektur Utama:** PHP Laravel 11/12 (Frontend SaaS & Core Web Backend) + Python FastAPI (AI/ML Microservice) + PostgreSQL 16 (DBeaver) + Laragon 6 / Docker  
 
 ---
 
@@ -50,9 +50,9 @@ Kebutuhan fungsional dikelompokkan berdasarkan modul utama sistem:
 | :--- | :--- | :--- |
 | **Performance** | **NFR-PERF-01** | Waktu respons halaman web (*page load* & operasi CRUD standar) tidak boleh melebihi **2 detik** pada jaringan lokal (LAN) kantor BPS. |
 | **Performance** | **NFR-PERF-02** | Waktu pemrosesan *endpoint* AI (ekstraksi PDF CV & perhitungan skor rekomendasi) tidak boleh melebihi **5–8 detik** per dokumen pada eksekusi CPU. |
-| **Reliability** | **NFR-REL-01** | Apabila *microservice* AI (FastAPI) sedang tidak aktif/*down*, aplikasi utama (Next.js) **harus tetap berjalan normal** (*graceful degradation*) sehingga staf tetap bisa menginput data secara manual. |
+| **Reliability** | **NFR-REL-01** | Apabila *microservice* AI (FastAPI) sedang tidak aktif/*down*, aplikasi utama (**PHP Laravel**) **harus tetap berjalan normal** (*graceful degradation*) sehingga staf tetap bisa menginput data secara manual. |
 | **Usability** | **NFR-USA-01** | Antarmuka pengguna (UI) harus responsif (nyaman diakses melalui PC Desktop maupun Laptop/Tablet pimpinan) dan menggunakan bahasa Indonesia yang jelas sesuai terminologi BPS. |
-| **Maintainability** | **NFR-MNT-01** | Seluruh komponen sistem (Web, AI API, Database) harus dikemas menggunakan **Docker Compose** agar mudah di-*deploy* dan dipelihara oleh tim IPDS BPS Kabupaten Banjar setelah masa magang berakhir. |
+| **Maintainability** | **NFR-MNT-01** | Sistem dikembangkan menggunakan **PHP Laravel** (standar ekosistem web di lingkungan BPS) dengan lingkungan lokal **Laragon 6 + PostgreSQL (DBeaver)**, serta dilengkapi konfigurasi **Docker Compose** agar mudah di-*deploy* dan dipelihara secara berkelanjutan oleh tim IPDS BPS Kabupaten Banjar setelah masa magang berakhir. |
 
 ---
 
@@ -76,16 +76,16 @@ Kebutuhan fungsional dikelompokkan berdasarkan modul utama sistem:
 ## 4. Interface & Integration Requirements
 
 ### 4.1 User Interface (UI)
-* Dibangun menggunakan **Next.js (App Router)** dengan komponen modern (Tailwind CSS + shadcn/ui) mengacu pada `docs/brand_guidelines.md`.
+* Dibangun menggunakan **PHP Laravel 11/12** dengan pendekatan antarmuka modern **Blade + Livewire 3 (`wire:navigate`) / FilamentPHP + Alpine.js + Tailwind CSS** mengacu pada `docs/brand_guidelines.md`.
 * Menyediakan **1 Public Marketing View** dan **3 Protected Dashboard Views** sesuai role:
   1. **Public SaaS Landing View (Tanpa Login):** Halaman informasi modern bergaya SaaS dengan menu *About*, *Features*, *How to Use* (panduan visual alur magang di BPS Kabupaten Banjar), dan *FAQ*.
-  2. **Executive View (Kepala BPS):** Grafik analitik, tabel rekapitulasi per kampus/jurusan, dan panel *monitoring* seluruh *review* dua arah.
+  2. **Executive View (Kepala BPS):** Grafik analitik interaktif (Chart.js / ApexCharts), tabel rekapitulasi per kampus/jurusan, dan panel *monitoring* seluruh *review* dua arah.
   3. **Workspace View (Mentor/Admin):** Tabel manajemen peserta, form unggah surat, panel *AI Resume Screening*, dan form evaluasi bimbingan.
   4. **Portal View (Anak Magang):** Kartu profil, form dokumentasi projek, dan form *review* mentor.
 
 ### 4.2 API & Internal Microservice Integration
-* **Komunikasi Next.js $\leftrightarrow$ PostgreSQL:** Menggunakan ORM (Prisma / Drizzle) melalui koneksi TCP internal Docker.
-* **Komunikasi Next.js $\leftrightarrow$ FastAPI (AI Service):** Menggunakan protokol HTTP REST API internal (`JSON` / `Multipart-Form-Data` untuk unggah PDF):
+* **Komunikasi Laravel $\leftrightarrow$ PostgreSQL:** Menggunakan **Laravel Eloquent ORM & Query Builder** melalui driver `pdo_pgsql` (dikelola dan diinspeksi menggunakan **DBeaver** pada saat pengembangan).
+* **Komunikasi Laravel $\leftrightarrow$ FastAPI (AI Service):** Menggunakan `Illuminate\Support\Facades\Http` (HTTP REST Client bawaan Laravel dengan `JSON` / `Multipart-Form-Data` untuk unggah PDF):
   * `POST /api/v1/normalize-entity` $\rightarrow$ Menerima teks input kampus/jurusan mentah, mengembalikan entitas standar beserta skor kemiripannya (*confidence score*).
   * `POST /api/v1/screen-resume` $\rightarrow$ Menerima file PDF CV, mengembalikan hasil ekstraksi *skill*, skor kecocokan, dan rekomendasi bidang/mentor.
   * `POST /api/v1/analyze-review` $\rightarrow$ Menerima teks ulasan, mengembalikan label sentimen dan kata kunci utama.
@@ -94,10 +94,10 @@ Kebutuhan fungsional dikelompokkan berdasarkan modul utama sistem:
 
 ## 5. Security & Privacy Requirements
 
-* **SEC-01 (Strict Row-Level Privacy on Reviews):** Pengecekan hak akses pembacaan data *review* **wajib dilakukan di sisi Server (Backend API/Server Actions)**, bukan sekadar disembunyikan di tampilan Frontend. Query database untuk role `MENTOR` wajib menyertakan klausa filter `WHERE mentor_id = current_user.id`.
-* **SEC-02 (Password & Session Security):** Kata sandi wajib di-*hash* menggunakan algoritma `bcrypt` atau `Argon2`. Sesi login dikelola menggunakan *HTTP-Only Cookie* / JWT terenkripsi.
-* **SEC-03 (Protected Document Storage):** File PDF surat pengantar dan CV tidak boleh disimpan di folder `public/` yang bisa diakses sembarangan lewat URL langsung tanpa autentikasi, melainkan disajikan melalui *protected route* yang memeriksa sesi login pengguna.
-* **SEC-04 (Internal Service Isolation):** Port milik PostgreSQL dan FastAPI hanya diekspos di dalam jaringan internal Docker (`docker network`), sehingga dari luar hanya port aplikasi web utama (Next.js / Reverse Proxy) yang dapat diakses.
+* **SEC-01 (Strict Row-Level Privacy on Reviews):** Pengecekan hak akses pembacaan data *review* **wajib dilakukan di sisi Server melalui Laravel Policies (`ReviewPolicy`) & Eloquent Query Scopes**, bukan sekadar disembunyikan di tampilan Blade/UI. Query database untuk role `MENTOR` wajib menyertakan klausa filter `WHERE mentor_id = current_mentor_profile_id`.
+* **SEC-02 (Password, CSRF, & Session Security):** Kata sandi wajib di-*hash* menggunakan algoritma bawaan Laravel (`Bcrypt` atau `Argon2`). Seluruh form wajib dilindungi *CSRF Protection* (`@csrf`), *Rate Limiting* login aktif, dan sesi dikelola menggunakan *Encrypted HTTP-Only Session Cookie* Laravel.
+* **SEC-03 (Protected Document Storage):** File PDF surat pengantar dan CV wajib disimpan di dalam *private disk* Laravel (`storage/app/private/pdfs/`), **bukan** di folder `public/` yang bisa diakses sembarangan lewat URL langsung tanpa autentikasi. Pengunduhan file wajib melewati *Protected Controller Route* (`Storage::disk('private')->download(...)`) yang memverifikasi sesi dan *Policy* pengguna.
+* **SEC-04 (Internal Service Isolation):** Port milik PostgreSQL dan FastAPI hanya diekspos di dalam jaringan lokal/internal (`docker network` atau `127.0.0.1` pada server BPS), sehingga dari luar hanya port aplikasi web utama (**Laravel**) yang dapat diakses oleh pengguna.
 
 ---
 

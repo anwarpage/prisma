@@ -12,6 +12,6 @@ Agar rapi dan mudah dicari oleh **M. Kaspul Anwar** maupun **Achmad Fauzil Adhie
 * `01-userflow-dual-track.drawio` — Alur penerimaan peserta magang (Jalur Kampus vs Maganghub Kemnaker).
 * `02-sequence-two-way-review.drawio` — Sequence diagram isolasi privasi evaluasi 2 arah.
 * `03-erd-prisma.drawio` — Entity Relationship Diagram (ERD) database PostgreSQL.
-* `04-system-architecture.drawio` — Arsitektur kontainer Docker (Next.js + FastAPI + PostgreSQL).
+* `04-system-architecture.drawio` — Arsitektur sistem hibrida (PHP Laravel + Python FastAPI + PostgreSQL).
 
 > **Tips Pro:** Gunakan format **`*.drawio.svg`** atau **`*.drawio.png`** saat menyimpan di Draw.io! Format tersebut menyimpan gambar sekaligus kode XML `.drawio` di dalamnya, sehingga bisa langsung ditampilkan sebagai gambar di GitHub/Word sekaligus tetap bisa diedit kembali di Draw.io!

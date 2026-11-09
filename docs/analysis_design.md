@@ -1,7 +1,7 @@
 # System Analysis & Design Document
 **Nama Sistem:** PRISMA (*Pengelolaan Riwayat, Informasi, dan Sistem Manajemen Magang Adaptif*)  
 **Instansi:** Badan Pusat Statistik (BPS) Kabupaten Banjar  
-**Versi Dokumen:** 1.0 (Living Document)  
+**Versi Dokumen:** 1.1 (Living Document — *Diperbarui untuk Arsitektur PHP Laravel + Python FastAPI + PostgreSQL*)  
 
 Dokumen ini menjabarkan pemodelan analisis sistem, alur kerja pengguna (*User Flow*), matriks kontrol akses, diagram alur proses bisnis (*Activity/Sequence Flow*), serta rancangan basis data (*Entity Relationship Diagram / ERD*) menggunakan standar *Diagram-as-Code* (Mermaid) yang otomatis ter-render di GitHub dan editor Markdown.
 
@@ -67,9 +67,9 @@ sequenceDiagram
     actor MentorA as Mentor A (Pembimbingnya)
     actor MentorB as Mentor B (Mentor Lain)
     actor Kepala as Kepala BPS (SUPER_ADMIN)
-    participant Web as Next.js Server (RBAC Guard)
+    participant Web as Laravel Server (Auth & Policy Guard)
     participant AI as FastAPI (Sentiment Engine)
-    participant DB as PostgreSQL
+    participant DB as PostgreSQL (via Eloquent ORM)
 
     Note over Intern, MentorA: Akhir Masa Magang (Pengisian Projek & Evaluasi)
     Intern->>Web: Unggah Link/Laporan Proyek Akhir Magang

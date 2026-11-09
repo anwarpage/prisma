@@ -1,22 +1,39 @@
 # ==========================================
 # PRISMA Monorepo .gitignore
-# (Next.js + Python FastAPI + PostgreSQL + Docker)
+# (PHP Laravel + Python FastAPI + PostgreSQL + Laragon/Docker)
 # ==========================================
 
-# 1. Node.js / Next.js
+# 0. Local AI Agent Instructions (Tidak di-push ke GitHub)
+AGENTS.md
+
+# 1. PHP / Laravel & Frontend Build Assets (Vite / Tailwind)
+vendor/
+web/vendor/
 node_modules/
-.next/
-out/
-build/
-dist/
-.vercel
+web/node_modules/
+public/hot
+public/build/
+public/storage
+web/public/hot
+web/public/build/
+web/public/storage
+storage/*.key
+web/storage/*.key
+web/storage/app/private/pdfs/*
+!web/storage/app/private/pdfs/.gitkeep
+web/bootstrap/cache/*
+!web/bootstrap/cache/.gitignore
+composer.phar
+.phpunit.result.cache
+.phpunit.cache/
+Homestead.json
+Homestead.yaml
+auth.json
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 .pnpm-store/
-*.tsbuildinfo
-next-env.d.ts
 
 # 2. Python / FastAPI / Data Science
 __pycache__/

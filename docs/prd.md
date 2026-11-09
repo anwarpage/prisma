@@ -1,8 +1,8 @@
 # Product Requirements Document (PRD)
 **Nama Produk:** PRISMA (*Pengelolaan Riwayat, Informasi, dan Sistem Manajemen Magang Adaptif*)  
 **Instansi:** Badan Pusat Statistik (BPS) Kabupaten Banjar  
-**Versi Dokumen:** 1.1 (Living Document — *Dilengkapi Justifikasi Kritis Fitur*)  
-**Status:** Draft Awal  
+**Versi Dokumen:** 1.2 (Living Document — *Dilengkapi Justifikasi Kritis Fitur & Penyelarasan Stack PHP Laravel + FastAPI + PostgreSQL*)  
+**Status:** Disetujui untuk Eksekusi  
 
 ---
 
@@ -120,12 +120,12 @@ Untuk rilis iterasi pertama (MVP) yang wajib siap diujicobakan bersama mentor BP
 
 ### 7.1 Constraints (Batasan)
 * **Batas Waktu (*Timeline*):** Pengembangan, pengujian, dan *deployment* harus selesai sebelum masa magang berakhir pada **29 Januari**.
-* **Sumber Daya Pengembang:** Dikerjakan secara berpasangan (*Pair Engineering*) oleh 2 mahasiswa magang (`M. Kaspul Anwar` & `Achmad Fauzil Adhiem`) sehingga arsitektur dibuat *modular* antara Backend/AI dan Frontend/UI.
-* **Infrastruktur Server:** Aplikasi akan di-*deploy* pada server internal BPS Kabupaten Banjar (menggunakan kontainerisasi Docker).
+* **Sumber Daya Pengembang:** Dikerjakan secara berpasangan (*Pair Engineering*) oleh 2 mahasiswa magang (`M. Kaspul Anwar` & `Achmad Fauzil Adhiem`) sehingga arsitektur dibuat *modular* antara Backend/AI (Laravel Core & Python FastAPI) dan Frontend/UI (Laravel Blade, Livewire/Filament, & Tailwind CSS).
+* **Infrastruktur Pengembangan & Server:** Pengembangan lokal menggunakan **Laragon 6 + PostgreSQL + DBeaver** (agar ringan di perangkat pengembang), sedangkan *deployment* ke server internal BPS Kabupaten Banjar mendukung kontainerisasi **Docker Compose** maupun instalasi *native* PHP/PostgreSQL.
 
 ### 7.2 Assumptions (Asumsi)
 * Staf/Mentor BPS bersedia memberikan *feedback* berkala setiap 1–2 minggu sekali (*Agile Sprint Review*) untuk menyempurnakan detail form dan kriteria evaluasi.
-* Server BPS Kabupaten Banjar mendukung eksekusi *Docker Compose* (untuk menjalankan Next.js, FastAPI, dan PostgreSQL).
+* Server BPS Kabupaten Banjar mendukung eksekusi *Docker Compose* atau lingkungan standar PHP 8.2+ & PostgreSQL (untuk menjalankan aplikasi web Laravel, *microservice* Python FastAPI, dan basis data PostgreSQL).
 
 ### 7.3 Risks & Mitigation (Risiko & Mitigasi)
 | Risiko | Dampak | Strategi Mitigasi |
