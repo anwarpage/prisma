@@ -15,13 +15,12 @@ Sistem PRISMA memiliki 3 aktor utama dengan batasan visibilitas data yang diranc
 | :--- | :---: | :---: | :---: |
 | **Login & Profil Pribadi** | ✅ (Miliknya sendiri) | ✅ (Miliknya sendiri) | ✅ (Semua akun) |
 | **Input & Edit Data Peserta Magang** | ✏️ (Melengkapi profil & projek sendiri) | ✅ (CRUD penuh semua peserta) | 👁️ (View / Oversight) |
-| **Unggah & Arsip Surat Pengajuan (PDF)** | 👁️ (Unduh surat miliknya) | ✅ (Unggah & Kelola Arsip Surat) | 👁️ (Lihat & Unduh semua surat) |
-| **AI Normalisasi Kampus & Jurusan** | Otomatis saat pilih kampus/jurusan | ✅ (Konfirmasi & kelola kamus baku) | 👁️ (Lihat hasil pengelompokan) |
-| **AI Resume Screening & Mentor Matching** | ❌ (Tidak punya akses) | ✅ (Jalankan screening & penempatan) | 👁️ (Lihat statistik kecocokan) |
-| **Memberi Review ke Anak Magang** | ❌ | ✅ (**Hanya anak bimbingannya sendiri**) | ❌ |
-| **Memberi Review ke Mentor** | ✅ (**Hanya ke mentornya sendiri**) | ❌ | ❌ |
-| **Melihat Hasil Review Dua Arah** | 🔒 **Hanya pasangan dirinya $\leftrightarrow$ mentornya** | 🔒 **Hanya pasangan dirinya $\leftrightarrow$ anak bimbingannya** *(Mentor lain terblokir)* | 🔓 **Bisa melihat SEMUA review dari seluruh Mentor & Anak Magang** |
-| **Executive Analytics & Sentiment** | ❌ | 📊 (Statistik Kuota & Kampus) | ✅ (Full Executive & Sentiment Dashboard) |
+| **Unggah & Arsip Surat Pengajuan (PDF)** | 👁️ (Unduh surat miliknya) | ✅ (Unggah & Kelola Arsip Surat; Input Biodata Manual) | 👁️ (Lihat & Unduh semua surat) |
+| **AI Normalisasi & Resume Screening (Opsional)** | ❌ | ⏸️ *(Fitur Opsional / Menunggu Persetujuan)* | ⏸️ *(Fitur Opsional)* |
+| **Memberi Review ke Anak Magang** | ❌ | ✅ (**Hanya anak bimbingannya sendiri, maks 1x**) | ❌ |
+| **Memberi Review ke Mentor** | ✅ (**Hanya ke mentornya sendiri, maks 1x**) | ❌ | ❌ |
+| **Melihat Hasil Review Dua Arah (Blind Review)** | 🔒 **Hanya pasangan dirinya $\leftrightarrow$ mentornya, DAN baru terbuka setelah KEDUA PIHAK selesai mengisi** | 🔒 **Hanya pasangan dirinya $\leftrightarrow$ anak bimbingannya (terbuka setelah kedua pihak mengisi; Mentor lain terblokir)** | 🔓 **Bisa melihat SEMUA review kapan saja tanpa terkunci Blind Review** |
+| **Executive Analytics & Dashboard** | ❌ | 📊 (Statistik Kuota Irisan Tanggal & Kampus) | ✅ (Full Executive Dashboard di Filament) |
 
 ---
 
@@ -100,15 +99,22 @@ sequenceDiagram
 
 ## 3. Entity Relationship Diagram (ERD)
 
-Berikut adalah rancangan skema relasional basis data PostgreSQL untuk PRISMA yang mendukung:
-1. Satu **Surat Pengajuan Kampus** dapat menaungi **banyak Anak Magang** sekaligus (misal: 1 surat dari kampus berisi 3 mahasiswa).
-2. Normalisasi **Universitas (`institutions`)** dan **Jurusan (`majors`)** menggunakan tabel master + daftar alias (`aliases`) agar bebas dari anomali ketikan.
-3. Relasi **Review Dua Arah (`reviews`)** yang mengikat pasangan `intern_id` dan `mentor_id`.
+> [!WARNING]
+> **CATATAN PENGINGAT (TODO — Bug Audit #7: Desain Ulang ERD Manual):**  
+> Skema ERD di bawah ini adalah draf referensi yang **masih menunggu perancangan ulang manual oleh MKA** sebelum eksekusi migrasi penuh (khususnya terkait pemisahan atau penyatuan atribut proyek akhir `projects` vs `intern_profiles`).  
+> Namun, beberapa ketetapan arsitektur hasil audit **wajib diterapkan** saat membuat ERD/migrasi nanti:
+> 1. **Primary Key (`id`):** Gunakan **`bigint` auto-increment biasa (`id()` bawaan Laravel)** di seluruh tabel, **bukan UUID**, agar ringan dan mudah diinspeksi di DBeaver.
+> 2. **Autentikasi Login:** Cukup menggunakan **`email`** dan `password` pada tabel `users`.
+> 3. **1 Akun = 1 Periode Magang:** Relasi `users` ke `intern_profiles` adalah `1-to-1` (`UNIQUE(user_id)`).
+> 4. **Anti Double-Submit Review:** Tabel `reviews` **wajib** memiliki *composite unique constraint* **`UNIQUE(intern_id, direction)`** agar 1 anak magang dan 1 mentor hanya bisa mengirim masing-masing 1 penilaian per periode magang.
+> 5. **Single Source of Truth Kampus/Jurusan:** Master data `institutions` dan `majors` hanya disimpan di PostgreSQL (tidak menggunakan file `master_entities.json` terpisah).
+
+Berikut adalah rancangan skema relasional basis data PostgreSQL untuk PRISMA:
 
 ```mermaid
 erDiagram
     USERS ||--o| MENTOR_PROFILES : "has (if role=MENTOR)"
-    USERS ||--o| INTERN_PROFILES : "has (if role=INTERN)"
+    USERS ||--o| INTERN_PROFILES : "has (1 account = 1 internship period)"
     INSTITUTIONS ||--o{ INTERN_PROFILES : "originates from"
     INSTITUTIONS ||--o{ INTERNSHIP_LETTERS : "sends"
     MAJORS ||--o{ INTERN_PROFILES : "studies in"
@@ -118,32 +124,32 @@ erDiagram
     MENTOR_PROFILES ||--o{ REVIEWS : "involved in"
 
     USERS {
-        uuid id PK
+        bigint id PK "Auto-increment id()"
         string name
-        string email UK
-        string password_hash
+        string email UK "Kredensial utama login"
+        string password
         enum role "SUPER_ADMIN | MENTOR | INTERN"
         boolean is_active
         timestamp created_at
     }
 
     INSTITUTIONS {
-        uuid id PK
+        bigint id PK
         string canonical_name UK "Contoh: Universitas Lambung Mangkurat"
-        jsonb aliases "Contoh: ['ULM', 'UNLAM', 'Univ Lambung Mangkurat']"
+        jsonb aliases "Opsional untuk pencarian/alias"
         enum type "UNIVERSITAS | POLITEKNIK | SMK | SEKOLAH_TINGGI"
     }
 
     MAJORS {
-        uuid id PK
+        bigint id PK
         string canonical_name UK "Contoh: Teknik Informatika"
-        jsonb aliases "Contoh: ['TI', 'Informatika', 'Ilmu Komputer']"
+        jsonb aliases "Opsional untuk pencarian/alias"
         string category "IT | STATISTIKA | EKONOMI | SOSIAL | ADMINISTRASI"
     }
 
     MENTOR_PROFILES {
-        uuid id PK
-        uuid user_id FK
+        bigint id PK
+        bigint user_id FK, UK
         string nip UK
         string bps_division "IPDS | SOSIAL | PRODUKSI | DISTRIBUSI | NERACA | UMUM"
         int max_quota "Kapasitas bimbingan maksimal"
@@ -151,9 +157,9 @@ erDiagram
     }
 
     INTERNSHIP_LETTERS {
-        uuid id PK
+        bigint id PK
         string letter_number "Nomor surat pengantar kampus"
-        uuid institution_id FK
+        bigint institution_id FK
         date letter_date
         string file_path "Path PDF surat di storage terproteksi"
         string notes
@@ -161,35 +167,35 @@ erDiagram
     }
 
     INTERN_PROFILES {
-        uuid id PK
-        uuid user_id FK
+        bigint id PK
+        bigint user_id FK, UK "1 akun untuk 1 periode magang"
         string nim_nisn
-        uuid institution_id FK
-        uuid major_id FK
-        uuid letter_id FK "Nullable untuk Maganghub jika belum ada surat kampus"
-        uuid mentor_id FK
+        bigint institution_id FK
+        bigint major_id FK
+        bigint letter_id FK "Acuan jadwal/administrasi surat pengajuan"
+        bigint mentor_id FK
         enum admission_track "KAMPUS_MANDIRI | MAGANGHUB_KEMNAKER"
         date start_date
-        date end_date
+        date end_date "Penentu status COMPLETED sesuai jadwal"
         int duration_days
         string cv_file_path
-        float ai_match_score "Skor kecocokan dari FastAPI (0-100)"
-        string project_title
+        float ai_match_score "Nullable (Fitur Opsional)"
+        string project_title "TODO Bug #7: Konfirmasi saat desain ERD manual"
         text project_description
         string project_url_or_file
         enum status "PENDING | ACTIVE | COMPLETED | CANCELLED"
     }
 
     REVIEWS {
-        uuid id PK
-        uuid intern_id FK
-        uuid mentor_id FK
-        enum direction "MENTOR_TO_INTERN | INTERN_TO_MENTOR"
+        bigint id PK
+        bigint intern_id FK "UNIQUE(intern_id, direction)"
+        bigint mentor_id FK
+        enum direction "MENTOR_TO_INTERN | INTERN_TO_MENTOR (Composite UK)"
         int rating_overall "Skala 1 - 5"
         jsonb rubric_scores "Skor detail: disiplin, komunikasi, hasil kerja/bimbingan"
         text comment_text
-        enum ai_sentiment "POSITIVE | NEUTRAL | NEGATIVE"
-        jsonb ai_keywords
+        enum ai_sentiment "Nullable (Fitur Opsional)"
+        jsonb ai_keywords "Nullable (Fitur Opsional)"
         timestamp created_at
     }
 ```

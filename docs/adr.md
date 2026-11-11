@@ -19,6 +19,7 @@ Dokumen ini mencatat keputusan-keputusan arsitektur dan produk paling krusial (*
 | **ADR-006** | Strategi Infrastruktur Ganda: Laragon 6 (Local Dev) & Docker Compose (Server BPS) | Accepted (Updated) | November 2026 |
 | **ADR-007** | Migrasi *Core Web Stack* dari Next.js ke PHP Laravel (*Sustainability*, Keamanan RBAC, & Efisiensi) | Accepted | November 2026 |
 | **ADR-008** | Standarisasi Basis Data PostgreSQL + DBeaver (Kesiapan AI/ML & Portabilitas Eloquent ORM) | Accepted | November 2026 |
+| **ADR-009** | Penyederhanaan Pra-Implementasi (*Ponytail Audit*): Filament Dashboard + Blade Landing Page, Blind Review, & Deferral Modul AI | Accepted | November 2026 |
 
 ---
 
@@ -126,3 +127,26 @@ Dokumen ini mencatat keputusan-keputusan arsitektur dan produk paling krusial (*
   * (+) **Dukungan Optimal untuk Data Science, AI, & JSONB:** PostgreSQL memiliki tipe data `JSONB` berkinerja tinggi (digunakan untuk menyimpan `aliases` kampus/jurusan, `expertise_tags` mentor, `rubric_scores`, dan `ai_keywords`) serta sangat kompatibel dengan ekosistem Python (`SQLAlchemy`, `Pandas`, `psycopg2`, hingga ekstensi masa depan seperti `pgvector`).
   * (+) **Kenyamanan Manajemen Data dengan DBeaver:** DBeaver memberikan antarmuka administrasi PostgreSQL, visualisasi ERD otomatis, serta fitur *export/import dump* `.sql` yang jauh lebih lengkap dibandingkan phpMyAdmin (yang tidak mendukung PostgreSQL) maupun HeidiSQL.
   * (+) **Portabilitas Penuh Saat *Deployment* ke Server BPS:** Berkat abstraksi **Laravel Migration & Eloquent ORM**, skema database PRISMA dapat dijalankan secara *native* di PostgreSQL server BPS (via Docker atau Linux package), namun tetap memiliki jaminan *fallback* instan: jika server tujuan di BPS hanya menyediakan MySQL/MariaDB, sistem dapat langsung berjalan hanya dengan mengubah konfigurasi `.env` (`DB_CONNECTION=mysql`) tanpa mengubah satu baris kode aplikasi pun.
+
+---
+
+### ADR-009: Penyederhanaan Pra-Implementasi (*Ponytail Audit*): Filament Dashboard + Blade Landing Page, Blind Review, & Deferral Modul AI
+* **Konteks:** Sebelum inisialisasi kode pada Phase 1, dilakukan audit arsitektur menyeluruh (`/ponytail-audit`) dari sudut pandang *Senior Fullstack Engineer* untuk meminimalkan kompleksitas yang tidak perlu (*over-engineering*) dan menutup celah logika bisnis.
+* **Keputusan yang Ditetapkan:**
+  1. **Pemisahan UI Stack yang Tegas (Bug #4):**
+     * **Public SaaS Landing Page** dibangun menggunakan **Laravel Blade + Livewire + Tailwind CSS**.
+     * **Dashboard Internal Multi-Role (`SUPER_ADMIN`, `MENTOR`, `INTERN`)** dibangun menggunakan **FilamentPHP v3** agar tabel CRUD, filter, *upload* PDF, dan grafik eksekutif selesai cepat dan terstandar.
+  2. **Deferral Fitur Ekstraksi PDF Otomatis & AI FastAPI menjadi Opsional (Bug #1 & #5):**
+     * Input data mahasiswa, surat pengajuan, dan pemilihan kampus/jurusan dilakukan **secara manual** dengan mengacu pada tabel master PostgreSQL (`institutions` & `majors`) sebagai satu-satunya sumber kebenaran (*Single Source of Truth*, tanpa `master_entities.json`).
+     * Fitur ekstraksi PDF otomatis dan *microservice* Python FastAPI dimasukkan ke dalam daftar **Fitur Opsional (Tahap Lanjut)** yang memerlukan pertimbangan dan persetujuan terlebih dahulu sebelum dikerjakan.
+  3. **Blind Review (Gaya Airbnb/Upwork) & Anti Double-Submit (Bug #2 & #3):**
+     * 1 akun `INTERN` berlaku untuk 1 periode magang, dan tabel `reviews` dikunci dengan `UNIQUE(intern_id, direction)` untuk mencegah duplikasi saat tombol diklik berkali-kali.
+     * Penilaian bersifat **Blind Review**: baik Mentor maupun Anak Magang hanya bisa melihat isi *review* pasangannya setelah **kedua belah pihak sama-sama mengirimkan penilaian** (kecuali `SUPER_ADMIN` yang bisa memantau kapan saja).
+     * Status magang `COMPLETED` ditentukan berdasarkan berakhirnya jadwal masa magang (`end_date`) sesuai administrasi/ID surat pengajuan (`letter_id`).
+  4. **Rumus Kuota Irisan Tanggal, Login Email, & Integer ID (Bug #6, #8, #9):**
+     * Kuota terpakai pada rentang $[A, B]$ dihitung dari jumlah peserta berstatus `PENDING` atau `ACTIVE` yang memenuhi `start_date <= B AND end_date >= A`.
+     * Autentikasi login cukup menggunakan **Email** dan *password*.
+     * Seluruh tabel menggunakan **Integer ID standar (`id()` / `BIGSERIAL`)**, bukan UUID.
+  5. **Catatan Tunda (Deferred Design Decisions):**
+     * **TODO Bug #5 (Arsitektur FastAPI vs Native PHP):** Ditunda untuk dipertimbangkan lebih lanjut oleh `MKA`.
+     * **TODO Bug #7 (Desain Final ERD):** Skema detail ERD (termasuk pemisahan/penyatuan tabel proyek) akan dirancang ulang secara manual oleh `MKA` sebelum migrasi final.

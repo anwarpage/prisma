@@ -45,15 +45,13 @@ Tabel ini adalah acuan terpusat untuk seluruh teknologi, *framework*, dan *perka
 
 | Layer / Kategori | Teknologi / Library | Fungsi & Peran di PRISMA |
 | :--- | :--- | :--- |
-| **Frontend & SaaS UI** | **PHP 8.2+**, **Laravel 11/12**, **Blade**, **Livewire 3 (`wire:navigate`) / FilamentPHP**, **Alpine.js** | *Framework* utama untuk membangun *Public SaaS Landing Page* serta *Multi-Role Dashboard* modern bergaya SPA tanpa beban kompilasi JS berat. |
+| **Public SaaS Landing UI** | **PHP 8.2+**, **Laravel 11/12**, **Blade**, **Livewire 3 (`wire:navigate`)**, **Alpine.js** | *Framework* untuk membangun **Public SaaS Landing Page** (*Hero, About, Features, How to Use, FAQ*) sebelum halaman Login. |
+| **Admin & Multi-Role Dashboard UI** | **FilamentPHP v3** | Panel manajemen internal & *Executive Dashboard* untuk 3 *Role* (`SUPER_ADMIN`, `MENTOR`, `INTERN`) — mencakup tabel CRUD, filter, *upload* arsip PDF, form *Blind Review*, dan *Chart Widgets*. |
 | **Styling & Design System** | **Tailwind CSS**, **Vite**, **Heroicons / Lucide Icons** | Sistem desain antarmuka modern yang dikustomisasi dengan palet warna resmi BPS (`#005596`, `#6CBE45`, `#F7941E`). |
-| **Data Visualization** | **Chart.js / ApexCharts** (atau *Filament Chart Widgets*) | Menampilkan grafik statistik sebaran kampus/jurusan, kuota aktif, dan tren sentimen di *Executive Dashboard* Kepala BPS. |
-| **Core Web Backend & Auth** | **Laravel Session Guard**, **Laravel Gates & Policies**, **Bcrypt / Argon2**, **CSRF Middleware** | Menangani operasi CRUD bisnis utama, autentikasi sesi tahan banting, *rate-limiting* login, serta *Server-Side RBAC Guard* untuk isolasi privasi *review*. |
-| **Database, ORM, & DBMS** | **PostgreSQL 16**, **Laravel Eloquent ORM & Migrations**, **DBeaver** | Penyimpanan relasional utama (7 tabel + tipe `JSONB`), migrasi skema lintas platform, serta **DBeaver** sebagai GUI pengelolaan & inspeksi tabel. |
-| **AI & DS Microservice** | **Python 3.11+**, **FastAPI**, **Uvicorn**, **Pydantic** | Layanan *microservice* REST API berkinerja tinggi khusus untuk menjalankan algoritma *Data Science & NLP* (berjalan di port internal `8001`). |
-| **Entity Normalization (AI)** | **RapidFuzz** (*Levenshtein & Jaro-Winkler*) | Mendeteksi dan menstandarisasi anomali penulisan nama Universitas & Jurusan secara *real-time* saat entri/impor data. |
-| **Resume Screening (AI)** | **PyMuPDF (`fitz`)**, **Scikit-Learn** (*TF-IDF & Cosine Similarity*) | Mengekstrak teks PDF CV pendaftar Maganghub dan menghitung skor rekomendasi penempatan Mentor/Fungsi BPS berbasis CPU. |
-| **Sentiment Analytics (AI)** | **IndoNLP / InSet Lexicon**, **Pandas / NumPy** | Mengklasifikasikan sentimen ulasan (*Positif/Netral/Negatif*) dan mengekstrak kata kunci dari *review* dua arah. |
+| **Data Visualization** | **Filament Chart Widgets** (Chart.js / ApexCharts) | Menampilkan grafik statistik sebaran kampus/jurusan, kuota aktif (irisan tanggal), dan statistik *review* di *Executive Dashboard* Kepala BPS. |
+| **Core Web Backend & Auth** | **Laravel Session Guard (Email Login)**, **Laravel Gates & Policies**, **Bcrypt / Argon2**, **CSRF Middleware** | Menangani operasi CRUD bisnis utama, autentikasi berbasis **Email**, serta *Server-Side RBAC & Blind Review Guard*. |
+| **Database, ORM, & DBMS** | **PostgreSQL 16**, **Laravel Eloquent ORM & Migrations** (`bigint id`), **DBeaver** | Penyimpanan relasional utama (menggunakan `id()` integer standar, bukan UUID; *Single Source of Truth* untuk master kampus/jurusan), serta **DBeaver** sebagai GUI pengelolaan. |
+| **AI & DS Microservice (Opsional / Deferred)** | **Python 3.11+**, **FastAPI**, **RapidFuzz**, **PyMuPDF**, **Scikit-Learn** | *(Fitur Opsional / Menunggu Persetujuan — TODO Audit #5)* Layanan tambahan untuk analitik/rekomendasi apabila disetujui untuk diimplementasikan pada tahap lanjut. |
 | **Local Dev & Deployment** | **Laragon 6** (Local Dev Windows), **Docker & Docker Compose** (Server BPS) | **Laragon 6** untuk menjalankan PHP/Apache secara ultra-ringan di laptop pengembang, dan **Docker Compose** untuk kemudahan *deployment* di server internal BPS. |
 
 ---
@@ -77,48 +75,40 @@ D:\prisma\
 ├── web\                                # Aplikasi Utama PHP Laravel 11/12
 │   ├── app\
 │   │   ├── Enums\                      # Enum Role (SuperAdmin, Mentor, Intern) & Status Magang
+│   │   ├── Filament\                   # Panel Dashboard Internal Multi-Role (Resources, Widgets, Pages)
 │   │   ├── Http\
-│   │   │   ├── Controllers\            # Controller Landing Page, Auth, & Unduhan PDF Terproteksi
+│   │   │   ├── Controllers\            # Controller Landing Page & Unduhan PDF Terproteksi
 │   │   │   └── Middleware\             # RoleMiddleware & Security Headers
-│   │   ├── Livewire\                   # (Atau Filament\) Komponen UI Interaktif Dashboard Multi-Role
+│   │   ├── Livewire\                   # Komponen Interaktif khusus Public SaaS Landing Page
 │   │   ├── Models\                     # Model Eloquent (User, Institution, Major, MentorProfile, InternProfile, InternshipLetter, Review)
-│   │   ├── Policies\                   # Aturan Otorisasi Ketat (ReviewPolicy, InternProfilePolicy, LetterPolicy)
+│   │   ├── Policies\                   # Aturan Otorisasi & Blind Review (ReviewPolicy, InternProfilePolicy, LetterPolicy)
 │   │   └── Services\
-│   │       └── FastApiAiService.php    # HTTP Client Service menuju Python FastAPI (+ Graceful Fallback)
+│   │       ├── InternshipService.php   # Logika perhitungan kuota irisan tanggal & penyelesaian sesuai jadwal surat
+│   │       └── FastApiAiService.php    # (Opsional / Deferred) HTTP Client menuju Python FastAPI
 │   ├── database\
-│   │   ├── migrations\                 # Skema Tabel PostgreSQL (7 tabel utama)
-│   │   └── seeders\                    # DatabaseSeeder (Akun Kepala BPS, Mentor, & Kamus Kampus Kalsel)
+│   │   ├── migrations\                 # Skema Tabel PostgreSQL (bigint id(), UNIQUE(intern_id, direction) pada reviews)
+│   │   └── seeders\                    # DatabaseSeeder (Akun Kepala BPS, Mentor, & Master Kampus Kalsel di DB)
 │   ├── public\
 │   │   └── assets\logos\               # Logo Resmi BPS & PRISMA
 │   ├── resources\
 │   │   ├── views\
-│   │   │   ├── marketing\              # Public SaaS Landing Page (Hero, About, Features, How to Use, FAQ)
-│   │   │   ├── auth\                   # Halaman Login Resmi BPS
-│   │   │   ├── dashboard\              # Halaman Sistem Internal Terproteksi RBAC (Executive, Mentor, Intern)
+│   │   │   ├── marketing\              # Public SaaS Landing Page (Blade + Livewire: Hero, About, Features, How to Use, FAQ)
 │   │   │   └── components\             # Komponen Blade Reusable bertema Biru/Hijau/Oranye BPS
 │   │   └── css\app.css                 # Konfigurasi Tailwind CSS
 │   ├── routes\
-│   │   └── web.php                     # Definisi Rute Publik & Rute Terproteksi Middleware Auth/Role
+│   │   └── web.php                     # Definisi Rute Publik & Rute Unduhan PDF Terproteksi
 │   ├── storage\
 │   │   └── app\private\pdfs\           # Brankas Penyimpanan PDF Surat & CV Terproteksi (di-ignore Git)
-│   ├── .env.example                    # Template konfigurasi DB_CONNECTION=pgsql & AI_SERVICE_URL
+│   ├── .env.example                    # Template konfigurasi DB_CONNECTION=pgsql
 │   ├── composer.json
 │   ├── tailwind.config.js
 │   └── Dockerfile
 │
-├── ai-service\                         # Microservice Data Science & AI (Python FastAPI - Port 8001)
+├── ai-service\                         # [OPSIONAL / DEFERRED — TODO Audit #5] Microservice AI (Python FastAPI)
 │   ├── app\
-│   │   ├── main.py                     # Entrypoint FastAPI
+│   │   ├── main.py                     # Entrypoint FastAPI (Jika fitur opsional diaktifkan; membaca master kampus dari DB, bukan JSON statis)
 │   │   ├── routers\
-│   │   │   ├── entity_normalizer.py    # Endpoint normalisasi nama Universitas & Jurusan
-│   │   │   ├── resume_screener.py      # Endpoint ekstraksi PDF CV & Mentor Matching
-│   │   │   └── review_analyzer.py      # Endpoint analisis sentimen review dua arah
-│   │   ├── core\
-│   │   │   ├── fuzzy_matcher.py        # Algoritma RapidFuzz + Token Sort/Set Ratio
-│   │   │   ├── tfidf_matcher.py        # Algoritma Scikit-Learn TF-IDF & Cosine Similarity
-│   │   │   └── pdf_parser.py           # Ekstraktor teks PDF menggunakan PyMuPDF (fitz)
-│   │   └── data\
-│   │       └── master_entities.json    # Kamus referensi kampus & jurusan + sinonimnya
+│   │   └── core\
 │   ├── requirements.txt
 │   └── Dockerfile
 │
@@ -129,11 +119,17 @@ D:\prisma\
 
 ---
 
-## 4. Desain Pipeline Data Science & AI (FastAPI Engine)
+## 4. Desain Pipeline Data Science & AI *(OPSIONAL / MENUNGGU PERSETUJUAN — TODO Audit #5)*
 
-Bagian ini merupakan nilai jual akademik dan teknis utama proyek magang kamu sebagai *Data Scientist / AI Engineer*:
+> [!NOTE]
+> **CATATAN KEPUTUSAN ARSITEKTUR (Deferred / Optional Feature):**  
+> Sesuai evaluasi *lazy senior engineering* (`/ponytail`), fitur ekstraksi PDF otomatis untuk mengisi form mahasiswa dan *microservice* AI FastAPI di bawah ini **diposisikan sebagai fitur opsional (tahap lanjut)** dan **tidak wajib dipakai dalam waktu dekat**.  
+> - **Untuk MVP & Operasional Inti:** Input data mahasiswa, surat, dan pemilihan kampus/jurusan dilakukan **secara manual** menggunakan master tabel PostgreSQL (`institutions` & `majors`) di FilamentPHP. File `master_entities.json` statis **dihapus** agar tidak terjadi *split-brain data*.  
+> - **Pertimbangan Best Practice (Untuk bahan keputusan MKA terkait Bug Audit #5):**  
+>   1. **Jika hanya butuh fitur jalan cepat di produksi BPS:** Gunakan fungsi bawaan PHP/PostgreSQL langsung di dalam Laravel (misal: `SELECT ... WHERE canonical_name ILIKE '%...'` atau Filament `Select::make('institution_id')->searchable()->createOptionForm(...)`). Anda menghemat 1 container Docker penuh dan 0 risiko gagal jaringan antar-servis.  
+>   2. **Jika tetap butuh unsur Python/Data Science untuk syarat nilai akademis laporan magang MKA:** Baru aktifkan `ai-service` FastAPI khusus untuk 1 fitur analitik yang paling berdampak (misal: *Review Sentiment & Keyword Analytics* atau *Mentor Matching*), dengan mengambil referensi data langsung dari PostgreSQL.
 
-### 4.1 Pipeline 1: *Smart Entity Normalization* (Anti-Anomali Kampus & Jurusan)
+### 4.1 Pipeline 1 (Opsional): *Smart Entity Normalization* (Anti-Anomali Kampus & Jurusan)
 * **Tujuan:** Mencegah duplikasi nama kampus/jurusan akibat ketikan bebas atau impor Excel (misal: `"ULM"`, `"Univ. Lambung Mangkurat"`, `"Universitas Lambung Mangkurat Banjarbaru"`).
 * **Tahapan Algoritma:**
   1. **Text Preprocessing:** Mengubah teks ke huruf kecil (*case folding*), menghapus tanda baca, dan mengekspansi singkatan umum (`"univ"` $\rightarrow$ `"universitas"`, `"poltek"` $\rightarrow$ `"politeknik"`, `"tek."` $\rightarrow$ `"teknik"`).
@@ -264,13 +260,22 @@ class ReviewPolicy
 {
     public function view(User $user, Review $review): bool
     {
+        if ($user->role === 'SUPER_ADMIN') {
+            return true;
+        }
+
+        // Blind Review (Airbnb/Upwork style): Review dari lawan bicara hanya terbuka
+        // setelah KEDUA pihak (INTERN & MENTOR) sama-sama sudah mengisi review pada periode tersebut.
+        $bothSubmitted = Review::where('intern_id', $review->intern_id)->count() >= 2;
+
         return match ($user->role) {
-            'SUPER_ADMIN' => true,
-            'MENTOR'      => $review->mentor?->user_id === $user->id,
-            'INTERN'      => $review->intern?->user_id === $user->id,
-            default       => false,
+            'MENTOR' => $review->mentor?->user_id === $user->id
+                && ($review->direction === 'MENTOR_TO_INTERN' || $bothSubmitted),
+            'INTERN' => $review->intern?->user_id === $user->id
+                && ($review->direction === 'INTERN_TO_MENTOR' || $bothSubmitted),
+            default  => false,
         };
     }
 }
 ```
-Dengan pola ganda (*Query Scope* + *Policy*) di atas, meskipun seorang Mentor mencoba memanipulasi parameter ID di URL *browser*, Laravel otomatis mengembalikan `403 Forbidden` dan database PostgreSQL hanya akan mengembalikan data bimbingannya sendiri.
+Dengan pola ganda (*Query Scope* + *Blind Review Policy* + `UNIQUE(intern_id, direction)`) di atas, mentor tidak bisa mengintip *review* mentor lain, pasangan bimbingan tidak bisa saling menyontek nilai sebelum sama-sama mengisi, dan tombol *submit* yang diklik berkali-kali tidak akan menduplikasi data.

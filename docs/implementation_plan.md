@@ -73,41 +73,49 @@ Berikut adalah rincian pekerjaan (*Work Breakdown Structure*) beserta pembagian 
 | 🔄 | **T-0.3** | Diskusi validasi *prototype*/dokumen awal bersama Mentor BPS Kabupaten Banjar | Catatan *Feedback* Mentor | **ALL** |
 
 ### Phase 1: Foundation, Database, & Autentikasi `[Progress: 0/6]`
-| Status | Task ID | Nama Pekerjaan (Task Description) | Output / Komponen | PIC |
-| :---: | :---: | :--- | :--- | :---: |
-| ⏳ | **T-1.1** | Inisialisasi project PHP Laravel 11/12 di folder `web/` (via Laragon 6) & konfigurasi Tailwind palet warna BPS | `web/tailwind.config.js`, `resources/css/app.css` | **AFA** |
-| ⏳ | **T-1.2** | Desain & migrasi skema database PostgreSQL menggunakan Laravel Migrations & Eloquent Models (7 tabel utama, verifikasi di DBeaver) | `web/database/migrations/*`, `web/app/Models/*` | **MKA** |
-| ⏳ | **T-1.3** | Pembuatan *Database Seeder* (Akun Kepala BPS, Mentor, Peserta Dummy, & Master Kampus Kalsel) | `web/database/seeders/DatabaseSeeder.php` | **MKA** |
-| ⏳ | **T-1.4** | Implementasi autentikasi sesi Laravel & *Role-Based Middleware / Gates* (`SUPER_ADMIN`, `MENTOR`, `INTERN`) | `web/app/Http/Middleware/RoleMiddleware.php` | **MKA** |
-| ⏳ | **T-1.5** | Pembuatan *App Shell* (Halaman Login BPS, *Sidebar* dinamis per role, *Header*, & komponen Blade/Livewire dasar) | `web/resources/views/layouts/*`, `components/*` | **AFA** |
-| ⏳ | **T-1.6** | Pembangunan **Public SaaS Landing Page** (*Navbar Publik, Hero, About, Features, How to Use Dual-Track, & FAQ*) | `web/resources/views/marketing/welcome.blade.php` | **AFA** |
+> [!IMPORTANT]
+> **Pengingat Sebelum Eksekusi `T-1.2` (TODO Audit #7):**  
+> Sebelum menulis file migrasi di `T-1.2`, **MKA** akan memfinalisasi desain ERD manual terlebih dahulu (termasuk menggunakan **`id()` integer biasa bukan UUID**, login hanya via **Email**, `UNIQUE(user_id)` pada `intern_profiles` untuk 1 akun = 1 periode magang, dan `UNIQUE(intern_id, direction)` pada `reviews`).
 
-### Phase 2: Manajemen Peserta, Arsip Surat, & Pengelompokan `[Progress: 0/6]`
 | Status | Task ID | Nama Pekerjaan (Task Description) | Output / Komponen | PIC |
 | :---: | :---: | :--- | :--- | :---: |
-| ⏳ | **T-2.1** | Controller/Livewire Logic & Eloquent Service untuk CRUD Peserta Magang, perhitungan durasi otomatis, dan cek sisa kuota aktif | `web/app/Services/InternshipService.php` | **MKA** |
-| ⏳ | **T-2.2** | Antarmuka (UI) Tabel Peserta Magang, Form Tambah/Edit (Jalur Kampus vs Maganghub), & Detail Peserta | `web/resources/views/dashboard/interns/*` | **AFA** |
+| ⏳ | **T-1.1** | Inisialisasi project PHP Laravel 11/12 + **FilamentPHP v3** (untuk Dashboard) & **Blade + Livewire** (untuk Landing Page) di folder `web/` serta konfigurasi Tailwind warna BPS | `web/tailwind.config.js`, `app/Providers/Filament/*` | **AFA** |
+| ⏳ | **T-1.2** | Finalisasi ERD Manual (**TODO Bug #7**) & migrasi skema database PostgreSQL menggunakan `id()` integer standar (verifikasi di DBeaver) | `web/database/migrations/*`, `web/app/Models/*` | **MKA** |
+| ⏳ | **T-1.3** | Pembuatan *Database Seeder* (Akun Kepala BPS, Mentor, Peserta Dummy, & Master Kampus/Jurusan Kalsel di PostgreSQL) | `web/database/seeders/DatabaseSeeder.php` | **MKA** |
+| ⏳ | **T-1.4** | Implementasi autentikasi **Email** Laravel & *Role-Based Access* pada Panel Filament (`SUPER_ADMIN`, `MENTOR`, `INTERN`) | `web/app/Models/User.php`, Filament Panel Access | **MKA** |
+| ⏳ | **T-1.5** | Konfigurasi Panel **FilamentPHP** (Tema BPS, Navigasi dinamis per role) | `web/app/Providers/Filament/AdminPanelProvider.php` | **AFA** |
+| ⏳ | **T-1.6** | Pembangunan **Public SaaS Landing Page** berbasis **Blade + Livewire** (*Navbar Publik, Hero, About, Features, How to Use Dual-Track, & FAQ*) | `web/resources/views/marketing/welcome.blade.php` | **AFA** |
+
+### Phase 2: Manajemen Peserta (Manual), Arsip Surat, & Pengelompokan `[Progress: 0/6]`
+| Status | Task ID | Nama Pekerjaan (Task Description) | Output / Komponen | PIC |
+| :---: | :---: | :--- | :--- | :---: |
+| ⏳ | **T-2.1** | Eloquent Service untuk CRUD Manual Peserta Magang, perhitungan kuota irisan tanggal (`start_date <= B AND end_date >= A` untuk `PENDING`/`ACTIVE`), dan status `COMPLETED` berdasarkan berakhirnya jadwal & ID surat pengajuan | `web/app/Services/InternshipService.php` | **MKA** |
+| ⏳ | **T-2.2** | Filament Resource Tabel Peserta Magang, Form Input Manual (Jalur Kampus vs Maganghub), & Detail Peserta | `web/app/Filament/Resources/InternProfileResource.php` | **AFA** |
 | ⏳ | **T-2.3** | Modul Upload & Penyimpanan Terproteksi **Surat Pengajuan Magang (PDF)** di `storage/app/private/pdfs` beserta relasi 1 surat ke $N$ peserta | `web/app/Http/Controllers/LetterArchiveController.php` | **MKA** |
-| ⏳ | **T-2.4** | Antarmuka (UI) **Brankas Arsip Surat** (Pencarian nomor surat, preview/unduh PDF terproteksi, filter instansi) | `web/resources/views/dashboard/letters/*` | **AFA** |
-| ⏳ | **T-2.5** | Antarmuka & logika **Repositori Proyek Magang** (Input judul projek, deskripsi, link/file laporan oleh Intern/Mentor) | `web/resources/views/dashboard/projects/*` | **AFA** |
-| ⏳ | **T-2.6** | Halaman **Direktori & Pengelompokan (*Grouping*)** peserta berdasarkan Universitas dan Jurusan | `web/resources/views/dashboard/grouping/*` | **AFA** |
+| ⏳ | **T-2.4** | Filament Resource **Brankas Arsip Surat** (Pencarian nomor surat, preview/unduh PDF terproteksi, filter instansi) | `web/app/Filament/Resources/InternshipLetterResource.php` | **AFA** |
+| ⏳ | **T-2.5** | Modul **Repositori Proyek Magang** di Filament (Input judul projek, deskripsi, link/file laporan oleh Intern/Mentor) | Filament Resource / RelationManager | **AFA** |
+| ⏳ | **T-2.6** | Halaman **Direktori & Pengelompokan (*Grouping*)** peserta berdasarkan Master Universitas dan Jurusan di PostgreSQL | Filament Grouping & Filters | **AFA** |
 
-### Phase 3: Sistem Review Dua Arah Berprivasi `[Progress: 0/4]`
+### Phase 3: Sistem Blind Review Dua Arah Berprivasi `[Progress: 0/4]`
 | Status | Task ID | Nama Pekerjaan (Task Description) | Output / Komponen | PIC |
 | :---: | :---: | :--- | :--- | :---: |
-| ⏳ | **T-3.1** | Implementasi `ReviewPolicy` & Eloquent `scopeVisibleTo` untuk isolasi privasi *Review* Dua Arah + *Completion Gate* | `web/app/Policies/ReviewPolicy.php`, `Models/Review.php` | **MKA** |
-| ⏳ | **T-3.2** | UI Formulir Penilaian Mentor $\rightarrow$ Anak Magang (Rubrik skor kedisiplinan, komunikasi, hasil projek) | `web/resources/views/dashboard/reviews/mentor-form.blade.php` | **AFA** |
-| ⏳ | **T-3.3** | UI Formulir Umpan Balik Anak Magang $\rightarrow$ Mentor & tampilan kartu hasil evaluasi timbal balik | `web/resources/views/dashboard/reviews/intern-form.blade.php` | **AFA** |
-| ⏳ | **T-3.4** | Halaman *God-View Monitoring Review* khusus untuk `SUPER_ADMIN` (Kepala BPS) | `web/resources/views/dashboard/executive/reviews.blade.php` | **AFA** |
+| ⏳ | **T-3.1** | Implementasi `ReviewPolicy` (**Blind Review ala Airbnb/Upwork**: isi review lawan baru terbuka setelah kedua pihak mengisi), Eloquent `scopeVisibleTo`, dan proteksi anti *double-submit* (`UNIQUE(intern_id, direction)`) | `web/app/Policies/ReviewPolicy.php`, `Models/Review.php` | **MKA** |
+| ⏳ | **T-3.2** | Form Penilaian Mentor $\rightarrow$ Anak Magang di Filament (Rubrik skor kedisiplinan, komunikasi, hasil projek) | `web/app/Filament/Resources/ReviewResource.php` | **AFA** |
+| ⏳ | **T-3.3** | Form Umpan Balik Anak Magang $\rightarrow$ Mentor & tampilan kartu hasil evaluasi timbal balik (terkunci jika lawan bicara belum mengisi) | `web/app/Filament/Resources/ReviewResource.php` | **AFA** |
+| ⏳ | **T-3.4** | Halaman *God-View Monitoring Review* khusus untuk `SUPER_ADMIN` (Kepala BPS bisa melihat semua tanpa terkunci *Blind Review*) | Filament View / Widget | **AFA** |
 
-### Phase 4: Microservice Data Science / AI (FastAPI) `[Progress: 0/5]`
-| Status | Task ID | Nama Pekerjaan (Task Description) | Output / Komponen | PIC |
+### Phase 4: Modul AI / Data Science *(OPSIONAL / MENUNGGU PERSETUJUAN — TODO Audit #1 & #5)* `[Progress: 0/5]`
+> [!WARNING]
+> **CATATAN PENUNDAAN (Deferred / Optional Phase — Bug Audit #1 & #5):**  
+> Sesuai keputusan penyederhanaan produk, ekstraksi PDF otomatis untuk pengisian data mahasiswa dan layanan *microservice* FastAPI di bawah ini **bersifat opsional** dan **tidak dikerjakan dalam waktu dekat** tanpa pertimbangan serta persetujuan lebih lanjut. Sistem utama pada Phase 1–3 wajib berjalan penuh dengan input manual dan database PostgreSQL.
+
+| Status | Task ID | Nama Pekerjaan (Task Description — *Opsional*) | Output / Komponen | PIC |
 | :---: | :---: | :--- | :--- | :---: |
-| ⏳ | **T-4.1** | Inisialisasi layanan Python FastAPI di folder `ai-service/` (Port 8001) & penyusunan kamus `master_entities.json` | `ai-service/app/main.py` | **MKA** |
-| ⏳ | **T-4.2** | Pembangunan Pipeline 1: *Smart Entity Normalization* (`RapidFuzz` + alias lookup untuk kampus & jurusan) | `ai-service/app/core/fuzzy_matcher.py` | **MKA** |
-| ⏳ | **T-4.3** | Pembangunan Pipeline 2: *PDF CV Parser (`PyMuPDF`) & Mentor/Division Recommender (`TF-IDF + Cosine`)* | `ai-service/app/core/tfidf_matcher.py` | **MKA** |
-| ⏳ | **T-4.4** | Pembangunan Pipeline 3: *Two-Way Review Sentiment & Keyword Extractor* | `ai-service/app/routers/review_analyzer.py` | **MKA** |
-| ⏳ | **T-4.5** | Integrasi Laravel dengan *endpoint* AI melalui `FastApiAiService` (Badge skor kecocokan CV, saran koreksi nama kampus, & fallback manual) | `web/app/Services/FastApiAiService.php` & Blade UI | **MKA & AFA** |
+| ⏸️ | **T-4.1** | *(Opsional)* Inisialisasi layanan Python FastAPI di folder `ai-service/` (membaca master kampus langsung dari DB PostgreSQL, **tanpa** `master_entities.json`) | `ai-service/app/main.py` | **MKA** |
+| ⏸️ | **T-4.2** | *(Opsional)* Pipeline 1: *Smart Entity Normalization* (`RapidFuzz` terhadap tabel `institutions` & `majors`) | `ai-service/app/core/fuzzy_matcher.py` | **MKA** |
+| ⏸️ | **T-4.3** | *(Opsional)* Pipeline 2: *PDF CV Parser & Mentor Recommender* | `ai-service/app/core/tfidf_matcher.py` | **MKA** |
+| ⏸️ | **T-4.4** | *(Opsional)* Pipeline 3: *Two-Way Review Sentiment & Keyword Extractor* | `ai-service/app/routers/review_analyzer.py` | **MKA** |
+| ⏸️ | **T-4.5** | *(Opsional)* Integrasi Laravel dengan *endpoint* AI melalui `FastApiAiService` | `web/app/Services/FastApiAiService.php` | **MKA & AFA** |
 
 ### Phase 5: Executive Dashboard, Docker, & Deployment `[Progress: 0/4]`
 | Status | Task ID | Nama Pekerjaan (Task Description) | Output / Komponen | PIC |
