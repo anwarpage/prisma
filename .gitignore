@@ -5,6 +5,8 @@
 
 # 0. Local AI Agent Instructions (Tidak di-push ke GitHub)
 AGENTS.md
+.taste-skill/
+.agents/
 
 # 1. PHP / Laravel & Frontend Build Assets (Vite / Tailwind)
 vendor/
