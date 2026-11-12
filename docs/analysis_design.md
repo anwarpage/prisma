@@ -1,7 +1,7 @@
 # System Analysis & Design Document
 **Nama Sistem:** PRISMA (*Pengelolaan Riwayat, Informasi, dan Sistem Manajemen Magang Adaptif*)  
 **Instansi:** Badan Pusat Statistik (BPS) Kabupaten Banjar  
-**Versi Dokumen:** 1.1 (Living Document — *Diperbarui untuk Arsitektur PHP Laravel + Python FastAPI + PostgreSQL*)  
+**Versi Dokumen:** 1.2 (Living Document — *Penyesuaian Flowchart Entri Berkas Manual & Pembekuan AI Non-Sentimen*)  
 
 Dokumen ini menjabarkan pemodelan analisis sistem, alur kerja pengguna (*User Flow*), matriks kontrol akses, diagram alur proses bisnis (*Activity/Sequence Flow*), serta rancangan basis data (*Entity Relationship Diagram / ERD*) menggunakan standar *Diagram-as-Code* (Mermaid) yang otomatis ter-render di GitHub dan editor Markdown.
 
@@ -14,12 +14,13 @@ Sistem PRISMA memiliki 3 aktor utama dengan batasan visibilitas data yang diranc
 | Modul / Fitur | `INTERN` (Anak Magang) | `MENTOR` (Admin / Pembimbing BPS) | `SUPER_ADMIN` (Kepala BPS) |
 | :--- | :---: | :---: | :---: |
 | **Login & Profil Pribadi** | ✅ (Miliknya sendiri) | ✅ (Miliknya sendiri) | ✅ (Semua akun) |
-| **Input & Edit Data Peserta Magang** | ✏️ (Melengkapi profil & projek sendiri) | ✅ (CRUD penuh semua peserta) | 👁️ (View / Oversight) |
-| **Unggah & Arsip Surat Pengajuan (PDF)** | 👁️ (Unduh surat miliknya) | ✅ (Unggah & Kelola Arsip Surat; Input Biodata Manual) | 👁️ (Lihat & Unduh semua surat) |
-| **AI Normalisasi & Resume Screening (Opsional)** | ❌ | ⏸️ *(Fitur Opsional / Menunggu Persetujuan)* | ⏸️ *(Fitur Opsional)* |
+| **Input & Edit Data Peserta Magang (Manual)** | ✏️ (Melengkapi profil & projek sendiri) | ✅ (CRUD penuh semua peserta; Input Manual) | 👁️ (View / Oversight) |
+| **Unggah & Arsip Dokumen (Surat & CV)** | 👁️ (Unduh surat miliknya) | ✅ (Unggah & Kelola Arsip Berkas; Input Data Manual) | 👁️ (Lihat & Unduh semua berkas) |
+| **AI Normalisasi & Resume Screening** | ❌ | 🚫 *(DIBEKUKAN / JANGAN DIEKSEKUSI)* | 🚫 *(DIBEKUKAN / JANGAN DIEKSEKUSI)* |
 | **Memberi Review ke Anak Magang** | ❌ | ✅ (**Hanya anak bimbingannya sendiri, maks 1x**) | ❌ |
 | **Memberi Review ke Mentor** | ✅ (**Hanya ke mentornya sendiri, maks 1x**) | ❌ | ❌ |
 | **Melihat Hasil Review Dua Arah (Blind Review)** | 🔒 **Hanya pasangan dirinya $\leftrightarrow$ mentornya, DAN baru terbuka setelah KEDUA PIHAK selesai mengisi** | 🔒 **Hanya pasangan dirinya $\leftrightarrow$ anak bimbingannya (terbuka setelah kedua pihak mengisi; Mentor lain terblokir)** | 🔓 **Bisa melihat SEMUA review kapan saja tanpa terkunci Blind Review** |
+| **AI Sentiment Analytics Review (FastAPI)** | ❌ (Hanya kirim teks ulasan) | 📊 (Otomatis teranalisis) | 📊 (Lihat grafik & ringkasan sentimen ulasan) |
 | **Executive Analytics & Dashboard** | ❌ | 📊 (Statistik Kuota Irisan Tanggal & Kampus) | ✅ (Full Executive Dashboard di Filament) |
 
 ---
@@ -27,7 +28,15 @@ Sistem PRISMA memiliki 3 aktor utama dengan batasan visibilitas data yang diranc
 ## 2. User Flow & Business Process Diagrams
 
 ### 2.1 Alur Penerimaan & Pencatatan Peserta (Dual-Track: Kampus Mandiri vs Maganghub)
-Diagram berikut menjelaskan bagaimana peserta dari dua jalur masuk yang berbeda dicatat ke dalam sistem PRISMA oleh Admin/Mentor BPS:
+
+> [!CAUTION]
+> ### PERINGATAN KERAS UNTUK AI AGENT & DEVELOPER: JANGAN DIEKSEKUSI!
+> **Fitur ekstraksi otomatis dokumen PDF (auto-fill), AI Smart Entity Normalization, dan AI Resume Screening / Mentor Matching DIBEKUKAN / DILARANG DIKERJAKAN pada fase MVP.**
+> Unggah dokumen (surat pengantar / CV) murni berfungsi sebagai **penyimpanan arsip berkas**. Seluruh data pendaftaran (biodata peserta, pemilihan nama universitas & jurusan dari master data, tanggal pelaksanaan, serta penugasan mentor pembimbing) diinput secara **100% MANUAL** oleh Admin/Mentor via formulir Filament.
+>
+> **Satu-satunya fitur AI/ML yang dieksekusi adalah Analisis Sentimen Ulasan Dua Arah (lihat Bagian 2.2).**
+
+Diagram berikut menjelaskan alur operasional pencatatan peserta magang yang sebenarnya pada MVP:
 
 ```mermaid
 flowchart TD
@@ -37,21 +46,20 @@ flowchart TD
     Track -->|"1. Jalur Mandiri (Kampus/Sekolah)"| CheckQuota["Admin Cek Dashboard Kapasitas & Kuota Aktif di PRISMA"]
     CheckQuota --> QuotaAvail{"Kapasitas Tersedia?"}
     QuotaAvail -->|"Tidak"| Reject["Tolak / Tawarkan Periode Bulan Lain"]
-    QuotaAvail -->|"Ya"| UploadLetter["Admin Unggah PDF Surat Pengajuan Kampus & Input Biodata"]
+    QuotaAvail -->|"Ya"| ManualReviewMandiri["Admin Review Berkas Surat Pengajuan secara Manual"]
+    ManualReviewMandiri --> FormEntry["Admin Buka Form Entri Peserta di Filament"]
 
     %% Jalur Maganghub Kemnaker
-    Track -->|"2. Jalur Maganghub Kemnaker"| UploadCV["Admin Unggah Berkas CV (PDF) / Data Pelamar ke PRISMA"]
-    UploadCV --> AIScreen["FastAPI Engine: Ekstraksi Skill & Hitung Skor Kecocokan (TF-IDF / Cosine)"]
-    AIScreen --> Interview["Seleksi Berkas & Wawancara Singkat"]
-    Interview --> PassCheck{"Lulus Seleksi?"}
+    Track -->|"2. Jalur Maganghub Kemnaker"| ManualScreen["Admin/Mentor Seleksi CV & Wawancara secara Manual"]
+    ManualScreen --> PassCheck{"Lulus Seleksi?"}
     PassCheck -->|"Tidak"| RejectKemnaker["Tidak Diterima di Batch Ini"]
-    PassCheck -->|"Ya"| UploadLetter
+    PassCheck -->|"Ya"| FormEntry
 
-    %% Normalisasi & Penempatan
-    UploadLetter --> AINorm["FastAPI Engine: Smart Entity Normalization (Cek Anomali Nama Kampus & Jurusan)"]
-    AINorm --> AIMatch["FastAPI Engine: Rekomendasi Penempatan Fungsi/Tim & Mentor Pembimbing"]
-    AIMatch --> AssignMentor["Admin Menetapkan Mentor & Membuat Akun Peserta (INTERN)"]
-    AssignMentor --> Active(["Status Peserta: ACTIVE (Masa Magang Berjalan)"])
+    %% Entri Manual & Penugasan Mentor (Tanpa Ekstraksi/AI Auto-fill)
+    FormEntry --> UploadDocs["Admin Unggah Berkas PDF (Surat Pengajuan / CV) sebagai Arsip"]
+    UploadDocs --> FillBiodata["Admin Input Biodata Manual & Pilih Kampus/Jurusan dari Master Dropdown"]
+    FillBiodata --> AssignMentorManual["Admin Tetapkan Mentor Pembimbing secara Manual & Buat Akun Peserta"]
+    AssignMentorManual --> Active(["Status Peserta: ACTIVE (Masa Magang Berjalan)"])
 ```
 
 ---
@@ -215,11 +223,10 @@ Untuk memastikan antarmuka (UI) tetap ringkas dan tidak membingungkan pengguna, 
 ### 4.2 Tampilan `MENTOR` (Admin / Pembimbing BPS)
 1. **Ringkasan & Kapasitas Kuota:** Statistik singkat jumlah anak bimbingan aktif dan sisa kuota kantor.
 2. **Manajemen Peserta Magang:**
-   * Tombol `+ Tambah Peserta (Jalur Kampus / Maganghub)` dengan fitur *Auto-Normalize* Kampus/Jurusan.
+   * Tombol `+ Tambah Peserta (Jalur Kampus / Maganghub)` dengan form entri manual (pilihan master kampus & jurusan).
    * Filter & *Group By* Universitas, Jurusan, Status, dan Tahun.
-3. **AI Screening & Rekomendasi Penempatan:** Panel unggah CV PDF untuk melihat skor kecocokan keahlian dan rekomendasi pembagian mentor.
-4. **Brankas Arsip Surat Magang:** Daftar seluruh PDF Surat Pengajuan dari kampus yang mudah dicari berdasarkan nomor surat atau asal universitas.
-5. **Evaluasi Anak Bimbingan Saya (Privat):** Daftar anak magang yang dibimbing langsung oleh mentor tersebut untuk diberi nilai dan melihat *feedback* balik dari mereka.
+3. **Brankas Arsip Dokumen (Surat & CV):** Daftar seluruh file PDF Surat Pengajuan dan CV pelamar yang tersimpan aman sebagai arsip.
+4. **Evaluasi Anak Bimbingan Saya (Privat):** Daftar anak magang yang dibimbing langsung oleh mentor tersebut untuk diberi nilai dan melihat *feedback* balik dari mereka (dengan klasifikasi sentimen otomatis).
 
 ### 4.3 Tampilan `INTERN` (Anak Magang)
 1. **Profil & Status Magang Saya:** Informasi periode magang, sisa hari magang, nama mentor pembimbing, dan unduhan surat resmi.

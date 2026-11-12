@@ -1,7 +1,7 @@
 # Implementation Plan & Execution Roadmap
 **Nama Sistem:** PRISMA (*Pengelolaan Riwayat, Informasi, dan Sistem Manajemen Magang Adaptif*)  
 **Instansi:** Badan Pusat Statistik (BPS) Kabupaten Banjar  
-**Versi Dokumen:** 1.1 (Living Document — *Diperbarui untuk Stack PHP Laravel + Python FastAPI + PostgreSQL/DBeaver + Laragon 6*)  
+**Versi Dokumen:** 1.2 (Living Document — *Refinement Phase 4 Fokus Sentimen & Pembekuan Task AI Non-Sentimen*)  
 **Target Penyelesaian:** Sebelum 29 Januari (Akhir Masa Magang)  
 **Metodologi Eksekusi:** *Hybrid Agile-Iterative* (Dokumentasi Terstruktur + *Sprint Feedback* bersama Mentor BPS)  
 
@@ -38,7 +38,7 @@ flowchart LR
 2. **Phase 1 — Foundation, Database Schema, & Multi-Role Auth:** Inisialisasi *monorepo* PHP Laravel (via Laragon 6) & FastAPI, pembuatan migrasi PostgreSQL (diinspeksi via DBeaver), konfigurasi tema warna BPS di Tailwind, dan autentikasi 3 hirarki (`SUPER_ADMIN`, `MENTOR`, `INTERN`).
 3. **Phase 2 — Core Internship Management, PDF Letter Archive, & Grouping:** Pembangunan fitur utama pencatatan biodata, proyek akhir, indikator kuota, unggah arsip surat pengajuan (PDF di *private storage* Laravel), serta pengelompokan berdasarkan universitas dan jurusan.
 4. **Phase 3 — Private Two-Way Review System:** Pembangunan modul evaluasi timbal balik antara Anak Magang dan Mentor dengan isolasi privasi ketat di sisi server (`ReviewPolicy` & Eloquent Scope) serta akses pantau penuh bagi Kepala BPS.
-5. **Phase 4 — AI / Data Science Engine & Integration:** Pembangunan dan pengintegrasian 3 *pipeline* cerdas di Python FastAPI (Normalisasi Entitas Kampus/Jurusan, *Resume Scorer & Mentor Matching* jalur Maganghub, serta Analisis Sentimen *Review*).
+5. **Phase 4 — AI Service & Review Sentiment Integration:** Pembangunan layanan Python FastAPI khusus untuk Analisis Sentimen *Review* Dua Arah (klasifikasi sentimen & ekstraksi kata kunci kepuasan/keluhan) serta integrasinya ke Laravel (`FastApiAiService`). *(Catatan: AI Normalisasi & CV Screening dibekukan/jangan dieksekusi).*
 6. **Phase 5 — Executive Analytics, Docker Deployment, & Handover:** Penyelesaian *Executive Dashboard* Kepala BPS, pengujian menyeluruh (UAT), pembungkusan dengan Docker Compose, dan *deployment* ke server internal BPS Kabupaten Banjar.
 
 ---
@@ -104,18 +104,20 @@ Berikut adalah rincian pekerjaan (*Work Breakdown Structure*) beserta pembagian 
 | ⏳ | **T-3.3** | Form Umpan Balik Anak Magang $\rightarrow$ Mentor & tampilan kartu hasil evaluasi timbal balik (terkunci jika lawan bicara belum mengisi) | `web/app/Filament/Resources/ReviewResource.php` | **AFA** |
 | ⏳ | **T-3.4** | Halaman *God-View Monitoring Review* khusus untuk `SUPER_ADMIN` (Kepala BPS bisa melihat semua tanpa terkunci *Blind Review*) | Filament View / Widget | **AFA** |
 
-### Phase 4: Modul AI / Data Science *(OPSIONAL / MENUNGGU PERSETUJUAN — TODO Audit #1 & #5)* `[Progress: 0/5]`
-> [!WARNING]
-> **CATATAN PENUNDAAN (Deferred / Optional Phase — Bug Audit #1 & #5):**  
-> Sesuai keputusan penyederhanaan produk, ekstraksi PDF otomatis untuk pengisian data mahasiswa dan layanan *microservice* FastAPI di bawah ini **bersifat opsional** dan **tidak dikerjakan dalam waktu dekat** tanpa pertimbangan serta persetujuan lebih lanjut. Sistem utama pada Phase 1–3 wajib berjalan penuh dengan input manual dan database PostgreSQL.
+### Phase 4: AI Service & Review Sentiment Integration `[Progress: 0/3]`
+> [!CAUTION]
+> ### PERINGATAN KERAS UNTUK AI AGENT & DEVELOPER: JANGAN DIEKSEKUSI!
+> Task **T-4.HOLD-1** (*Smart Entity Normalization*) dan **T-4.HOLD-2** (*PDF CV Parser & Mentor Recommender*) **DIBEKUKAN / DILARANG DIKERJAKAN** pada fase MVP!  
+> **SATU-SATUNYA fitur AI/Data Science yang dieksekusi adalah Sentiment Analysis untuk review dua arah (T-4.1, T-4.2, T-4.3).**  
+> Seluruh input pendaftaran, pengelompokan kampus/jurusan (master data PostgreSQL), dan penugasan mentor dilakukan secara manual.
 
-| Status | Task ID | Nama Pekerjaan (Task Description — *Opsional*) | Output / Komponen | PIC |
+| Status | Task ID | Nama Pekerjaan (Task Description) | Output / Komponen | PIC |
 | :---: | :---: | :--- | :--- | :---: |
-| ⏸️ | **T-4.1** | *(Opsional)* Inisialisasi layanan Python FastAPI di folder `ai-service/` (membaca master kampus langsung dari DB PostgreSQL, **tanpa** `master_entities.json`) | `ai-service/app/main.py` | **MKA** |
-| ⏸️ | **T-4.2** | *(Opsional)* Pipeline 1: *Smart Entity Normalization* (`RapidFuzz` terhadap tabel `institutions` & `majors`) | `ai-service/app/core/fuzzy_matcher.py` | **MKA** |
-| ⏸️ | **T-4.3** | *(Opsional)* Pipeline 2: *PDF CV Parser & Mentor Recommender* | `ai-service/app/core/tfidf_matcher.py` | **MKA** |
-| ⏸️ | **T-4.4** | *(Opsional)* Pipeline 3: *Two-Way Review Sentiment & Keyword Extractor* | `ai-service/app/routers/review_analyzer.py` | **MKA** |
-| ⏸️ | **T-4.5** | *(Opsional)* Integrasi Laravel dengan *endpoint* AI melalui `FastApiAiService` | `web/app/Services/FastApiAiService.php` | **MKA & AFA** |
+| ⏳ | **T-4.1** | Inisialisasi layanan Python FastAPI ramping di folder `ai-service/` untuk *Review Sentiment Engine* | `ai-service/app/main.py` | **MKA** |
+| ⏳ | **T-4.2** | Pipeline Utama AI: *Two-Way Review Sentiment & Keyword Extractor* (`IndoNLP` / `Transformers` / `VADER-ID`) | `ai-service/app/routers/review_analyzer.py` | **MKA** |
+| ⏳ | **T-4.3** | Integrasi Laravel dengan *endpoint* AI Analisis Sentimen melalui `FastApiAiService` | `web/app/Services/FastApiAiService.php` | **MKA & AFA** |
+| 🚫 | **T-4.HOLD-1** | **[DIBEKUKAN / JANGAN DIEKSEKUSI]** *Smart Entity Normalization* via RapidFuzz | — | **NONE** |
+| 🚫 | **T-4.HOLD-2** | **[DIBEKUKAN / JANGAN DIEKSEKUSI]** *PDF CV Parser & Content-Based Mentor Recommender* | — | **NONE** |
 
 ### Phase 5: Executive Dashboard, Docker, & Deployment `[Progress: 0/4]`
 | Status | Task ID | Nama Pekerjaan (Task Description) | Output / Komponen | PIC |
@@ -136,7 +138,7 @@ Agar pekerjaan **M. Kaspul Anwar (`MKA`)** dan **Achmad Fauzil Adhiem (`AFA`)** 
 | **T-1.5 & T-2.2** (Pembuatan UI Tabel & Form oleh `AFA`) | **T-1.2 & T-1.3** (Migrasi Laravel & Seeder oleh `MKA`) | UI membutuhkan kepastian nama kolom & relasi Eloquent. **Prioritas minggu pertama:** `MKA` menyelesaikan *migrations*, *Models*, dan `DatabaseSeeder.php` di 3 hari pertama (serta memverifikasi tabelnya di DBeaver) agar `AFA` bisa langsung memakai data *dummy*. |
 | **T-2.6** (Halaman Grouping Kampus/Jurusan oleh `AFA`) | **T-1.2** (Tabel `institutions` & `majors`) | Pengelompokan membutuhkan relasi *Foreign Key* Eloquent ke tabel master kampus dan jurusan. |
 | **T-3.2 & T-3.3** (UI Form Review 2 Arah oleh `AFA`) | **T-3.1** (`ReviewPolicy` & `scopeVisibleTo` oleh `MKA`) | Form evaluasi membutuhkan aturan siapa yang berhak menilai siapa berdasarkan relasi `mentor_id` dan `intern_id`. |
-| **T-4.5** (Integrasi UI AI Screening & Normalisasi) | **T-4.2 & T-4.3** (Endpoint FastAPI selesai dibuat `MKA`) | Sambil menunggu `MKA` menyelesaikan algoritma di FastAPI, `AFA` dapat membangun UI menggunakan *mock JSON response* pada `FastApiAiService.php` sesuai kontrak di `technical_design.md`. |
+| **T-4.3** (Integrasi Laravel & FastAPI Sentiment) | **T-4.2** (Endpoint `/analyze-review` selesai dibuat `MKA`) | `MKA` membuat endpoint analisis sentimen di FastAPI, dan `AFA` memanggil service tersebut di `ReviewController` atau observer saat evaluasi dikirimkan. |
 | **T-5.4** (Deployment ke Server BPS) | **T-5.2 & T-5.3** (Docker Compose & UAT) | Kontainerisasi dan migrasi database harus diuji berjalan lancar di laptop lokal sebelum dipasang di server kantor BPS. |
 
 ---

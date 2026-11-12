@@ -1,7 +1,7 @@
 # Product Requirements Document (PRD)
 **Nama Produk:** PRISMA (*Pengelolaan Riwayat, Informasi, dan Sistem Manajemen Magang Adaptif*)  
 **Instansi:** Badan Pusat Statistik (BPS) Kabupaten Banjar  
-**Versi Dokumen:** 1.2 (Living Document — *Dilengkapi Justifikasi Kritis Fitur & Penyelarasan Stack PHP Laravel + FastAPI + PostgreSQL*)  
+**Versi Dokumen:** 1.3 (Living Document — *Pemisahan Fitur AI Dibekukan, Alur Entri Berkas Manual MVP, & Penetapan Sentimen Analisis*)  
 **Status:** Disetujui untuk Eksekusi  
 
 ---
@@ -36,10 +36,10 @@ Berdasarkan hasil observasi dan diskusi dengan pembimbing lapangan di BPS Kabupa
 ## 2. Goals & Success Criteria
 
 ### 2.1 Product Goals
-* **Sentralisasi Administrasi & Arsip Magang:** Membangun satu *source of truth* untuk seluruh riwayat peserta magang, dokumen surat-menyurat, dan repositori proyek akhir magang di BPS Kabupaten Banjar.
-* **Standarisasi Data Otomatis (Zero-Anomaly Grouping):** Menghilangkan duplikasi/anomali penulisan nama universitas dan jurusan menggunakan pendekatan *Data Science / Natural Language Processing (NLP)*.
-* **Otomasi Seleksi & Rekomendasi Penempatan:** Membantu staf/mentor menyaring berkas (khusus jalur seleksi) dan merekomendasikan penempatan mentor berdasarkan kesesuaian *skill* serta kapasitas kuota.
+* **Sentralisasi Administrasi & Arsip Magang:** Membangun satu *source of truth* untuk seluruh riwayat peserta magang, dokumen surat-menyurat/CV, dan repositori proyek akhir magang di BPS Kabupaten Banjar.
+* **Standarisasi Pengelompokan Data (Master Data Kampus & Jurusan):** Mencegah duplikasi/anomali data peserta dengan master data universitas dan jurusan terpusat di database PostgreSQL.
 * **Tata Kelola Evaluasi Berjenjang & Terukur:** Menggantikan umpan balik informal (WhatsApp) menjadi sistem *review* dua arah berbasis rubrik dengan kontrol akses berbasis peran (*Role-Based Access Control*) yang ketat.
+* **Analitik Cerdas Evaluasi Layanan (AI Sentiment Analysis):** Menganalisis sentimen ulasan timbal balik secara otomatis untuk memberikan wawasan mutu pembimbingan magang kepada pimpinan BPS.
 
 ### 2.2 Success Criteria (Metrics)
 | Metrik Keberhasilan | Target Ukuran |
@@ -64,7 +64,7 @@ Sistem PRISMA menerapkan hirarki pengguna (*Role Hierarchy*) sebanyak 3 tingkata
 | Role | Use Cases Utama |
 | :--- | :--- |
 | **User (Anak Magang)** | • Melengkapi dan memperbarui biodata diri (NIM, kampus, jurusan, periode magang).<br>• Mengunggah dokumentasi/tautan **Proyek Magang** yang dikerjakan.<br>• Mengunduh dokumen resmi (misal: surat balasan/sertifikat).<br>• Memberikan *review* terstruktur (penilaian rubrik & ulasan) kepada Mentor pembimbingnya sendiri.<br>• Melihat *review*/umpan balik resmi yang diberikan oleh Mentor pembimbingnya sendiri. |
-| **Admin (Mentor BPS)** | • Menginput/mengimpor data peserta magang (Jalur Kampus maupun Jalur Maganghub Kemnaker) dan mengunggah arsip **Surat Pengantar Magang**.<br>• Menggunakan fitur AI/ML untuk ekstraksi dokumen, penyaringan *resume* (jalur Maganghub), dan rekomendasi penempatan.<br>• Melihat daftar peserta yang dikelompokkan berdasarkan Universitas dan Jurusan.<br>• Memberikan *review*/penilaian kinerja kepada **anak magang bimbingannya sendiri**.<br>• Melihat *review* yang diberikan oleh **anak magang bimbingannya sendiri** *(tidak dapat melihat review milik mentor lain)*. |
+| **Admin (Mentor BPS)** | • Menginput data peserta magang secara manual (Jalur Kampus maupun Jalur Maganghub Kemnaker) dan mengunggah arsip **Surat Pengantar Magang / Berkas CV**.<br>• Memilih master institusi/jurusan dan menetapkan mentor pembimbing secara manual.<br>• Melihat daftar peserta yang dikelompokkan berdasarkan Universitas dan Jurusan.<br>• Memberikan *review*/penilaian kinerja kepada **anak magang bimbingannya sendiri**.<br>• Melihat *review* yang diberikan oleh **anak magang bimbingannya sendiri** *(tidak dapat melihat review milik mentor lain)*. |
 | **Super Admin (Kepala BPS)** | • Melihat *Executive Dashboard* (tren jumlah peserta, sebaran universitas/jurusan, kapasitas kuota kantor).<br>• Memantau **seluruh *review* dua arah** dari semua pasangan Anak Magang dan Mentor tanpa terkecuali.<br>• Melihat ringkasan analitik/sentimen evaluasi pelaksanaan magang di BPS Kabupaten Banjar.<br>• Mengelola hak akses akun Admin/Mentor. |
 
 ---
@@ -73,35 +73,57 @@ Sistem PRISMA menerapkan hirarki pengguna (*Role Hierarchy*) sebanyak 3 tingkata
 
 Agar pengerjaan proyek tetap terfokus dan selesai tepat waktu sebelum masa magang berakhir (29 Januari), batasan ruang lingkup ditetapkan sebagai berikut:
 
-### 4.1 In-Scope (Apa yang Dikerjakan)
+### 4.1 In-Scope (Apa yang Dikerjakan pada MVP)
 * **Public SaaS-Style Landing Page:** Halaman depan publik (tanpa login) yang menyajikan informasi **About PRISMA**, **Fitur Unggulan**, **Panduan Alur Magang (*How to Use* untuk Jalur Mandiri & Maganghub Kemnaker)**, serta **FAQ** sebelum masuk ke halaman Login.
-* **Sistem Manajemen Internal:** Pengelolaan data riwayat peserta magang aktif maupun alumni (biodata, NIM, durasi/lama magang, jalur masuk, dan proyek akhir).
-* **Manajemen Arsip Surat Magang:** Penyimpanan file PDF surat pengajuan/pengantar magang dan dokumen terkait.
-* **Pengelompokan & Normalisasi Cerdas:** Fitur pengelompokan otomatis berdasarkan Universitas dan Jurusan dengan pembersihan anomali teks.
-* **Modul Evaluasi 360-Derajat Berprivasi:** Sistem *review* dua arah antara Anak Magang $\leftrightarrow$ Mentor dengan isolasi privasi antar-mentor serta akses penuh bagi Kepala BPS.
-* **Modul AI Pendukung Keputusan:** *Resume screening/scoring* untuk seleksi berkas (Maganghub) & rekomendasi pencocokan bidang/mentor, serta ringkasan sentimen *review*.
+* **Sistem Manajemen Internal (Manual CRUD):** Pengelolaan data riwayat peserta magang aktif maupun alumni (biodata, NIM, durasi/lama magang, jalur masuk, dan proyek akhir) yang diisi secara manual oleh Admin/Mentor melalui form terstruktur.
+* **Manajemen Arsip Berkas Magang:** Penyimpanan file PDF surat pengajuan/pengantar magang dan berkas CV pendaftar sebagai arsip terpusat (tanpa ekstraksi data otomatis).
+* **Pengelompokan Kampus & Jurusan Terpusat:** Pengelompokan peserta berdasarkan master data Universitas dan Jurusan baku di database PostgreSQL melalui *dropdown* pilihan terstandar.
+* **Modul Evaluasi Dua Arah Berprivasi (Blind Review):** Sistem *review* dua arah antara Anak Magang $\leftrightarrow$ Mentor dengan isolasi privasi antar-mentor serta akses penuh bagi Kepala BPS.
+* **Fitur AI/ML Utama yang Dieksekusi (Review Sentiment Analytics):** Layanan Python FastAPI untuk menganalisis sentimen ulasan timbal balik (`Positif`, `Netral`, `Negatif`) dan ekstraksi kata kunci evaluasi untuk Executive Dashboard.
 
-### 4.2 Non-Goals / Out-of-Scope (Apa yang TIDAK Dikerjakan)
-* **Bukan Portal Pendaftaran Akun Publik Bebas:** Meskipun memiliki *Public Landing Page* bergaya SaaS untuk informasi dan edukasi alur magang, sistem ini **tidak** menyediakan form registrasi akun terbuka bagi publik (pendaftaran awal tetap melalui mekanisme surat kampus atau portal resmi Maganghub Kemnaker, dan akun anak magang dibuat setelah diterima di BPS).
-* **Bukan Sistem Presensi/Absensi Harian Biometrik:** Tidak menggantikan mesin *fingerprint* atau aplikasi presensi harian internal pegawai BPS.
-* **Bukan Sistem Penggajian/Keuangan:** Tidak mengelola pencairan uang saku (jika ada dari Kemnaker).
-* **Bukan Generator Infografis Publikasi BPS:** Masalah publikasi infografis statistik umum BPS berada di luar ruang lingkup PRISMA.
+### 4.2 Non-Goals / Out-of-Scope (Apa yang TIDAK Dikerjakan pada MVP)
+* **Ekstraksi Otomatis Dokumen PDF (Surat & CV):** Sistem TIDAK melakukan pengisian data otomatis (*auto-fill*) dari dokumen PDF yang diunggah. Seluruh data diisi manual oleh staf/mentor.
+* **AI Smart Entity Normalization (Fuzzy Matching Kampus/Jurusan):** DITUNDA / DIBEKUKAN. Standardisasi dilakukan langsung melalui pemilihan master data yang sudah ada di database.
+* **AI Resume Screening & Auto Mentor Matching:** DITUNDA / DIBEKUKAN. Penyeleksian berkas dan penetapan mentor dilakukan secara manual oleh Admin/Mentor.
+* **Bukan Portal Pendaftaran Akun Publik Bebas:** Akun anak magang dibuat oleh Admin/Mentor setelah berkas diverifikasi secara manual.
+* **Bukan Sistem Presensi/Absensi Harian Biometrik:** Tidak menggantikan mesin *fingerprint* atau presensi internal harian BPS.
+* **Bukan Sistem Penggajian/Keuangan:** Tidak mengelola uang saku atau honorarium.
+* **Bukan Generator Infografis Publikasi BPS:** Masalah infografis statistik umum BPS di luar lingkup PRISMA.
 
 ---
 
 ## 5. Product Features & Justifikasi Kritis ("Mengapa Fitur Ini Harus Ada?")
 
-Bagian ini menjawab pertanyaan kritis (*Devil's Advocate*) mengapa setiap fitur di PRISMA mutlak dibutuhkan dibandingkan cara manual (Excel, Google Form, atau WhatsApp):
+Bagian ini menjawab pertanyaan kritis (*Devil's Advocate*) mengapa setiap fitur di PRISMA mutlak dibutuhkan dibandingkan cara manual (Excel, Google Form, atau WhatsApp).
+
+### 5.1 Fitur Utama MVP (Wajib Dieksekusi)
 
 | ID | Nama Fitur | Deskripsi Capability | Mengapa Fitur Ini Harus Ada? (Counter-Argument Solusi Manual) |
 | :--- | :--- | :--- | :--- |
-| **F-01** | **Manajemen Biodata, Kuota, & Riwayat Peserta** | Pencatatan lengkap profil peserta (Nama, NIM, Kampus, Jurusan, Jalur Masuk, Tanggal Mulai & Selesai, Durasi, Status Aktif/Selesai) serta kalkulasi sisa kuota aktif berdasarkan irisan rentang tanggal (`start_date <= B AND end_date >= A` untuk status `PENDING`/`ACTIVE`). Status `COMPLETED` ditentukan otomatis/sesuai jadwal berakhirnya masa magang pada surat pengajuan. | **Kenapa tidak pakai Excel saja?**<br>Excel pasif dan tidak bisa menghitung kuota *real-time* berdasarkan irisan tanggal aktif (`start_date` s.d. `end_date`) per mentor/ruangan secara otomatis, serta tidak terhubung langsung dengan hak akses login peserta dan arsip PDF. |
-| **F-02** | **Repositori Arsip Surat & Portofolio Proyek** | Penyimpanan terpusat untuk PDF Surat Pengajuan Magang dari kampus serta pendataan judul, deskripsi, dan tautan Proyek Magang yang dihasilkan peserta. | **Kenapa tidak simpan di Google Drive / Folder PC?**<br>Di Google Drive, file surat terpisah dari metadata peserta dan hasil proyeknya. Ketika Kepala BPS bertanya *"Tahun lalu anak ULM jurusan Statistika bikin proyek apa saja dan mana surat pengantarnya?"*, staf harus membongkar banyak folder. Di PRISMA, Biodata + Surat + Proyek terikat dalam 1 relasi utuh. |
-| **F-03** | **Grouping Kampus & Jurusan (+ Normalisasi AI Opsional)** | Pengelompokan peserta berdasarkan master Universitas dan Jurusan (input manual dari daftar baku di database PostgreSQL). Fitur ekstraksi otomatis PDF / *Fuzzy Normalization AI* dijadikan **fitur opsional tahap lanjut** yang memerlukan persetujuan terlebih dahulu. | **Kenapa pakai Master Data Terpusat?**<br>Menjaga konsistensi pengelompokan kampus dan jurusan di database utama tanpa komplikasi sinkronisasi dua kamus berbeda. |
-| **F-04** | **Dual-Track Screening & Mentor Matching (AI/DS — Opsional)** | *(Opsional / Tahap Lanjut)* Fitur bantu seleksi berkas (*CV/Resume parsing & scoring*) khusus pendaftar jalur Maganghub Kemnaker serta rekomendasi penempatan Mentor/Fungsi BPS. Untuk operasional utama, input data mahasiswa dilakukan secara manual. | **Kenapa dijadikan Opsional?**<br>Mencegah *over-engineering* di fase awal; fokus utama adalah ketertiban pencatatan manual dan arsip PDF yang stabil, sedangkan otomasi ekstraksi PDF CV hanya diaktifkan jika dibutuhkan dan disetujui. |
-| **F-05** | **Private Two-Way Blind Review System (Evaluasi 2 Arah)** | Evaluasi dua arah (Mentor menilai Anak Magang, Anak Magang menilai Mentor) dengan sistem **Blind Review** (seperti Airbnb/Upwork: isi *review* pasangan baru terbuka setelah kedua belah pihak sama-sama mengirimkan penilaian) dan terbuka penuh bagi Kepala BPS. | **Kenapa pakai sistem Blind Review & bukan WhatsApp?**<br>1. **WhatsApp tidak terlihat oleh Kepala BPS.**<br>2. **Mencegah Bias Balas Dendam (*Retaliation Bias*):** Dengan *Blind Review*, peserta maupun mentor tidak bisa mengintip nilai pasangannya sebelum mengisi sendiri, sehingga penilaian 100% jujur.<br>3. **Anti-Spam:** Dibatasi 1 *review* per arah per periode magang.<br>4. **Rekapitulasi Kuantitatif:** Skor bisa diolah untuk evaluasi tahunan layanan publik BPS. |
-| **F-06** | **Executive Dashboard & Review Analytics** | Visualisasi rekapitulasi jumlah magang per kampus/jurusan, kapasitas tampung saat ini, serta ringkasan sentimen ulasan magang untuk Kepala BPS. | **Kenapa Kepala BPS butuh Dashboard khusus?**<br>Kepala BPS tidak punya waktu membuka tabel mentah atau membaca ratusan *review* satu per satu. Beliau membutuhkan ringkasan eksekutif (*bird's-eye view*) untuk mengambil kebijakan kerja sama kampus dan mengevaluasi kualitas layanan magang kantor. |
-| **F-07** | **Public SaaS Landing Page & Panduan Alur Magang** | Halaman muka publik modern dengan menu *Hero, About, Features, How to Use (Alur Jalur Mandiri vs Maganghub)*, *Role Preview*, dan *FAQ* sebelum pengguna masuk ke portal Login. | **Kenapa tidak langsung halaman form Login kosong saja?**<br>Halaman login kaku membuat peserta magang baru bingung mengenai alur administrasi di BPS Kabupaten Banjar. *Landing page* bergaya SaaS berfungsi sebagai pusat informasi resmi (*onboarding guide*) sekaligus meningkatkan citra profesional layanan publik BPS. |
+| **F-01** | **Manajemen Biodata, Kuota, & Riwayat Peserta (Input Manual)** | Pencatatan lengkap profil peserta (Nama, NIM, Kampus, Jurusan, Jalur Masuk, Tanggal Mulai & Selesai, Durasi, Status Aktif/Selesai) secara manual via form Filament, serta kalkulasi sisa kuota aktif berdasarkan irisan rentang tanggal (`start_date <= B AND end_date >= A` untuk status `PENDING`/`ACTIVE`). Status `COMPLETED` ditentukan otomatis/sesuai jadwal berakhirnya masa magang pada surat pengajuan. | **Kenapa tidak pakai Excel saja?**<br>Excel pasif dan tidak bisa menghitung kuota *real-time* berdasarkan irisan tanggal aktif (`start_date` s.d. `end_date`) per mentor/ruangan secara otomatis, serta tidak terhubung langsung dengan hak akses login peserta dan arsip PDF. |
+| **F-02** | **Repositori Arsip Berkas (Surat & CV) & Portofolio Proyek** | Penyimpanan terpusat untuk berkas PDF Surat Pengajuan Magang dan CV pelamar (arsip dokumen aman tanpa auto-extract), serta pendataan judul, deskripsi, dan tautan Proyek Magang yang dihasilkan peserta. | **Kenapa tidak simpan di Google Drive / Folder PC?**<br>Di Google Drive, file surat terpisah dari metadata peserta dan hasil proyeknya. Di PRISMA, Biodata + File Berkas + Proyek terikat dalam 1 relasi data utuh. |
+| **F-03** | **Grouping Kampus & Jurusan (Master Data Terpusat PostgreSQL)** | Pengelompokan peserta berdasarkan master Universitas dan Jurusan baku melalui *dropdown selection* di database PostgreSQL. Mencegah anomali ketikan langsung saat entri data tanpa ketergantungan model NLP di awal. | **Kenapa pakai Master Data Terpusat?**<br>Menjaga konsistensi pengelompokan kampus dan jurusan di database utama secara deterministik, cepat, dan anti-salah ketik tanpa butuh komputasi rumit. |
+| **F-04** | **Private Two-Way Blind Review System (Evaluasi 2 Arah)** | Evaluasi dua arah (Mentor menilai Anak Magang, Anak Magang menilai Mentor) dengan sistem **Blind Review** (isi *review* pasangan baru terbuka setelah kedua belah pihak sama-sama mengirimkan penilaian) dan terbuka penuh bagi Kepala BPS. | **Kenapa pakai sistem Blind Review & bukan WhatsApp?**<br>1. **WhatsApp tidak terlihat oleh Kepala BPS.**<br>2. **Mencegah Bias Balas Dendam (*Retaliation Bias*):** Peserta dan mentor tidak bisa saling mengintip nilai sebelum mengisi.<br>3. **Anti-Spam:** Dibatasi 1 *review* per arah per periode magang (`UNIQUE(intern_id, direction)`).<br>4. **Rekapitulasi Kuantitatif:** Skor rubrik terstandar untuk evaluasi tahunan layanan publik BPS. |
+| **F-05** | **Review Sentiment Analytics (Satu-satunya Fitur AI/ML yang Dieksekusi)** | Layanan Python FastAPI yang menganalisis sentimen teks ulasan timbal balik (`Positif`, `Netral`, `Negatif`) dan mengekstrak *keywords* sentimen secara otomatis saat *review* dikirimkan. | **Kenapa butuh Sentiment Analysis AI?**<br>Kepala BPS tidak sempat membaca ratusan paragraf ulasan satu per satu. AI merangkum polaritas kepuasan magang secara obyektif dan memetakan kata kunci keluhan/apresiasi secara langsung di dashboard. |
+| **F-06** | **Executive Dashboard & Review Analytics** | Visualisasi rekapitulasi jumlah magang per kampus/jurusan, kapasitas tampung saat ini, serta ringkasan grafik agregat sentimen ulasan magang untuk pimpinan BPS. | **Kenapa Kepala BPS butuh Dashboard khusus?**<br>Pimpinan memerlukan ringkasan eksekutif (*bird's-eye view*) untuk mengambil kebijakan penerimaan kerja sama kampus dan mengevaluasi kualitas bimbingan pegawai. |
+| **F-07** | **Public SaaS Landing Page & Panduan Alur Magang** | Halaman muka publik modern dengan menu *Hero, About, Features, How to Use (Alur Jalur Mandiri vs Maganghub)*, *Role Preview*, dan *FAQ* sebelum pengguna masuk ke portal Login. | **Kenapa tidak langsung halaman form Login kosong saja?**<br>Memberikan transparansi alur birokrasi magang di BPS Kabupaten Banjar kepada publik dan peserta baru, sekaligus mengangkat citra profesional instansi. |
+
+---
+
+### 5.2 Fitur Ditunda / Dibekukan
+
+> [!CAUTION]
+> ### PERINGATAN KERAS UNTUK SEMUA AI AGENT & DEVELOPER: JANGAN DIEKSEKUSI!
+> Fitur-fitur dalam tabel di bawah ini **DIBEKUKAN / DILARANG DIKERJAKAN** pada fase MVP.  
+> 1. **Dilarang membuat pipeline ekstraksi otomatis dokumen (PDF parser/OCR/auto-fill)** untuk form pengajuan maupun CV. Admin/Mentor menginput data secara **MANUAL** via UI Filament.  
+> 2. **Dilarang membuat AI Smart Entity Normalization** untuk nama kampus/jurusan. Cukup gunakan relasi master data baku di PostgreSQL dengan input *select/dropdown*.  
+> 3. **Dilarang membuat algoritma AI Resume Screening & Auto Mentor Matching**. Penempatan mentor dan seleksi peserta dilakukan secara manual oleh Admin/Mentor.  
+> 4. **SATU-SATUNYA fitur AI/Data Science yang boleh dikerjakan di FastAPI hanyalah Sentiment Analysis untuk review dua arah (F-05).**
+
+| ID | Nama Fitur yang Ditunda | Deskripsi yang Dibekukan | Alasan Penundaan & Status |
+| :--- | :--- | :--- | :--- |
+| **HOLD-01** | **Smart Entity Normalization (AI Fuzzy Normalization Kampus & Jurusan)** | Ekstraksi teks otomatis dari surat/input bebas lalu mencocokkan kemiripan (*fuzzy matching* via RapidFuzz/NLP) ke master kampus/jurusan. | **STATUS: JANGAN DIEKSEKUSI.** Rentan kesalahan parsing dan menambah kompleksitas yang tidak perlu pada MVP. Solusi MVP cukup dropdown master data di PostgreSQL. |
+| **HOLD-02** | **Dual-Track Screening & Mentor Matching (AI/DS CV Parsing & Recommendation)** | Ekstraksi teks CV pelamar (PyMuPDF), pembobotan kata kunci TF-IDF/Cosine Similarity, dan rekomendasi penempatan mentor secara otomatis oleh FastAPI. | **STATUS: JANGAN DIEKSEKUSI.** Format CV sangat bervariasi dan seleksi berkas magang di kantor BPS cukup dilakukan secara manual oleh staf pembimbing. |
 
 ---
 
@@ -109,10 +131,11 @@ Bagian ini menjawab pertanyaan kritis (*Devil's Advocate*) mengapa setiap fitur 
 
 Untuk rilis iterasi pertama (MVP) yang wajib siap diujicobakan bersama mentor BPS:
 1. **Public SaaS Landing Page (Blade + Livewire) & Autentikasi 3 Role (Login via Email):** Halaman depan informatif (*About, How to Use, Features*) menggunakan Blade + Livewire, sedangkan Dashboard Admin/Internal menggunakan **FilamentPHP** untuk `Anak Magang`, `Admin (Mentor)`, dan `Super Admin (Kepala BPS)`.
-2. **CRUD Manual Data Peserta, Proyek, & Upload Surat Pengajuan:** Fungsionalitas penuh untuk mencatat biodata secara manual (tanpa ekstraksi PDF otomatis yang berlebihan), menghitung kuota berdasarkan irisan jadwal aktif, dan mengunggah file PDF surat pengajuan.
-3. **Pengelompokan Universitas & Jurusan Terpusat:** Tampilan direktori/statistik yang mengelompokkan peserta berdasarkan master data kampus dan jurusan di PostgreSQL.
+2. **CRUD Manual Data Peserta, Proyek, & Upload Berkas (Surat & CV):** Fungsionalitas penuh untuk mencatat biodata secara **MANUAL** melalui form (tanpa ekstraksi PDF otomatis), menghitung kuota berdasarkan irisan jadwal aktif, dan mengunggah berkas PDF surat pengajuan serta CV sebagai arsip.
+3. **Pengelompokan Universitas & Jurusan via Master Data Baku:** Tampilan direktori/statistik yang mengelompokkan peserta berdasarkan tabel master data kampus dan jurusan baku di PostgreSQL (dipilih manual via *dropdown*).
 4. **Sistem Blind Review Dua Arah Berprivasi:** Form penilaian dan ulasan timbal balik (1 akun = 1 periode magang, anti *double-submit* dengan `UNIQUE(intern_id, direction)`), di mana hasil *review* pasangan baru terbuka setelah kedua pihak sama-sama mengisi (*Blind Review* ala Airbnb/Upwork), dan Kepala BPS bisa melihat semua.
-5. **Fitur AI/ML (Opsional / Menunggu Persetujuan):** Layanan AI di FastAPI (*Entity Normalization*, *Resume Scorer*, *Sentiment Analytics*) diposisikan sebagai modul **opsional (nice-to-have)** yang baru akan diimplementasikan setelah fitur inti selesai dan disetujui.
+5. **SATU-SATUNYA Fitur AI/ML yang Dieksekusi:** *Microservice* Python FastAPI khusus untuk **Review Sentiment Analytics (F-05)** yang mengklasifikasikan polaritas sentimen ulasan teks dan mengekstrak *keywords* untuk visualisasi di Executive Dashboard.
+6. **FITUR AI YANG DILARANG DIEKSEKUSI:** Seluruh komponen ekstraksi otomatis PDF, *Smart Entity Normalization AI*, dan *AI Resume Screening / Mentor Matching* **TIDAK BOLEH** dibuat kodenya pada iterasi ini.
 
 ---
 

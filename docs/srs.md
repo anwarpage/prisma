@@ -1,7 +1,7 @@
 # Software Requirements Specification (SRS)
 **Nama Sistem:** PRISMA (*Pengelolaan Riwayat, Informasi, dan Sistem Manajemen Magang Adaptif*)  
 **Instansi:** Badan Pusat Statistik (BPS) Kabupaten Banjar  
-**Versi Dokumen:** 1.2 (Living Document — *Diperbarui untuk Arsitektur PHP Laravel + Python FastAPI + PostgreSQL*)  
+**Versi Dokumen:** 1.3 (Living Document — *Penyelarasan Ruang Lingkup AI: Fokus Tunggal Analisis Sentimen & Input Manual Berkas*)  
 **Arsitektur Utama:** PHP Laravel 11/12 (Frontend SaaS & Core Web Backend) + Python FastAPI (AI/ML Microservice) + PostgreSQL 16 (DBeaver) + Laragon 6 / Docker  
 
 ---
@@ -38,11 +38,16 @@ Kebutuhan fungsional dikelompokkan berdasarkan modul utama sistem:
 * **FR-REV-05 (Visibilitas Kepala BPS):** Pengguna dengan peran `SUPER_ADMIN` harus dapat melihat seluruh rekaman *review* dua arah dari semua mentor dan semua anak magang kapan saja tanpa batasan *blind review*.
 * **FR-REV-06 (Anti Double-Submit & 1 Akun 1 Periode):** Sistem wajib mencegah duplikasi *review* saat tombol diklik berkali-kali melalui validasi *idempotency* dan aturan database `UNIQUE (intern_id, direction)`.
 
-### 1.5 Layanan Cerdas AI / Data Science *(OPSIONAL / MENUNGGU PERSETUJUAN)*
-> **Catatan Status (Deferred / Optional):** Seluruh fitur ekstraksi PDF otomatis dan AI/ML di bawah ini berstatus **Opsional (Tahap Lanjut)**. Sistem utama PRISMA berjalan 100% menggunakan input manual dan master data PostgreSQL. Implementasi modul ini memerlukan pertimbangan dan persetujuan lebih lanjut agar tidak terjadi *over-engineering*.
-* **FR-AI-01 (Smart Entity Normalization — Opsional):** Mendeteksi kemiripan teks (*fuzzy matching*) terhadap tabel master di PostgreSQL (tanpa file JSON terpisah).
-* **FR-AI-02 (Resume/CV Screening & Mentor Recommendation — Opsional):** Mengekstrak teks dari CV (PDF) dan menghitung skor rekomendasi penempatan.
-* **FR-AI-03 (Review Sentiment & Summary Analytics — Opsional):** Mengklasifikasikan sentimen (`Positif`, `Netral`, `Negatif`) pada ulasan teks.
+### 1.5 Layanan Cerdas AI / Data Science
+
+> [!CAUTION]
+> ### PERINGATAN KERAS UNTUK AI AGENT & DEVELOPER: JANGAN DIEKSEKUSI!
+> Fitur ekstraksi PDF otomatis (surat & CV), *Smart Entity Normalization*, dan *Resume Screening / Auto Mentor Matching* **DIBEKUKAN / DILARANG DIKERJAKAN** pada MVP. Input biodata, pemilihan institusi/jurusan, dan penugasan mentor dilakukan manual 100%.  
+> **SATU-SATUNYA fitur AI/Data Science yang dieksekusi pada iterasi ini adalah Analisis Sentimen Ulasan Dua Arah (FR-AI-01).**
+
+* **FR-AI-01 (Review Sentiment & Keyword Analytics — FITUR AI AKTIF):** Mengklasifikasikan sentimen (`Positif`, `Netral`, `Negatif`) pada ulasan teks evaluasi dua arah dan mengekstrak kata kunci kepuasan/keluhan menggunakan layanan Python FastAPI untuk visualisasi di dasbor eksekutif pimpinan.
+* **FR-AI-HOLD-01 (Smart Entity Normalization — DIBEKUKAN / JANGAN DIEKSEKUSI):** *Fuzzy matching* teks kampus/jurusan dibekukan; sistem menggunakan *dropdown* master data baku di PostgreSQL.
+* **FR-AI-HOLD-02 (Resume Screening & Mentor Recommendation — DIBEKUKAN / JANGAN DIEKSEKUSI):** Ekstraksi teks CV dan rekomendasi penempatan dibekukan; seleksi dan penempatan mentor dilakukan secara manual.
 
 ---
 
@@ -84,15 +89,14 @@ Kebutuhan fungsional dikelompokkan berdasarkan modul utama sistem:
 * Menyediakan **1 Public Marketing View** dan **3 Protected Dashboard Views** sesuai role:
   1. **Public SaaS Landing View (Tanpa Login):** Halaman informasi modern bergaya SaaS dengan menu *About*, *Features*, *How to Use* (panduan visual alur magang di BPS Kabupaten Banjar), dan *FAQ*.
   2. **Executive View (Kepala BPS):** Grafik analitik interaktif (Chart.js / ApexCharts), tabel rekapitulasi per kampus/jurusan, dan panel *monitoring* seluruh *review* dua arah.
-  3. **Workspace View (Mentor/Admin):** Tabel manajemen peserta, form unggah surat, panel *AI Resume Screening*, dan form evaluasi bimbingan.
+  3. **Workspace View (Mentor/Admin):** Tabel manajemen peserta (input manual & master data kampus), form unggah berkas arsip (surat & CV), dan form evaluasi bimbingan.
   4. **Portal View (Anak Magang):** Kartu profil, form dokumentasi projek, dan form *review* mentor.
 
 ### 4.2 API & Internal Microservice Integration
 * **Komunikasi Laravel $\leftrightarrow$ PostgreSQL:** Menggunakan **Laravel Eloquent ORM & Query Builder** melalui driver `pdo_pgsql` (dikelola dan diinspeksi menggunakan **DBeaver** pada saat pengembangan).
-* **Komunikasi Laravel $\leftrightarrow$ FastAPI (AI Service):** Menggunakan `Illuminate\Support\Facades\Http` (HTTP REST Client bawaan Laravel dengan `JSON` / `Multipart-Form-Data` untuk unggah PDF):
-  * `POST /api/v1/normalize-entity` $\rightarrow$ Menerima teks input kampus/jurusan mentah, mengembalikan entitas standar beserta skor kemiripannya (*confidence score*).
-  * `POST /api/v1/screen-resume` $\rightarrow$ Menerima file PDF CV, mengembalikan hasil ekstraksi *skill*, skor kecocokan, dan rekomendasi bidang/mentor.
-  * `POST /api/v1/analyze-review` $\rightarrow$ Menerima teks ulasan, mengembalikan label sentimen dan kata kunci utama.
+* **Komunikasi Laravel $\leftrightarrow$ FastAPI (AI Service):** Menggunakan `Illuminate\Support\Facades\Http::timeout(5)` (HTTP REST Client bawaan Laravel):
+  * `POST /api/v1/analyze-review` $\rightarrow$ Menerima teks ulasan dan rating, mengembalikan label sentimen (`POSITIF`/`NETRAL`/`NEGATIF`) dan kata kunci utama.
+  * *(Catatan: Endpoint `/api/v1/normalize-entity` dan `/api/v1/screen-resume` dibekukan/dilarang dieksekusi pada MVP).*
 
 ---
 
@@ -112,7 +116,7 @@ Tabel berikut memetakan bagaimana setiap kebutuhan utama diverifikasi saat pengu
 | ID Requirement | Fitur Terkait (PRD) | Kriteria Penerimaan (Acceptance Criteria) | Metode Verifikasi |
 | :--- | :--- | :--- | :--- |
 | **FR-DATA-01 & FR-ARCH-01** | F-01, F-02 | Admin berhasil menginput biodata peserta, NIM, lama magang, projek, dan mengunggah PDF surat pengajuan, serta data tampil di daftar riwayat. | *Demo & Functional Testing* |
-| **FR-DATA-02 & FR-AI-01** | F-03 | Saat diuji dengan input nama kampus yang berbeda penulisan (misal: *"ULM"* dan *"Universitas Lambung Mangkurat"*), sistem mendeteksi kemiripan dan mengelompokkannya ke dalam 1 grup universitas yang sama. | *Data Input Test* |
-| **FR-REV-01 s.d. FR-REV-06** | F-05 | 1. Anak magang & Mentor A bisa saling memberi dan melihat *review*.<br>2. Mentor B login dan **terbukti tidak bisa** melihat *review* Mentor A.<br>3. Kepala BPS login dan **terbukti bisa** melihat *review* Mentor A dan Mentor B. | *Role-Based Security Testing* |
-| **FR-AI-02** | F-04 | Saat diunggah sampel CV PDF pendaftar Maganghub, sistem menampilkan ringkasan keahlian dan rekomendasi penempatan dalam waktu `< 8 detik`. | *Integration Testing* |
-| **NFR-REL-01** | MVP | Saat container FastAPI dimatikan paksa, Admin tetap bisa menyimpan biodata dan surat secara manual tanpa terjadi *crash* pada web. | *Fault Tolerance Test* |
+| **FR-DATA-02** | F-03 | Admin memilih nama universitas dan jurusan dari daftar master data baku di PostgreSQL, dan data peserta berhasil terkelompokkan dengan rapi tanpa duplikasi penulisan. | *Data Input & Filter Test* |
+| **FR-REV-01 s.d. FR-REV-06** | F-04 | 1. Anak magang & Mentor A bisa saling memberi dan melihat *review* (setelah *both submitted*).<br>2. Mentor B login dan **terbukti tidak bisa** melihat *review* Mentor A.<br>3. Kepala BPS login dan **terbukti bisa** melihat *review* Mentor A dan Mentor B. | *Role-Based Security Testing* |
+| **FR-AI-01** | F-05 | Saat review dikirimkan, layanan FastAPI mengembalikan klasifikasi sentimen (`Positif`/`Netral`/`Negatif`) dan kata kunci ulasan untuk tampil di dashboard eksekutif dalam waktu `< 2 detik`. | *Integration & Sentiment Testing* |
+| **NFR-REL-01** | MVP | Saat service FastAPI dimatikan atau tidak aktif, aplikasi utama Laravel tetap berjalan normal (*graceful degradation*) dan pengiriman review tetap tersimpan di database. | *Fault Tolerance Test* |

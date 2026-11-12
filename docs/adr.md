@@ -1,7 +1,7 @@
 # Architecture Decision Records (ADR)
 **Nama Sistem:** PRISMA (*Pengelolaan Riwayat, Informasi, dan Sistem Manajemen Magang Adaptif*)  
 **Instansi:** Badan Pusat Statistik (BPS) Kabupaten Banjar  
-**Versi Dokumen:** 1.1 (Living Document — *Diperbarui dengan Migrasi Arsitektur Web ke PHP Laravel & Standarisasi Local Dev Laragon + PostgreSQL/DBeaver*)  
+**Versi Dokumen:** 1.2 (Living Document — *Penetapan Keputusan AI Sentimen & Pembekuan Ekstraksi Dokumen Otomatis MVP*)  
 
 Dokumen ini mencatat keputusan-keputusan arsitektur dan produk paling krusial (*key decisions*) dalam pengembangan sistem **PRISMA**. Setiap catatan menjelaskan konteks masalah, opsi yang dipertimbangkan, keputusan yang diambil, serta konsekuensinya.
 
@@ -136,9 +136,10 @@ Dokumen ini mencatat keputusan-keputusan arsitektur dan produk paling krusial (*
   1. **Pemisahan UI Stack yang Tegas (Bug #4):**
      * **Public SaaS Landing Page** dibangun menggunakan **Laravel Blade + Livewire + Tailwind CSS**.
      * **Dashboard Internal Multi-Role (`SUPER_ADMIN`, `MENTOR`, `INTERN`)** dibangun menggunakan **FilamentPHP v3** agar tabel CRUD, filter, *upload* PDF, dan grafik eksekutif selesai cepat dan terstandar.
-  2. **Deferral Fitur Ekstraksi PDF Otomatis & AI FastAPI menjadi Opsional (Bug #1 & #5):**
-     * Input data mahasiswa, surat pengajuan, dan pemilihan kampus/jurusan dilakukan **secara manual** dengan mengacu pada tabel master PostgreSQL (`institutions` & `majors`) sebagai satu-satunya sumber kebenaran (*Single Source of Truth*, tanpa `master_entities.json`).
-     * Fitur ekstraksi PDF otomatis dan *microservice* Python FastAPI dimasukkan ke dalam daftar **Fitur Opsional (Tahap Lanjut)** yang memerlukan pertimbangan dan persetujuan terlebih dahulu sebelum dikerjakan.
+  2. **Penetapan Ruang Lingkup AI / Data Science untuk MVP:**
+     * Input data mahasiswa, berkas surat/CV, dan pemilihan kampus/jurusan dilakukan **secara manual** dengan mengacu pada tabel master PostgreSQL (`institutions` & `majors`) di FilamentPHP tanpa ekstraksi otomatis berkas.
+     * Fitur ekstraksi PDF otomatis, *Smart Entity Normalization* AI, dan *Resume Screening & Mentor Matching* AI **DIBEKUKAN / JANGAN DIEKSEKUSI PADA MVP**.
+     * **SATU-SATUNYA fitur AI/Data Science yang dieksekusi di Python FastAPI adalah Analisis Sentimen Ulasan Dua Arah** (*Two-Way Review Sentiment & Keyword Analytics*).
   3. **Blind Review (Gaya Airbnb/Upwork) & Anti Double-Submit (Bug #2 & #3):**
      * 1 akun `INTERN` berlaku untuk 1 periode magang, dan tabel `reviews` dikunci dengan `UNIQUE(intern_id, direction)` untuk mencegah duplikasi saat tombol diklik berkali-kali.
      * Penilaian bersifat **Blind Review**: baik Mentor maupun Anak Magang hanya bisa melihat isi *review* pasangannya setelah **kedua belah pihak sama-sama mengirimkan penilaian** (kecuali `SUPER_ADMIN` yang bisa memantau kapan saja).

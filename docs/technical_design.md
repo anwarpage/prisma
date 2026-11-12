@@ -1,7 +1,7 @@
 # Technical Design Document (TDD)
 **Nama Sistem:** PRISMA (*Pengelolaan Riwayat, Informasi, dan Sistem Manajemen Magang Adaptif*)  
 **Instansi:** Badan Pusat Statistik (BPS) Kabupaten Banjar  
-**Versi Dokumen:** 1.1 (Living Document — *Arsitektur PHP Laravel + Python FastAPI + PostgreSQL/DBeaver + Laragon 6/Docker*)  
+**Versi Dokumen:** 1.2 (Living Document — *Spesifikasi Endpoint Analisis Sentimen & Pembekuan Pipeline AI Non-Sentimen*)  
 
 Dokumen ini merinci arsitektur sistem secara teknis, struktur direktori *monorepo*, spesifikasi *pipeline Data Science / AI* di FastAPI, kontrak API (*API Specification*), mekanisme keamanan *Server-Side RBAC (Laravel Policy & Eloquent Scopes)*, serta konfigurasi lingkungan pengembangan lokal (**Laragon 6 + DBeaver**) dan *deployment* produksi (**Docker Compose**).
 
@@ -122,85 +122,68 @@ D:\prisma\
 ## 4. Desain Pipeline Data Science & AI *(OPSIONAL / MENUNGGU PERSETUJUAN — TODO Audit #5)*
 
 > [!NOTE]
-> **CATATAN KEPUTUSAN ARSITEKTUR (Deferred / Optional Feature):**  
-> Sesuai evaluasi *lazy senior engineering* (`/ponytail`), fitur ekstraksi PDF otomatis untuk mengisi form mahasiswa dan *microservice* AI FastAPI di bawah ini **diposisikan sebagai fitur opsional (tahap lanjut)** dan **tidak wajib dipakai dalam waktu dekat**.  
-> - **Untuk MVP & Operasional Inti:** Input data mahasiswa, surat, dan pemilihan kampus/jurusan dilakukan **secara manual** menggunakan master tabel PostgreSQL (`institutions` & `majors`) di FilamentPHP. File `master_entities.json` statis **dihapus** agar tidak terjadi *split-brain data*.  
-> - **Pertimbangan Best Practice (Untuk bahan keputusan MKA terkait Bug Audit #5):**  
->   1. **Jika hanya butuh fitur jalan cepat di produksi BPS:** Gunakan fungsi bawaan PHP/PostgreSQL langsung di dalam Laravel (misal: `SELECT ... WHERE canonical_name ILIKE '%...'` atau Filament `Select::make('institution_id')->searchable()->createOptionForm(...)`). Anda menghemat 1 container Docker penuh dan 0 risiko gagal jaringan antar-servis.  
->   2. **Jika tetap butuh unsur Python/Data Science untuk syarat nilai akademis laporan magang MKA:** Baru aktifkan `ai-service` FastAPI khusus untuk 1 fitur analitik yang paling berdampak (misal: *Review Sentiment & Keyword Analytics* atau *Mentor Matching*), dengan mengambil referensi data langsung dari PostgreSQL.
+> [!CAUTION]
+> ### PERINGATAN KERAS UNTUK AI AGENT & DEVELOPER: JANGAN DIEKSEKUSI!
+> Pipeline 4.2 (*Smart Entity Normalization*) dan Pipeline 4.3 (*Resume Screening & Mentor Matching*) **DIBEKUKAN / DILARANG DIKERJAKAN PADA MVP**.
+> Unggah dokumen (surat pengajuan / CV) murni disimpan sebagai arsip PDF di *storage*. Seluruh input profil mahasiswa dan pemilihan kampus/jurusan dilakukan **secara manual** dari tabel master PostgreSQL (`institutions` & `majors`) di FilamentPHP tanpa auto-extract.
+> 
+> **SATU-SATUNYA pipeline AI/Data Science yang diimplementasikan pada FastAPI adalah Pipeline 4.1: Two-Way Review Sentiment & Keyword Analytics.**
 
-### 4.1 Pipeline 1 (Opsional): *Smart Entity Normalization* (Anti-Anomali Kampus & Jurusan)
-* **Tujuan:** Mencegah duplikasi nama kampus/jurusan akibat ketikan bebas atau impor Excel (misal: `"ULM"`, `"Univ. Lambung Mangkurat"`, `"Universitas Lambung Mangkurat Banjarbaru"`).
+### 4.1 Pipeline Utama AI (Wajib Dieksekusi): *Two-Way Review Sentiment & Keyword Analytics*
+* **Tujuan:** Memberikan analisis sentimen otomatis dan ringkasan kata kunci kepuasan/keluhan kepada pimpinan BPS (`SUPER_ADMIN`) pada modul evaluasi dua arah.
 * **Tahapan Algoritma:**
-  1. **Text Preprocessing:** Mengubah teks ke huruf kecil (*case folding*), menghapus tanda baca, dan mengekspansi singkatan umum (`"univ"` $\rightarrow$ `"universitas"`, `"poltek"` $\rightarrow$ `"politeknik"`, `"tek."` $\rightarrow$ `"teknik"`).
-  2. **Exact Alias Lookup:** Mencocokkan string ke array `aliases` pada kamus master (kompleksitas $O(1)$).
-  3. **Hybrid Fuzzy Matching (`RapidFuzz`):** Jika tidak ditemukan di alias eksak, hitung kombinasi skor **Levenshtein Token Set Ratio** dan **Jaro-Winkler Similarity** terhadap seluruh `canonical_name`.
-  4. **Thresholding Decision:**
-     * Skor $\ge 85\%$: Otomatis dipetakan ke entitas baku (`AUTO_MAPPED`).
-     * Skor $60\% - 84\%$: Ditandai sebagai `SUGGESTED` di UI Admin (*"Apakah maksud Anda: Universitas Lambung Mangkurat?"*).
-     * Skor $< 60\%$: Ditawarkan untuk ditambahkan sebagai entitas kampus/jurusan baru.
+  1. Menerima teks komentar ulasan (`comment_text`), nilai rating (`rating_overall`), dan arah ulasan (`direction`).
+  2. Melakukan *text cleaning* (pembersihan karakter khusus, tokenisasi, stopword removal Bahasa Indonesia).
+  3. Mengklasifikasikan polaritas ulasan menggunakan model NLP Bahasa Indonesia (*IndoBERT* ringan, *InSet Lexicon*, atau *VADER-ID*) menjadi `POSITIVE`, `NEUTRAL`, atau `NEGATIVE` beserta confidence score.
+  4. Ekstraksi *keywords* utama (n-gram / TF-IDF) yang paling sering muncul (misal: *"bimbingan jelas"*, *"fasilitas wifi"*, *"ilmu bermanfaat"*, *"kurang koordinasi"*).
+  5. Mengembalikan hasil analisis ke Laravel untuk disimpan di kolom `ai_sentiment` dan `ai_keywords` pada tabel `reviews`.
 
-### 4.2 Pipeline 2: *Resume Screening & Content-Based Mentor Matching*
-* **Tujuan:** Menyaring berkas PDF CV (jalur Maganghub Kemnaker) dan merekomendasikan fungsi/mentor BPS yang paling cocok.
-* **Tahapan Algoritma:**
-  1. **PDF Text Extraction:** Menggunakan `PyMuPDF (fitz)` untuk mengekstrak teks bersih dari CV PDF dalam waktu `< 1 detik`.
-  2. **Skill & Keyword Extraction:** Mencocokkan isi CV terhadap taksonomi keahlian BPS (Statistika, Analisis Data, Python/R, Web Development, Desain Grafis/Infografis, Administrasi/Kearsipan, Ekonomi/Neraca).
-  3. **Vectorization & Cosine Similarity:**
-     * Profil keahlian pelamar direpresentasikan sebagai vektor $\vec{u}$ dan profil kebutuhan tiap Fungsi/Mentor BPS sebagai vektor $\vec{v}$ menggunakan pembobotan **TF-IDF**.
-     * Skor kecocokan dihitung dengan rumus *Cosine Similarity*:
-       $$\text{Similarity}(\vec{u}, \vec{v}) = \frac{\vec{u} \cdot \vec{v}}{\|\vec{u}\| \|\vec{v}\|}$$
-  4. **Quota-Aware Ranking:** Mengurutkan rekomendasi mentor berdasarkan gabungan skor kemiripan tertinggi dan ketersediaan kuota bimbingan (`current_active_interns < max_quota`).
+---
 
-### 4.3 Pipeline 3: *Two-Way Review Sentiment & Keyword Analytics*
-* **Tujuan:** Memberikan ringkasan cepat kepada Kepala BPS mengenai kepuasan anak magang dan evaluasi mentor.
-* **Tahapan Algoritma:**
-  1. Menggabungkan skor kuantitatif rubrik (skala 1–5) dengan analisis leksikon bahasa Indonesia (*InSet Lexicon / IndoNLP* + *TF-IDF Bigram Extraction*) pada kolom komentar teks.
-  2. Menghasilkan label `POSITIVE`, `NEUTRAL`, atau `NEGATIVE` beserta kata kunci yang paling sering muncul (misal: *"bimbingan jelas"*, *"fasilitas wifi"*, *"ilmu bermanfaat"*).
+### 4.2 Pipeline Ditunda / Dibekukan: *Smart Entity Normalization*
+* **Status:** 🚫 **[DIBEKUKAN / JANGAN DIEKSEKUSI PADA MVP]**
+* **Deskripsi:** Deteksi *fuzzy matching* nama kampus/jurusan via `RapidFuzz`. Pada MVP, fitur ini digantikan 100% oleh input manual memilih dari *dropdown* master data di database PostgreSQL.
+
+### 4.3 Pipeline Ditunda / Dibekukan: *Resume Screening & Mentor Matching*
+* **Status:** 🚫 **[DIBEKUKAN / JANGAN DIEKSEKUSI PADA MVP]**
+* **Deskripsi:** Ekstraksi otomatis teks PDF CV dan rekomendasi penempatan via TF-IDF/Cosine. Pada MVP, seleksi dan penempatan mentor dilakukan secara manual oleh Admin/Mentor BPS.
 
 ---
 
 ## 5. Kontrak API Internal (PHP Laravel $\leftrightarrow$ Python FastAPI)
 
-Aplikasi utama Laravel memanggil *microservice* FastAPI menggunakan `Illuminate\Support\Facades\Http::timeout(8)` dengan mekanisme *try-catch graceful fallback* (apabila FastAPI tidak aktif, Laravel tetap mengizinkan input manual):
+Aplikasi utama Laravel memanggil *microservice* FastAPI menggunakan `Illuminate\Support\Facades\Http::timeout(5)` dengan mekanisme *try-catch graceful fallback* (apabila FastAPI tidak aktif, Laravel tetap menyimpan ulasan tanpa menggagalkan transaksi user):
 
-### `POST /api/v1/normalize-entity`
+### 5.1 Endpoint Aktif (Wajib Diimplementasikan)
+
+#### `POST /api/v1/analyze-review`
+* **Deskripsi:** Menganalisis sentimen dan kata kunci dari teks ulasan evaluasi dua arah.
 * **Request Body:**
   ```json
   {
-    "raw_institution": "Univ. Lambung Mangkurat Bjb",
-    "raw_major": "S1 Tek. Informatika"
+    "comment_text": "Pembimbing sangat ramah, bimbingan jelas, dan fasilitas kantor sangat memadai.",
+    "rating_overall": 5,
+    "direction": "INTERN_TO_MENTOR"
   }
   ```
 * **Response Body (`200 OK`):**
   ```json
   {
-    "institution": {
-      "canonical_name": "Universitas Lambung Mangkurat",
-      "confidence": 94.5,
-      "status": "AUTO_MAPPED"
-    },
-    "major": {
-      "canonical_name": "Teknik Informatika",
-      "category": "IT",
-      "confidence": 96.0,
-      "status": "AUTO_MAPPED"
-    }
+    "sentiment": "POSITIVE",
+    "confidence_score": 0.94,
+    "keywords": ["pembimbing ramah", "bimbingan jelas", "fasilitas memadai"]
   }
   ```
 
-### `POST /api/v1/screen-resume`
-* **Request:** `multipart/form-data` (`file`: CV.pdf, `major`: string)
-* **Response Body (`200 OK`):**
-  ```json
-  {
-    "extracted_skills": ["Python", "PHP Laravel", "PostgreSQL", "Analisis Data"],
-    "overall_fit_score": 88.5,
-    "recommended_divisions": [
-      { "division": "IPDS", "match_score": 92.0, "reason": "Kuat di Web Dev (Laravel) & Python" },
-      { "division": "Statistik Sosial", "match_score": 74.0, "reason": "Memiliki dasar olah data" }
-    ]
-  }
-  ```
+---
+
+### 5.2 Endpoint yang Dibekukan (JANGAN DIEKSEKUSI PADA MVP)
+
+> [!CAUTION]
+> Endpoint `/api/v1/normalize-entity` dan `/api/v1/screen-resume` di bawah ini **DIBEKUKAN / JANGAN DIEKSEKUSI**. Jangan membuat routing, controller, atau logika pemanggilannya di aplikasi.
+
+* `POST /api/v1/normalize-entity` — **[DIBEKUKAN / JANGAN DIEKSEKUSI]**
+* `POST /api/v1/screen-resume` — **[DIBEKUKAN / JANGAN DIEKSEKUSI]**
 
 ---
 
