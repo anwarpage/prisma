@@ -1,7 +1,7 @@
 # Architecture Decision Records (ADR)
 **Nama Sistem:** PRISMA (*Pengelolaan Riwayat, Informasi, dan Sistem Manajemen Magang Adaptif*)  
 **Instansi:** Badan Pusat Statistik (BPS) Kabupaten Banjar  
-**Versi Dokumen:** 1.2 (Living Document — *Penetapan Keputusan AI Sentimen & Pembekuan Ekstraksi Dokumen Otomatis MVP*)  
+**Versi Dokumen:** 1.3 (Living Document — *Penambahan ADR-010: Struktur Monorepo Terisolasi web/, ai-service/, docs/*)  
 
 Dokumen ini mencatat keputusan-keputusan arsitektur dan produk paling krusial (*key decisions*) dalam pengembangan sistem **PRISMA**. Setiap catatan menjelaskan konteks masalah, opsi yang dipertimbangkan, keputusan yang diambil, serta konsekuensinya.
 
@@ -20,6 +20,7 @@ Dokumen ini mencatat keputusan-keputusan arsitektur dan produk paling krusial (*
 | **ADR-007** | Migrasi *Core Web Stack* dari Next.js ke PHP Laravel (*Sustainability*, Keamanan RBAC, & Efisiensi) | Accepted | November 2026 |
 | **ADR-008** | Standarisasi Basis Data PostgreSQL + DBeaver (Kesiapan AI/ML & Portabilitas Eloquent ORM) | Accepted | November 2026 |
 | **ADR-009** | Penyederhanaan Pra-Implementasi (*Ponytail Audit*): Filament Dashboard + Blade Landing Page, Blind Review, & Deferral Modul AI | Accepted | November 2026 |
+| **ADR-010** | Struktur Monorepo Terisolasi (`web/`, `ai-service/`, `docs/`) untuk Pemisahan Lingkungan Multi-Bahasa | Accepted | November 2026 |
 
 ---
 
@@ -151,3 +152,18 @@ Dokumen ini mencatat keputusan-keputusan arsitektur dan produk paling krusial (*
   5. **Catatan Tunda (Deferred Design Decisions):**
      * **TODO Bug #5 (Arsitektur FastAPI vs Native PHP):** Ditunda untuk dipertimbangkan lebih lanjut oleh `MKA`.
      * **TODO Bug #7 (Desain Final ERD):** Skema detail ERD (termasuk pemisahan/penyatuan tabel proyek) akan dirancang ulang secara manual oleh `MKA` sebelum migrasi final.
+
+---
+
+### ADR-010: Struktur Monorepo Terisolasi (`web/`, `ai-service/`, `docs/`) untuk Pemisahan Lingkungan Multi-Bahasa
+* **Konteks:**
+  Timbul pertimbangan apakah aplikasi web Laravel sebaiknya diletakkan langsung di *root directory* repositori atau dipisahkan ke dalam subfolder `web/` yang berdampingan dengan `docs/` dan servis AI.
+* **Opsi yang Dipertimbangkan:**
+  1. **Monolitik di Root Directory:** Seluruh file Laravel (`artisan`, `composer.json`, `app/`, `vendor/`, `node_modules/`) diletakkan langsung di *root*, sedangkan dokumen di `docs/`.
+  2. **Monorepo Terisolasi per Domain (`web/`, `ai-service/`, `docs/`):** Memisahkan repositori ke dalam folder-folder terisolasi berdasarkan domain dan bahasa pemrograman: `web/` untuk aplikasi fullstack PHP Laravel, `ai-service/` untuk microservice Python FastAPI, dan `docs/` untuk dokumentasi pra-koding.
+* **Keputusan:** Memilih **Opsi 2 (Monorepo Terisolasi per Domain)**.
+* **Alasan & Konsekuensi:**
+  * (+) **Mencegah Tabrakan Dependensi Antar-Bahasa:** Mencegah tercampurnya file konfigurasi, lockfile, dan dependensi PHP (`composer.json`, `composer.lock`, `.env` Laravel) dengan Python (`requirements.txt`, `venv`, `.env` FastAPI) di root direktori.
+  * (+) **Isolasi Lingkungan Docker & CI/CD:** Memudahkan pembuatan `Dockerfile` mandiri di masing-masing subfolder (`./web/Dockerfile` dan `./ai-service/Dockerfile`) yang diorkestrasi oleh satu `docker-compose.yml` di *root*.
+  * (+) **Kerapian Repositori & Pemisahan Tanggung Jawab (*Separation of Concerns*):** Folder `docs/` dan folder kode sumber terpisah tegas sehingga tim pengembang maupun agen AI memiliki konteks kerja yang jelas tanpa polusi berkas antar-servis.
+  * (-) **Perpindahan Direktori Terminal:** Pengembang perlu melakukan `cd web` saat mengeksekusi perintah `php artisan` atau `composer`, dan `cd ai-service` saat menjalankan `uvicorn`. Hal ini dianggap sebagai *trade-off* minor demi kerapian dan stabilitas arsitektur.
