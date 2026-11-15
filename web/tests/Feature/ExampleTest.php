@@ -2,10 +2,14 @@
 
 namespace Tests\Feature;
 
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class ExampleTest extends TestCase
 {
+    use RefreshDatabase;
+
     public function test_public_landing_page_loads(): void
     {
         $this->get('/')
@@ -14,21 +18,22 @@ class ExampleTest extends TestCase
             ->assertSee('BPS Kabupaten Banjar');
     }
 
-    public function test_login_and_dashboard_preview_routes_load_without_database(): void
+    public function test_login_and_authenticated_dashboard_routes_load(): void
     {
+        $this->seed(DatabaseSeeder::class);
+
         $this->get('/login')
             ->assertStatus(200)
-            ->assertSee('Masuk ke Portal PRISMA');
-
-        $this->post('/login', ['role' => 'SUPER_ADMIN'])
-            ->assertRedirect('/dashboard?role=SUPER_ADMIN');
-
-        $this->get('/dashboard?role=SUPER_ADMIN')
-            ->assertStatus(200)
-            ->assertSee('Registrasi Peserta &amp; Penempatan Magang', false);
+            ->assertSee('Masuk ke PRISMA');
 
         $this->get('/admin/login')
             ->assertStatus(200)
             ->assertSee('PRISMA');
+
+        $this->post('/login', ['email' => 'kepala.banjar@bps.go.id', 'password' => 'password'])
+            ->assertRedirect('/dashboard');
+
+        $this->get('/dashboard')
+            ->assertStatus(200);
     }
 }

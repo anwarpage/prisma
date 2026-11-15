@@ -14,7 +14,7 @@
 <meta property="og:description" content="Kelola riwayat biodata peserta, kuota irisan tanggal, arsip surat PDF, dan evaluasi Blind Review dua arah di BPS Kabupaten Banjar.">
 <meta property="og:image" content="share.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="{{ asset('bps.avif') }}" type="image/avif">
 <meta name="theme-color" content="#f8fafc">
 <!-- <link rel="canonical" href="https://prisma-banjar.bps.go.id/"> -->
 <meta name="site-kind" content="software">

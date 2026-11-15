@@ -35,7 +35,7 @@ class AdminPanelProvider extends PanelProvider
             ->brandName('PRISMA — BPS Kab. Banjar')
             ->brandLogo(fn () => view('components.filament-brand'))
             ->brandLogoHeight('2.25rem')
-            ->favicon(asset('favicon.svg'))
+            ->favicon(asset('bps.avif'))
             ->font('Plus Jakarta Sans')
             ->maxContentWidth(Width::Full)
             ->sidebarCollapsibleOnDesktop()

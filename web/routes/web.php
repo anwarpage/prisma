@@ -1,25 +1,32 @@
 <?php
 
-use Illuminate\Http\Request;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\DashboardController;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'marketing.welcome')->name('landing');
 
-Route::view('/login', 'auth.login')->name('login');
+Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
+Route::post('/login', [AuthController::class, 'login'])->name('login.submit');
+Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
-Route::post('/login', function (Request $request) {
-    $role = in_array($request->input('role'), ['SUPER_ADMIN', 'MENTOR', 'INTERN'], true)
-        ? $request->input('role')
-        : 'MENTOR';
+Route::middleware('auth')->group(function () {
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
-    return redirect()->route('dashboard', ['role' => $role]);
-})->name('login.submit');
+    Route::post('/dashboard/interns', [DashboardController::class, 'storeIntern'])->name('dashboard.interns.store');
+    Route::patch('/dashboard/interns/{intern}/status', [DashboardController::class, 'updateInternStatus'])->name('dashboard.interns.status');
 
-Route::get('/dashboard', function (Request $request) {
-    $role = in_array($request->query('role'), ['SUPER_ADMIN', 'MENTOR', 'INTERN'], true)
-        ? $request->query('role')
-        : 'MENTOR';
+    Route::post('/dashboard/master-entity', [DashboardController::class, 'storeMasterEntity'])->name('dashboard.master.store');
 
-    return view('dashboard.preview', ['role' => $role]);
-})->name('dashboard');
+    Route::post('/dashboard/letters', [DashboardController::class, 'storeLetter'])->name('dashboard.letters.store');
+    Route::get('/dashboard/archives/{type}/{id}/preview', [DashboardController::class, 'previewArchive'])->name('dashboard.archives.preview');
+    Route::get('/dashboard/archives/{type}/{id}/download', [DashboardController::class, 'downloadArchive'])->name('dashboard.archives.download');
 
+    Route::post('/dashboard/projects', [DashboardController::class, 'updateProject'])->name('dashboard.projects.update');
+    Route::post('/dashboard/reviews', [DashboardController::class, 'storeReview'])->name('dashboard.reviews.store');
+    Route::post('/dashboard/mentors', [DashboardController::class, 'storeMentor'])->name('dashboard.mentors.store');
+    Route::post('/dashboard/mentors/assign', [DashboardController::class, 'assignInternsToMentor'])->name('dashboard.mentors.assign');
+    Route::patch('/dashboard/mentors/interns/{intern}/unassign', [DashboardController::class, 'unassignInternFromMentor'])->name('dashboard.mentors.unassign');
+    Route::delete('/dashboard/mentors/{mentor}', [DashboardController::class, 'destroyMentor'])->name('dashboard.mentors.destroy');
+    Route::post('/dashboard/profile', [DashboardController::class, 'updateProfile'])->name('dashboard.profile.update');
+});
