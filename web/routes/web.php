@@ -28,6 +28,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard/archives/{type}/{id}/download', [DashboardController::class, 'downloadArchive'])->name('dashboard.archives.download');
 
     Route::post('/dashboard/projects', [DashboardController::class, 'updateProject'])->name('dashboard.projects.update');
+    Route::patch('/dashboard/interns/{intern}/project', [DashboardController::class, 'toggleInternProject'])->name('dashboard.interns.project');
     Route::post('/dashboard/reviews', [DashboardController::class, 'storeReview'])->name('dashboard.reviews.store');
     Route::post('/dashboard/mentors', [DashboardController::class, 'storeMentor'])->name('dashboard.mentors.store');
     Route::post('/dashboard/mentors/assign', [DashboardController::class, 'assignInternsToMentor'])->name('dashboard.mentors.assign');

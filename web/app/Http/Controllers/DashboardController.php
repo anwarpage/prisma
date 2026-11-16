@@ -23,7 +23,7 @@ class DashboardController extends Controller
     public function index(Request $request): View
     {
         /** @var User $user */
-        $user = Auth::user()->load(['mentorProfile', 'internProfile.institution', 'internProfile.major', 'internProfile.mentor.user', 'internProfile.letter']);
+        $user = Auth::user()->load(['mentorProfile', 'internProfile.institution', 'internProfile.major', 'internProfile.mentor.user', 'internProfile.letters']);
 
         $activeTab = $request->query('tab', 'overview');
         $allowedTabs = match ($user->role) {
@@ -31,15 +31,24 @@ class DashboardController extends Controller
             'MENTOR' => ['overview', 'interns', 'institutions', 'archives', 'projects', 'reviews', 'mentors', 'profile', 'settings'],
             default => ['overview', 'projects', 'archives', 'reviews', 'profile', 'settings'],
         };
+        // Proyek akhir tidak berlaku untuk semua peserta (mis. Program Pemagangan Nasional)
+        $showProjects = ! $user->isIntern() || $user->internProfile?->has_project;
+        if (! $showProjects) {
+            $allowedTabs = array_diff($allowedTabs, ['projects']);
+        }
         if (! in_array($activeTab, $allowedTabs, true)) {
             $activeTab = 'overview';
         }
+
+        $calStart = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) $request->query('cal'))
+            ? Carbon::parse($request->query('cal') . '-01')
+            : today()->subMonths(3)->startOfMonth();
 
         // Date intersection filter for FR-DATA-03 quota calculation
         $quotaStart = $request->query('quota_start', now()->startOfMonth()->toDateString());
         $quotaEnd = $request->query('quota_end', now()->endOfMonth()->toDateString());
 
-        $mentors = MentorProfile::with(['user', 'interns.user', 'interns.institution', 'interns.major'])
+        $mentors = MentorProfile::with(['user', 'interns.user', 'interns.institution', 'interns.major', 'interns.letters', 'interns.mentor.user'])
             // Pembimbing yang sudah dijadikan Super Admin tidak lagi menerima bimbingan
             ->whereHas('user', fn ($q) => $q->where('role', 'MENTOR'))
             ->withCount([
@@ -51,10 +60,18 @@ class DashboardController extends Controller
 
         $totalMaxQuota = (int) $mentors->sum('max_quota');
         $overlappingActiveCount = InternProfile::overlappingQuota($quotaStart, $quotaEnd)->count();
-        $remainingQuota = max(0, $totalMaxQuota - $overlappingActiveCount);
 
-        // Interns query with filters
-        $internsQuery = InternProfile::with(['user', 'institution', 'major', 'letter', 'mentor.user', 'reviews']);
+        // Peserta magang hanya pernah memuat datanya sendiri
+        $internsQuery = InternProfile::with(['user', 'institution', 'major', 'letters', 'mentor.user', 'reviews'])
+            ->when($user->isIntern(), fn ($q) => $q->where('user_id', $user->id))
+            ->orderByDesc('start_date');
+
+        $allInterns = (clone $internsQuery)->get();
+
+        // Ringkasan: Super Admin seluruh kantor, pembimbing hanya anak bimbingannya, peserta dirinya sendiri
+        $summaryInterns = $user->isMentor()
+            ? $allInterns->where('mentor_id', $user->mentorProfile?->id)->values()
+            : $allInterns;
 
         if ($request->filled('filter_institution')) {
             $internsQuery->where('institution_id', $request->integer('filter_institution'));
@@ -72,7 +89,10 @@ class DashboardController extends Controller
             $internsQuery->where('mentor_id', $request->integer('filter_mentor'));
         }
 
-        $interns = $internsQuery->orderByDesc('start_date')->get();
+        // Tab Data Peserta: default hanya yang masih aktif; alumni dan semua lewat ?filter_group
+        $internGroup = in_array($request->query('filter_group'), ['inactive', 'all'], true) ? $request->query('filter_group') : 'current';
+        $interns = $internsQuery->get()
+            ->when($internGroup !== 'all', fn ($c) => $c->where('is_current', $internGroup === 'current')->values());
 
         $institutions = Institution::withCount([
             'interns',
@@ -85,42 +105,40 @@ class DashboardController extends Controller
         ])->orderByDesc('interns_count')->get();
 
         // Archives (Protected Letters)
-        $lettersQuery = InternshipLetter::with(['institution', 'interns.user'])->orderByDesc('letter_date');
+        // Di surat gabungan, peserta hanya melihat namanya sendiri, bukan peserta lain di surat itu
+        $lettersQuery = InternshipLetter::with([
+            'institution',
+            'interns' => fn ($q) => $q->when($user->isIntern(), fn ($q) => $q->where('user_id', $user->id))->with('user'),
+        ])->orderByDesc('letter_date');
         if ($user->isIntern()) {
-            $lettersQuery->where('id', $user->internProfile?->letter_id ?? 0);
+            $lettersQuery->whereHas('interns', fn ($q) => $q->where('user_id', $user->id));
         }
         $letters = $lettersQuery->get();
 
         // Reviews with Strict Server-Side RBAC Scope + Blind Review Pair Count
-        $reviewsQuery = Review::visibleTo($user);
-        if ($request->filled('filter_sentiment')) {
-            $reviewsQuery->where('ai_sentiment', $request->string('filter_sentiment'));
-        }
-        $visibleReviews = $reviewsQuery->get();
+        $scopedReviews = Review::visibleTo($user)->get();
+        $visibleReviews = $request->filled('filter_sentiment')
+            ? $scopedReviews->where('ai_sentiment', $request->query('filter_sentiment'))->values()
+            : $scopedReviews;
 
         $pairCounts = Review::query()
             ->selectRaw('intern_id, COUNT(*) as aggregate_count')
             ->groupBy('intern_id')
             ->pluck('aggregate_count', 'intern_id');
 
-        // For MENTOR: list of their own supervised interns and whether mentor review is submitted
-        $mySupervisedInterns = collect();
-        if ($user->isMentor() && $user->mentorProfile) {
-            $mySupervisedInterns = InternProfile::with(['user', 'institution', 'major', 'reviews'])
-                ->where('mentor_id', $user->mentorProfile->id)
-                ->orderByDesc('start_date')
-                ->get();
-        }
+        // Statistik hanya dari ulasan yang sudah boleh dibaca akun ini, agar tidak membocorkan isi Blind Review
+        $unlockedReviews = $scopedReviews
+            ->filter(fn (Review $r) => $r->isUnlockedFor($user, (int) ($pairCounts[$r->intern_id] ?? 0)))
+            ->values();
 
-        // AI Sentiment UI Analytics Summary
-        $allReviewsForStats = $user->isSuperAdmin() ? Review::all() : $visibleReviews;
+        $mySupervisedInterns = $user->isMentor() ? $summaryInterns : collect();
+
         $sentimentStats = [
-            'total' => $allReviewsForStats->count(),
-            'positive' => $allReviewsForStats->where('ai_sentiment', 'POSITIVE')->count(),
-            'neutral' => $allReviewsForStats->where('ai_sentiment', 'NEUTRAL')->count(),
-            'negative' => $allReviewsForStats->where('ai_sentiment', 'NEGATIVE')->count(),
-            'avg_rating' => round((float) ($allReviewsForStats->avg('rating_overall') ?? 0), 2),
-            'keywords' => $allReviewsForStats->pluck('ai_keywords')->flatten()->filter()->countBy()->sortDesc()->take(8),
+            'total' => $unlockedReviews->count(),
+            'positive' => $unlockedReviews->where('ai_sentiment', 'POSITIVE')->count(),
+            'neutral' => $unlockedReviews->where('ai_sentiment', 'NEUTRAL')->count(),
+            'negative' => $unlockedReviews->where('ai_sentiment', 'NEGATIVE')->count(),
+            'keywords' => $unlockedReviews->pluck('ai_keywords')->flatten()->filter()->countBy()->sortDesc()->take(8),
         ];
 
         $accounts = $user->isSuperAdmin()
@@ -131,13 +149,18 @@ class DashboardController extends Controller
             'user',
             'accounts',
             'activeTab',
+            'calStart',
             'quotaStart',
             'quotaEnd',
             'mentors',
             'totalMaxQuota',
             'overlappingActiveCount',
-            'remainingQuota',
             'interns',
+            'allInterns',
+            'summaryInterns',
+            'internGroup',
+            'showProjects',
+            'unlockedReviews',
             'institutions',
             'majors',
             'letters',
@@ -159,7 +182,8 @@ class DashboardController extends Controller
             'nim_nisn' => ['required', 'string', 'max:32'],
             'institution_id' => ['required', 'exists:institutions,id'],
             'major_id' => ['required', 'exists:majors,id'],
-            'letter_id' => ['nullable', 'exists:internship_letters,id'],
+            'letter_ids' => ['nullable', 'array'],
+            'letter_ids.*' => ['exists:internship_letters,id'],
             'mentor_id' => ['required', 'exists:mentor_profiles,id'],
             'admission_track' => ['required', 'in:KAMPUS_MANDIRI,MAGANGHUB_KEMNAKER'],
             'phone' => ['nullable', 'string', 'max:32'],
@@ -195,12 +219,11 @@ class DashboardController extends Controller
 
         $days = max(1, Carbon::parse($data['start_date'])->diffInDays(Carbon::parse($data['end_date'])) + 1);
 
-        InternProfile::create([
+        $intern = InternProfile::create([
             'user_id' => $internUser->id,
             'nim_nisn' => $data['nim_nisn'],
             'institution_id' => $data['institution_id'],
             'major_id' => $data['major_id'],
-            'letter_id' => $data['letter_id'] ?? null,
             'mentor_id' => $data['mentor_id'],
             'admission_track' => $data['admission_track'],
             'photo_path' => $photoPath,
@@ -214,8 +237,10 @@ class DashboardController extends Controller
             'duration_days' => $days,
             'cv_file_path' => $cvPath,
             'project_title' => $data['project_title'] ?? null,
+            'has_project' => $data['admission_track'] !== 'MAGANGHUB_KEMNAKER',
             'status' => $data['status'],
         ]);
+        $intern->letters()->sync($data['letter_ids'] ?? []);
 
         return redirect()->route('dashboard', ['tab' => 'interns'])
             ->with('status', 'Peserta magang "' . $data['name'] . '" berhasil ditambahkan secara manual (password default: password).');
@@ -335,6 +360,9 @@ class DashboardController extends Controller
 
         $data = $request->validate([
             'letter_number' => ['required', 'string', 'max:120'],
+            'type' => ['required', 'in:PENGAJUAN,PENERIMAAN'],
+            'intern_ids' => ['nullable', 'array'],
+            'intern_ids.*' => ['exists:intern_profiles,id'],
             'institution_id' => ['required', 'exists:institutions,id'],
             'letter_date' => ['required', 'date'],
             'notes' => ['nullable', 'string', 'max:500'],
@@ -343,17 +371,19 @@ class DashboardController extends Controller
 
         $filePath = $request->file('pdf_file')->store('private/pdfs', 'local');
 
-        InternshipLetter::create([
+        $letter = InternshipLetter::create([
             'letter_number' => $data['letter_number'],
+            'type' => $data['type'],
             'institution_id' => $data['institution_id'],
             'letter_date' => $data['letter_date'],
             'file_path' => $filePath,
             'notes' => $data['notes'] ?? null,
             'uploaded_at' => now(),
         ]);
+        $letter->interns()->sync($data['intern_ids'] ?? []);
 
         return redirect()->route('dashboard', ['tab' => 'archives'])
-            ->with('status', 'Arsip PDF Surat Pengantar (' . $data['letter_number'] . ') berhasil disimpan di brankas terproteksi.');
+            ->with('status', 'Arsip PDF ' . InternshipLetter::TYPES[$data['type']] . ' (' . $data['letter_number'] . ') berhasil disimpan di brankas terproteksi.');
     }
 
     /**
@@ -376,8 +406,8 @@ class DashboardController extends Controller
 
         if ($type === 'letter') {
             $letter = InternshipLetter::findOrFail($id);
-            if ($user->isIntern() && $user->internProfile?->letter_id !== $letter->id) {
-                abort(403, 'Anda hanya diizinkan mengakses surat pengantar milik Anda sendiri.');
+            if ($user->isIntern() && ! $letter->interns()->where('user_id', $user->id)->exists()) {
+                abort(403, 'Anda hanya diizinkan mengakses surat milik Anda sendiri.');
             }
             abort_unless(Storage::disk('local')->exists($letter->file_path), 404, 'Berkas PDF tidak ditemukan.');
 
@@ -423,6 +453,7 @@ class DashboardController extends Controller
         } else {
             $intern = InternProfile::findOrFail($data['intern_id']);
         }
+        abort_unless($intern->has_project, 403, 'Peserta ini tidak memiliki proyek akhir.');
 
         $intern->update([
             'project_title' => $data['project_title'],
@@ -432,6 +463,17 @@ class DashboardController extends Controller
 
         return redirect()->route('dashboard', ['tab' => 'projects'])
             ->with('status', 'Dokumentasi proyek akhir magang berhasil diperbarui.');
+    }
+
+    public function toggleInternProject(InternProfile $intern): RedirectResponse
+    {
+        $user = Auth::user();
+        abort_unless($user->isSuperAdmin() || $user->isMentor(), 403);
+
+        $intern->update(['has_project' => ! $intern->has_project]);
+
+        return redirect()->route('dashboard', ['tab' => 'projects'])
+            ->with('status', $intern->user->name . ($intern->has_project ? ' sekarang wajib mengisi proyek akhir.' : ' ditandai tanpa proyek akhir.'));
     }
 
     public function storeReview(Request $request): RedirectResponse
@@ -491,7 +533,7 @@ class DashboardController extends Controller
             'intern_id' => $intern->id,
             'mentor_id' => $mentorId,
             'direction' => $direction,
-            'rating_overall' => $overall,
+            'score_overall' => $overall,
             'rubric_scores' => $rubric,
             'comment_text' => $data['comment_text'],
             'ai_sentiment' => $sentiment,

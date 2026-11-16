@@ -30,10 +30,11 @@
           <input type="text" name="nim_nisn" required placeholder="2110817210001" class="db-input">
         </div>
         <div class="db-field">
-          <label class="db-label">Jalur Penerimaan</label>
+          <label class="db-label">Program Magang</label>
           <select name="admission_track" required class="db-select">
-            <option value="KAMPUS_MANDIRI">Kampus / Mandiri</option>
-            <option value="MAGANGHUB_KEMNAKER">MagangHub Kemnaker</option>
+            @foreach (\App\Models\InternProfile::TRACKS as $trackKey => $trackLabel)
+              <option value="{{ $trackKey }}">{{ $trackLabel }}</option>
+            @endforeach
           </select>
         </div>
       </div>
@@ -67,11 +68,10 @@
           </select>
         </div>
         <div class="db-field">
-          <label class="db-label">Surat Pengantar (Opsional)</label>
-          <select name="letter_id" class="db-select">
-            <option value="">-- Tanpa Surat / Menyusul --</option>
+          <label class="db-label" for="addInternLetters">Surat Terkait (opsional, bisa lebih dari satu)</label>
+          <select name="letter_ids[]" id="addInternLetters" multiple size="3" class="db-select" style="height:auto;padding:4px;">
             @foreach ($letters as $l)
-              <option value="{{ $l->id }}">{{ $l->letter_number }}</option>
+              <option value="{{ $l->id }}">{{ $l->type === 'PENERIMAAN' ? 'Penerimaan' : 'Pengajuan' }} · {{ $l->letter_number }}</option>
             @endforeach
           </select>
         </div>
@@ -213,7 +213,7 @@
   <div class="db-modal__panel">
     <div class="db-card__head">
       <div>
-        <h3 class="db-card__title">Unggah Arsip Surat Pengantar PDF</h3>
+        <h3 class="db-card__title">Unggah Arsip Surat PDF</h3>
         <div class="db-card__sub">Disimpan pada ruang arsip terproteksi</div>
       </div>
       <button type="button" class="db-icon-btn" onclick="closeModal('modalAddLetter')" aria-label="Tutup">
@@ -235,7 +235,16 @@
       </div>
 
       <div class="db-field">
-        <label class="db-label">Institusi Pengirim</label>
+        <label class="db-label">Jenis Surat</label>
+        <select name="type" required class="db-select">
+          @foreach (\App\Models\InternshipLetter::TYPES as $typeKey => $typeLabel)
+            <option value="{{ $typeKey }}">{{ $typeLabel }}</option>
+          @endforeach
+        </select>
+      </div>
+
+      <div class="db-field">
+        <label class="db-label">Institusi Peserta</label>
         <select name="institution_id" required class="db-select">
           @foreach ($institutions as $inst)
             <option value="{{ $inst->id }}">{{ $inst->canonical_name }}</option>
@@ -248,8 +257,20 @@
         <input type="text" name="notes" placeholder="Surat pengantar kolektif mahasiswa..." class="db-input">
       </div>
 
+      <fieldset class="db-field" style="border:0;padding:0;margin:0;">
+        <legend class="db-label" style="margin-bottom:5px;">Peserta yang Tercantum di Surat (bisa lebih dari satu)</legend>
+        <div style="max-height:170px;overflow-y:auto;border:1px solid var(--u-line);border-radius:8px;padding:6px;display:grid;gap:2px;">
+          @foreach ($allInterns as $int)
+            <label style="display:flex;align-items:center;gap:9px;padding:5px 6px;font-size:13px;cursor:pointer;">
+              <input type="checkbox" name="intern_ids[]" value="{{ $int->id }}" style="width:15px;height:15px;accent-color:var(--p-accent);">
+              <span>{{ $int->user->name }} <span style="color:var(--u-muted);font-size:12px;">· {{ $int->institution?->canonical_name }}</span></span>
+            </label>
+          @endforeach
+        </div>
+      </fieldset>
+
       <div class="db-field">
-        <label class="db-label">Berkas PDF Surat Pengantar (Maks 5MB)</label>
+        <label class="db-label">Berkas PDF Surat (Maks 5MB)</label>
         <input type="file" name="pdf_file" accept="application/pdf" required class="db-input" style="padding-top:5px;">
       </div>
 

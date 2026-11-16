@@ -1036,7 +1036,7 @@ body.is-collapsed .db-nav-item {
                   'id' => 'interns',
                   'label' => 'Data Peserta',
                   'roles' => ['SUPER_ADMIN', 'MENTOR'],
-                  'count' => $interns->count(),
+                  'count' => $allInterns->where('is_current', true)->count(),
               ],
               [
                   'id' => 'archives',
@@ -1047,7 +1047,7 @@ body.is-collapsed .db-nav-item {
               [
                   'id' => 'projects',
                   'label' => 'Proyek Akhir',
-                  'roles' => ['SUPER_ADMIN', 'MENTOR', 'INTERN'],
+                  'roles' => $showProjects ? ['SUPER_ADMIN', 'MENTOR', 'INTERN'] : [],
                   'count' => null,
               ],
           ],
@@ -1331,10 +1331,12 @@ body.is-collapsed .db-nav-item {
           @include('dashboard.partials.tab-archives')
         </section>
 
-        <!-- TAB: PROJECTS -->
-        <section data-tab-panel="projects" style="{{ $activeTab === 'projects' ? '' : 'display:none;' }}">
-          @include('dashboard.partials.tab-projects')
-        </section>
+        @if ($showProjects)
+          <!-- TAB: PROJECTS -->
+          <section data-tab-panel="projects" style="{{ $activeTab === 'projects' ? '' : 'display:none;' }}">
+            @include('dashboard.partials.tab-projects')
+          </section>
+        @endif
 
         <!-- TAB: REVIEWS -->
         <section data-tab-panel="reviews" style="{{ $activeTab === 'reviews' ? '' : 'display:none;' }}">
@@ -1401,7 +1403,7 @@ body.is-collapsed .db-nav-item {
         <div>
           <div style="color:var(--u-muted);font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">Jalur & Dokumen Arsip</div>
           <div id="internDetailTrack" style="font-weight:500;margin-top:2px;">-</div>
-          <div id="internDetailDocs" style="display:flex;gap:6px;margin-top:5px;"></div>
+          <div id="internDetailDocs" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:5px;"></div>
         </div>
       </div>
 
@@ -1459,7 +1461,7 @@ body.is-collapsed .db-nav-item {
   </div>
 </div>
 
-<!-- GLOBAL MODAL: PREVIEW PDF (For Surat Pengantar & CV) -->
+<!-- GLOBAL MODAL: PREVIEW PDF (surat & CV) -->
 <div id="modalPreviewPdf" class="db-modal" onclick="if(event.target===this)closePdfPreview()">
   <div class="db-modal__panel db-modal__panel--pdf">
     <div class="db-card__head">
@@ -1622,17 +1624,17 @@ body.is-collapsed .db-nav-item {
       };
       docsWrap.appendChild(cvBtn);
     }
-    if (data.letter_preview_url) {
+    (data.letters || []).forEach(function (letter) {
       const letBtn = document.createElement('button');
       letBtn.type = 'button';
       letBtn.className = 'db-btn db-btn--sm';
-      letBtn.textContent = 'Surat Pengantar';
+      letBtn.textContent = letter.label;
       letBtn.onclick = function () {
         closeModal('modalInternDetail');
-        openPdfPreview(data.letter_preview_url, 'Surat Pengantar — ' + (data.name || ''), data.letter_download_url);
+        openPdfPreview(letter.preview_url, letter.label + ' — ' + (data.name || ''), letter.download_url);
       };
       docsWrap.appendChild(letBtn);
-    }
+    });
 
     const form = document.getElementById('internDetailForm');
     if (form && data.update_url) {

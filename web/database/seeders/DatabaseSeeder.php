@@ -190,6 +190,7 @@ class DatabaseSeeder extends Seeder
             [
                 'institution_id' => $institutions['Politeknik Negeri Banjarmasin']->id,
                 'letter_date' => '2026-08-10',
+                'type' => 'PENERIMAAN',
                 'file_path' => 'private/pdfs/surat-maganghub-kemnaker-batch4.pdf',
                 'notes' => 'Penempatan Maganghub Kemnaker RI Batch IV di BPS Kab. Banjar',
                 'uploaded_at' => now()->subDays(60),
@@ -388,13 +389,13 @@ class DatabaseSeeder extends Seeder
                 ]
             );
 
+            $hasProject = $item['admission_track'] !== 'MAGANGHUB_KEMNAKER';
             $internProfiles[$item['email']] = InternProfile::updateOrCreate(
                 ['user_id' => $u->id],
                 [
                     'nim_nisn' => $item['nim_nisn'],
                     'institution_id' => $institutions[$item['institution']]->id,
                     'major_id' => $majors[$item['major']]->id,
-                    'letter_id' => $item['letter_id'],
                     'mentor_id' => $item['mentor']->id,
                     'admission_track' => $item['admission_track'],
                     'photo_path' => $item['photo_path'],
@@ -407,12 +408,15 @@ class DatabaseSeeder extends Seeder
                     'end_date' => $item['end_date'],
                     'duration_days' => $item['duration_days'],
                     'cv_file_path' => $item['cv_file_path'],
-                    'project_title' => $item['project_title'],
-                    'project_description' => $item['project_description'],
-                    'project_url_or_file' => $item['project_url_or_file'],
+                    // MagangHub Kemnaker tidak memiliki proyek akhir
+                    'has_project' => $hasProject,
+                    'project_title' => $hasProject ? $item['project_title'] : null,
+                    'project_description' => $hasProject ? $item['project_description'] : null,
+                    'project_url_or_file' => $hasProject ? $item['project_url_or_file'] : null,
                     'status' => $item['status'],
                 ]
             );
+            $internProfiles[$item['email']]->letters()->sync([$item['letter_id']]);
         }
 
         // 7. Two-Way Blind Reviews + Seeded AI Sentiment Data (UI Preview Ready, Skala 1-10)
@@ -422,7 +426,7 @@ class DatabaseSeeder extends Seeder
             ['intern_id' => $kaspul->id, 'direction' => 'INTERN_TO_MENTOR'],
             [
                 'mentor_id' => $kaspul->mentor_id,
-                'rating_overall' => 10,
+                'score_overall' => 10,
                 'rubric_scores' => ['bimbingan' => 10, 'arahan' => 10, 'fasilitas' => 9],
                 'comment_text' => 'Pembimbing fungsi IPDS memberikan arahan arsitektur database dan alur bisnis BPS yang sangat jelas, responsif saat diskusi sprint, serta fasilitas ruang kerja sangat kondusif.',
                 'ai_sentiment' => 'POSITIVE',
@@ -433,7 +437,7 @@ class DatabaseSeeder extends Seeder
             ['intern_id' => $kaspul->id, 'direction' => 'MENTOR_TO_INTERN'],
             [
                 'mentor_id' => $kaspul->mentor_id,
-                'rating_overall' => 10,
+                'score_overall' => 10,
                 'rubric_scores' => ['disiplin' => 10, 'komunikasi' => 9, 'kualitas_proyek' => 10],
                 'comment_text' => 'Sangat disiplin, proaktif merancang skema PostgreSQL dan keamanan kebijakan privasi review, serta mampu menerjemahkan kebutuhan kantor BPS menjadi solusi teknis yang rapi.',
                 'ai_sentiment' => 'POSITIVE',
@@ -447,7 +451,7 @@ class DatabaseSeeder extends Seeder
             ['intern_id' => $fauzil->id, 'direction' => 'INTERN_TO_MENTOR'],
             [
                 'mentor_id' => $fauzil->mentor_id,
-                'rating_overall' => 9,
+                'score_overall' => 9,
                 'rubric_scores' => ['bimbingan' => 10, 'arahan' => 9, 'fasilitas' => 8],
                 'comment_text' => 'Mentor sangat suportif dalam memberikan feedback desain UI/UX sesuai standar identitas visual BPS, meskipun jaringan Wi-Fi ruang tengah kadang melambat saat jam sibuk.',
                 'ai_sentiment' => 'POSITIVE',
@@ -461,7 +465,7 @@ class DatabaseSeeder extends Seeder
             ['intern_id' => $nadia->id, 'direction' => 'INTERN_TO_MENTOR'],
             [
                 'mentor_id' => $nadia->mentor_id,
-                'rating_overall' => 7,
+                'score_overall' => 7,
                 'rubric_scores' => ['bimbingan' => 8, 'arahan' => 7, 'fasilitas' => 7],
                 'comment_text' => 'Bimbingan analisis Susenas sangat bermanfaat, namun pada minggu pertama sempat menunggu penyesuaian jadwal koordinasi karena tim sedang turun lapangan.',
                 'ai_sentiment' => 'NEUTRAL',
@@ -472,7 +476,7 @@ class DatabaseSeeder extends Seeder
             ['intern_id' => $nadia->id, 'direction' => 'MENTOR_TO_INTERN'],
             [
                 'mentor_id' => $nadia->mentor_id,
-                'rating_overall' => 9,
+                'score_overall' => 9,
                 'rubric_scores' => ['disiplin' => 9, 'komunikasi' => 9, 'kualitas_proyek' => 10],
                 'comment_text' => 'Teliti dalam mengolah tabulasi indikator sosial dan mampu menyajikan grafik ringkasan kemiskinan daerah dengan akurat.',
                 'ai_sentiment' => 'POSITIVE',
@@ -486,7 +490,7 @@ class DatabaseSeeder extends Seeder
             ['intern_id' => $rizky->id, 'direction' => 'INTERN_TO_MENTOR'],
             [
                 'mentor_id' => $rizky->mentor_id,
-                'rating_overall' => 9,
+                'score_overall' => 9,
                 'rubric_scores' => ['bimbingan' => 9, 'arahan' => 10, 'fasilitas' => 9],
                 'comment_text' => 'Pengalaman magang jalur Maganghub Kemnaker di Fungsi Produksi BPS Kabupaten Banjar sangat terarah dan menambah wawasan statistik pertanian.',
                 'ai_sentiment' => 'POSITIVE',
@@ -497,7 +501,7 @@ class DatabaseSeeder extends Seeder
             ['intern_id' => $rizky->id, 'direction' => 'MENTOR_TO_INTERN'],
             [
                 'mentor_id' => $rizky->mentor_id,
-                'rating_overall' => 8,
+                'score_overall' => 8,
                 'rubric_scores' => ['disiplin' => 8, 'komunikasi' => 8, 'kualitas_proyek' => 9],
                 'comment_text' => 'Hasil aplikasi rekap KSA bekerja dengan baik dan mempercepat kompilasi laporan bulanan, hanya perlu sedikit merapikan dokumentasi instalasi.',
                 'ai_sentiment' => 'POSITIVE',

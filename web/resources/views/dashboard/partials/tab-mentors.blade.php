@@ -1,5 +1,5 @@
 @php
-  $unassignedInterns = $interns->whereNull('mentor_id');
+  $unassignedInterns = $allInterns->where('is_current', true)->whereNull('mentor_id');
 @endphp
 
 <div style="display:grid;gap:20px;">
@@ -145,35 +145,7 @@
                 @foreach ($m->interns as $member)
                   @php
                     $memInitials = collect(explode(' ', $member->user->name))->map(fn ($w) => mb_substr($w, 0, 1))->take(2)->implode('');
-                    $memPayload = [
-                        'id' => $member->id,
-                        'name' => $member->user->name,
-                        'email' => $member->user->email,
-                        'nim_nisn' => $member->nim_nisn,
-                        'photo_url' => $member->photo_url,
-                        'institution' => $member->institution?->canonical_name,
-                        'major' => $member->major?->canonical_name,
-                        'admission_track' => $member->admission_track === 'MAGANGHUB_KEMNAKER' ? 'MagangHub Kemnaker' : 'Kampus / Mandiri',
-                        'mentor' => $m->user->name,
-                        'division' => $m->bps_division,
-                        'period' => ($member->start_date?->format('d M Y') ?? '-') . ' – ' . ($member->end_date?->format('d M Y') ?? '-'),
-                        'duration_days' => $member->duration_days,
-                        'status' => $member->status,
-                        'phone' => $member->phone,
-                        'gender' => $member->gender,
-                        'semester' => $member->semester,
-                        'address' => $member->address,
-                        'bio' => $member->bio,
-                        'project_title' => $member->project_title,
-                        'project_description' => $member->project_description,
-                        'project_url' => $member->project_url_or_file,
-                        'cv_preview_url' => $member->cv_file_path ? route('dashboard.archives.preview', ['type' => 'cv', 'id' => $member->id]) : null,
-                        'cv_download_url' => $member->cv_file_path ? route('dashboard.archives.download', ['type' => 'cv', 'id' => $member->id]) : null,
-                        'letter_preview_url' => $member->letter_id ? route('dashboard.archives.preview', ['type' => 'letter', 'id' => $member->letter_id]) : null,
-                        'letter_download_url' => $member->letter_id ? route('dashboard.archives.download', ['type' => 'letter', 'id' => $member->letter_id]) : null,
-                        'update_url' => route('dashboard.interns.metadata', $member),
-                        'redirect_tab' => 'mentors',
-                    ];
+                    $memPayload = $member->detailPayload('mentors');
                   @endphp
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;border:1px solid var(--u-line-soft);background:var(--u-fill);">
                     <div style="display:flex;align-items:center;gap:9px;min-width:0;">

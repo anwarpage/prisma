@@ -12,7 +12,7 @@ class Review extends Model
         'intern_id',
         'mentor_id',
         'direction',
-        'rating_overall',
+        'score_overall',
         'rubric_scores',
         'comment_text',
         'ai_sentiment',
@@ -22,7 +22,7 @@ class Review extends Model
     protected function casts(): array
     {
         return [
-            'rating_overall' => 'integer',
+            'score_overall' => 'integer',
             'rubric_scores' => 'array',
             'ai_keywords' => 'array',
         ];

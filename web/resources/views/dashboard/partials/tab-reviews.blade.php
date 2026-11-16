@@ -62,7 +62,7 @@
                   @endforeach
                 </div>
                 <div style="font-family:var(--font-mono);font-size:13px;font-weight:600;">
-                  Skor {{ $rev->rating_overall }} / 10
+                  Skor {{ $rev->score_overall }} / 10
                 </div>
               </div>
 

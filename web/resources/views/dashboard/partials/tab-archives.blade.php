@@ -1,8 +1,8 @@
 <div style="display:grid;gap:20px;">
   <div class="db-page-head">
     <div>
-      <h1>Arsip Surat Pengantar PDF</h1>
-      <p>Pratinjau (*preview*) dan unduh berkas surat pengantar resmi terproteksi sesuai hak akses akun.</p>
+      <h1>Arsip Surat PDF</h1>
+      <p>Surat pengajuan dan surat penerimaan magang. Satu surat dapat mencakup beberapa peserta sekaligus.</p>
     </div>
     @if ($user->isSuperAdmin() || $user->isMentor())
       <button type="button" onclick="openModal('modalAddLetter')" class="db-btn db-btn--primary">
@@ -17,7 +17,8 @@
         <thead>
           <tr>
             <th>Dokumen Surat</th>
-            <th>Institusi Pengirim</th>
+            <th>Jenis</th>
+            <th>Institusi</th>
             <th>Tanggal Surat</th>
             <th>Peserta Terkait</th>
             <th style="text-align:right;">Berkas PDF</th>
@@ -29,7 +30,7 @@
               $previewUrl = route('dashboard.archives.preview', ['type' => 'letter', 'id' => $letter->id]);
               $downloadUrl = route('dashboard.archives.download', ['type' => 'letter', 'id' => $letter->id]);
             @endphp
-            <tr data-searchable-row="{{ $letter->letter_number }} {{ $letter->institution?->canonical_name }} {{ $letter->notes }}">
+            <tr data-searchable-row="{{ $letter->letter_number }} {{ \App\Models\InternshipLetter::TYPES[$letter->type] ?? '' }} {{ $letter->interns->pluck('user.name')->implode(' ') }} {{ $letter->institution?->canonical_name }} {{ $letter->notes }}">
               <td>
                 <div style="display:flex;align-items:center;gap:10px;">
                   <img class="ic ic-24" src="{{ asset('assets/icons/pdf.svg') }}" alt="PDF">
@@ -41,6 +42,7 @@
                   </div>
                 </div>
               </td>
+              <td><span class="ui-chip {{ $letter->type === 'PENERIMAAN' ? 'ui-chip--ok' : '' }}">{{ \App\Models\InternshipLetter::TYPES[$letter->type] ?? $letter->type }}</span></td>
               <td style="font-weight:500;">{{ $letter->institution?->canonical_name }}</td>
               <td style="font-variant-numeric:tabular-nums;color:var(--u-muted);">{{ $letter->letter_date?->format('d M Y') }}</td>
               <td>
@@ -70,7 +72,7 @@
             </tr>
           @empty
             <tr>
-              <td colspan="5" style="text-align:center;padding:32px;color:var(--u-muted);">Belum ada berkas surat pengantar yang dapat diakses.</td>
+              <td colspan="6" style="text-align:center;padding:32px;color:var(--u-muted);">Belum ada berkas surat yang dapat diakses.</td>
             </tr>
           @endforelse
         </tbody>

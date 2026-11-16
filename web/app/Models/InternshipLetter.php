@@ -4,12 +4,15 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class InternshipLetter extends Model
 {
+    public const TYPES = ['PENGAJUAN' => 'Surat Pengajuan', 'PENERIMAAN' => 'Surat Penerimaan'];
+
     protected $fillable = [
         'letter_number',
+        'type',
         'institution_id',
         'letter_date',
         'file_path',
@@ -30,8 +33,8 @@ class InternshipLetter extends Model
         return $this->belongsTo(Institution::class);
     }
 
-    public function interns(): HasMany
+    public function interns(): BelongsToMany
     {
-        return $this->hasMany(InternProfile::class, 'letter_id');
+        return $this->belongsToMany(InternProfile::class, 'intern_letter');
     }
 }

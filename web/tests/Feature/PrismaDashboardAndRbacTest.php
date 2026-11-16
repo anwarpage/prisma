@@ -93,7 +93,7 @@ class PrismaDashboardAndRbacTest extends TestCase
 
         $this->assertTrue($fauzilReview->fresh()->isUnlockedFor($mentorA));
         $mentorReviewForFauzil = Review::where('intern_id', $fauzilIntern->id)->where('direction', 'MENTOR_TO_INTERN')->firstOrFail();
-        $this->assertSame(10, $mentorReviewForFauzil->rating_overall);
+        $this->assertSame(10, $mentorReviewForFauzil->score_overall);
     }
 
     public function test_intern_metadata_and_10_point_scale_validation(): void
@@ -272,5 +272,59 @@ class PrismaDashboardAndRbacTest extends TestCase
         auth()->logout();
         $this->post('/login', ['email' => $freeMentor->email, 'password' => 'password']);
         $this->assertGuest();
+    }
+
+    public function test_overview_is_scoped_per_role_and_letters_projects_follow_new_rules(): void
+    {
+        $admin = User::where('email', 'kepala.banjar@bps.go.id')->firstOrFail();
+        $mentor = User::where('email', 'andi.ipds@bps.go.id')->firstOrFail(); // membimbing Kaspul & Fauzil
+        $kaspul = User::where('email', 'kaspul.anwar@mhs.ulm.ac.id')->firstOrFail();
+        $nadia = User::where('email', 'nadia.putri@mhs.ulm.ac.id')->firstOrFail(); // MagangHub, bimbingan Rina
+        $names = fn ($response, string $key) => $response->viewData($key)->pluck('user.name')->all();
+
+        // Ringkasan: admin semua, pembimbing hanya bimbingannya, peserta hanya dirinya
+        $this->assertCount(6, $this->actingAs($admin)->get('/dashboard')->assertOk()->viewData('summaryInterns'));
+        $mentorDash = $this->actingAs($mentor)->get('/dashboard')->assertOk();
+        $this->assertEqualsCanonicalizing(['M. Kaspul Anwar', 'Achmad Fauzil Adhiem'], $names($mentorDash, 'summaryInterns'));
+        $this->assertCount(6, $mentorDash->viewData('allInterns')); // tetap boleh melihat peserta lain di tab lain
+        $internDash = $this->actingAs($kaspul)->get('/dashboard')->assertOk()->assertDontSee('Nadia Putri Azzahra');
+        $this->assertSame(['M. Kaspul Anwar'], $names($internDash, 'allInterns'));
+
+        // Kalender: Pemagangan Nasional dikelompokkan per batch, rentang bisa digeser, ?cal ngawur diabaikan
+        $this->travelTo('2026-11-16');
+        $this->actingAs($admin)->get('/dashboard')->assertSee('Program Pemagangan Nasional')->assertSee('Batch 2 · 2026');
+        $this->actingAs($admin)->get('/dashboard?cal=2020-01')->assertOk()->assertDontSee('Batch 2 · 2026');
+        $this->actingAs($admin)->get('/dashboard?cal=2026-13')->assertOk()->assertSee('Batch 2 · 2026');
+
+        // Aktif vs tidak aktif: tanggal selesai yang lewat mengalahkan status ACTIVE
+        $kaspul->internProfile->update(['end_date' => now()->subDay()]);
+        $this->assertNotContains('M. Kaspul Anwar', $names($this->actingAs($admin)->get('/dashboard?tab=interns'), 'interns'));
+        $this->assertContains('M. Kaspul Anwar', $names($this->actingAs($admin)->get('/dashboard?tab=interns&filter_group=inactive'), 'interns'));
+
+        // Surat gabungan bertipe, dan peserta bisa punya pengajuan + penerimaan
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $this->actingAs($admin)->post(route('dashboard.letters.store'), [
+            'letter_number' => 'B-001/BPS/6303/2026',
+            'type' => 'PENERIMAAN',
+            'institution_id' => $kaspul->internProfile->institution_id,
+            'letter_date' => '2026-09-28',
+            'intern_ids' => [$kaspul->internProfile->id, $nadia->internProfile->id],
+            'pdf_file' => \Illuminate\Http\UploadedFile::fake()->create('terima.pdf', 10, 'application/pdf'),
+        ])->assertSessionHasNoErrors();
+        $this->assertEqualsCanonicalizing(['PENGAJUAN', 'PENERIMAAN'], $kaspul->internProfile->letters()->pluck('type')->all());
+        $accept = \App\Models\InternshipLetter::where('type', 'PENERIMAAN')->latest('id')->firstOrFail();
+        $fauzil = User::where('email', 'fauzil.adhiem@mhs.ulm.ac.id')->firstOrFail();
+        $this->actingAs($nadia)->get(route('dashboard.archives.download', ['type' => 'letter', 'id' => $accept->id]))->assertOk();
+        $this->actingAs($fauzil)->get(route('dashboard.archives.download', ['type' => 'letter', 'id' => $accept->id]))->assertForbidden();
+
+        // MagangHub tanpa proyek akhir sampai pembimbing/admin mewajibkannya
+        $this->assertFalse($nadia->internProfile->has_project);
+        $project = ['project_title' => 'Judul', 'project_description' => 'Deskripsi proyek'];
+        $this->actingAs($nadia)->get('/dashboard?tab=projects')->assertOk()->assertDontSee('Dokumentasi Proyek Akhir');
+        $this->actingAs($nadia)->post(route('dashboard.projects.update'), $project)->assertForbidden();
+        $this->actingAs($nadia)->patch(route('dashboard.interns.project', $nadia->internProfile))->assertForbidden();
+        $this->actingAs($admin)->patch(route('dashboard.interns.project', $nadia->internProfile))->assertRedirect();
+        $this->actingAs($nadia->fresh())->post(route('dashboard.projects.update'), $project)->assertSessionHasNoErrors();
+        $this->assertSame('Judul', $nadia->internProfile->fresh()->project_title);
     }
 }

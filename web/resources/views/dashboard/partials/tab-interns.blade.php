@@ -2,7 +2,7 @@
   <div class="db-page-head">
     <div>
       <h1>Data Peserta Magang</h1>
-      <p>Daftar peserta lintas jalur penerimaan, institusi asal, pembimbing fungsi, dan status penempatan.</p>
+      <p>Peserta aktif adalah yang berstatus PENDING/ACTIVE dan tanggal selesainya belum lewat; sisanya masuk Alumni & Tidak Aktif.</p>
     </div>
     <button type="button" onclick="openModal('modalAddIntern')" class="db-btn db-btn--primary">
       <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
@@ -10,9 +10,21 @@
     </button>
   </div>
 
+  <!-- Aktif / Tidak aktif -->
+  <nav aria-label="Kelompok peserta" style="display:flex;gap:6px;">
+    @foreach (['current' => 'Aktif', 'inactive' => 'Alumni & Tidak Aktif', 'all' => 'Semua'] as $grp => $grpLabel)
+      <a
+        href="{{ route('dashboard', ['tab' => 'interns', 'filter_group' => $grp] + request()->only(['filter_institution', 'filter_track', 'filter_status'])) }}"
+        class="db-btn {{ $internGroup === $grp ? 'db-btn--primary' : '' }}"
+        @if ($internGroup === $grp) aria-current="page" @endif
+      >{{ $grpLabel }}</a>
+    @endforeach
+  </nav>
+
   <!-- Filter Bar -->
   <form action="{{ route('dashboard') }}" method="GET" class="db-card">
     <input type="hidden" name="tab" value="interns">
+    <input type="hidden" name="filter_group" value="{{ $internGroup }}">
     <div class="db-card__body" style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;">
       <div class="db-field" style="flex:1;min-width:180px;">
         <label class="db-label">Institusi / Kampus</label>
@@ -25,11 +37,12 @@
       </div>
 
       <div class="db-field" style="flex:1;min-width:160px;">
-        <label class="db-label">Jalur Penerimaan</label>
+        <label class="db-label">Program Magang</label>
         <select name="filter_track" class="db-select">
-          <option value="">Semua Jalur</option>
-          <option value="KAMPUS_MANDIRI" {{ request('filter_track') === 'KAMPUS_MANDIRI' ? 'selected' : '' }}>Kampus / Mandiri</option>
-          <option value="MAGANGHUB_KEMNAKER" {{ request('filter_track') === 'MAGANGHUB_KEMNAKER' ? 'selected' : '' }}>MagangHub Kemnaker</option>
+          <option value="">Semua Program</option>
+          @foreach (\App\Models\InternProfile::TRACKS as $trackKey => $trackLabel)
+            <option value="{{ $trackKey }}" {{ request('filter_track') === $trackKey ? 'selected' : '' }}>{{ $trackLabel }}</option>
+          @endforeach
         </select>
       </div>
 
@@ -58,7 +71,7 @@
           <tr>
             <th>Peserta</th>
             <th>Institusi & Jurusan</th>
-            <th>Jalur</th>
+            <th>Program</th>
             <th>Pembimbing</th>
             <th>Periode</th>
             <th>Berkas & Detail</th>
@@ -69,35 +82,7 @@
           @forelse ($interns as $intern)
             @php
               $internInitials = collect(explode(' ', $intern->user->name))->map(fn ($w) => mb_substr($w, 0, 1))->take(2)->implode('');
-              $internDetailPayload = [
-                  'id' => $intern->id,
-                  'name' => $intern->user->name,
-                  'email' => $intern->user->email,
-                  'nim_nisn' => $intern->nim_nisn,
-                  'photo_url' => $intern->photo_url,
-                  'institution' => $intern->institution?->canonical_name,
-                  'major' => $intern->major?->canonical_name,
-                  'admission_track' => $intern->admission_track === 'MAGANGHUB_KEMNAKER' ? 'MagangHub Kemnaker' : 'Kampus / Mandiri',
-                  'mentor' => $intern->mentor?->user?->name ?? 'Belum ditetapkan',
-                  'division' => $intern->mentor?->bps_division ?? '-',
-                  'period' => ($intern->start_date?->format('d M Y') ?? '-') . ' – ' . ($intern->end_date?->format('d M Y') ?? '-'),
-                  'duration_days' => $intern->duration_days,
-                  'status' => $intern->status,
-                  'phone' => $intern->phone,
-                  'gender' => $intern->gender,
-                  'semester' => $intern->semester,
-                  'address' => $intern->address,
-                  'bio' => $intern->bio,
-                  'project_title' => $intern->project_title,
-                  'project_description' => $intern->project_description,
-                  'project_url' => $intern->project_url_or_file,
-                  'cv_preview_url' => $intern->cv_file_path ? route('dashboard.archives.preview', ['type' => 'cv', 'id' => $intern->id]) : null,
-                  'cv_download_url' => $intern->cv_file_path ? route('dashboard.archives.download', ['type' => 'cv', 'id' => $intern->id]) : null,
-                  'letter_preview_url' => $intern->letter_id ? route('dashboard.archives.preview', ['type' => 'letter', 'id' => $intern->letter_id]) : null,
-                  'letter_download_url' => $intern->letter_id ? route('dashboard.archives.download', ['type' => 'letter', 'id' => $intern->letter_id]) : null,
-                  'update_url' => route('dashboard.interns.metadata', $intern),
-                  'redirect_tab' => 'interns',
-              ];
+              $internDetailPayload = $intern->detailPayload('interns');
             @endphp
             <tr data-searchable-row="{{ $intern->user->name }} {{ $intern->nim_nisn }} {{ $intern->phone }} {{ $intern->institution?->canonical_name }} {{ $intern->major?->canonical_name }} {{ $intern->mentor?->bps_division }}">
               <td>
@@ -127,7 +112,7 @@
               </td>
               <td>
                 <span class="ui-chip">
-                  {{ $intern->admission_track === 'MAGANGHUB_KEMNAKER' ? 'MagangHub' : 'Kampus / Mandiri' }}
+                  {{ $intern->admission_track === 'MAGANGHUB_KEMNAKER' ? 'Pemagangan Nasional' : 'Magang Mandiri' }}
                 </span>
               </td>
               <td>
@@ -176,17 +161,17 @@
                       <span>CV</span>
                     </button>
                   @endif
-                  @if ($intern->letter_id)
+                  @foreach ($intern->letters as $l)
                     <button
                       type="button"
-                      onclick="openPdfPreview('{{ route('dashboard.archives.preview', ['type' => 'letter', 'id' => $intern->letter_id]) }}', 'Surat Pengantar — {{ addslashes($intern->user->name) }}', '{{ route('dashboard.archives.download', ['type' => 'letter', 'id' => $intern->letter_id]) }}')"
+                      onclick="openPdfPreview('{{ route('dashboard.archives.preview', ['type' => 'letter', 'id' => $l->id]) }}', '{{ \App\Models\InternshipLetter::TYPES[$l->type] }} — {{ addslashes($intern->user->name) }}', '{{ route('dashboard.archives.download', ['type' => 'letter', 'id' => $l->id]) }}')"
                       class="db-btn db-btn--sm"
-                      title="Preview & Unduh Surat Pengantar PDF"
+                      title="Preview & unduh {{ \App\Models\InternshipLetter::TYPES[$l->type] }} PDF"
                     >
                       <img class="ic ic-16" src="{{ asset('assets/icons/pdf.svg') }}" alt="">
-                      <span>Surat</span>
+                      <span>{{ $l->type === 'PENERIMAAN' ? 'Penerimaan' : 'Pengajuan' }}</span>
                     </button>
-                  @endif
+                  @endforeach
                 </div>
               </td>
               <td>

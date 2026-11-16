@@ -2,7 +2,7 @@
   <div class="db-page-head">
     <div>
       <h1>Dokumentasi Proyek Akhir</h1>
-      <p>Pencatatan luaran tugas akhir, repositori kode, dan laporan teknis peserta magang.</p>
+      <p>Luaran tugas akhir peserta. Proyek akhir tidak berlaku untuk semua peserta, misalnya Program Pemagangan Nasional atau jurusan tertentu.</p>
     </div>
   </div>
 
@@ -27,18 +27,24 @@
             </tr>
           </thead>
           <tbody>
-            @php
-              $projectInterns = $user->isIntern()
-                  ? collect([$user->internProfile])->filter()
-                  : $interns;
-            @endphp
-            @forelse ($projectInterns as $int)
+            @forelse ($allInterns as $int)
               <tr data-searchable-row="{{ $int->project_title }} {{ $int->user->name }} {{ $int->mentor?->bps_division }}">
                 <td style="max-width:340px;">
-                  <div style="font-weight:500;">{{ $int->project_title ?: 'Belum ada judul proyek' }}</div>
-                  <div style="font-size:12px;color:var(--u-muted);margin-top:3px;line-height:1.45;">
-                    {{ $int->project_description ?: 'Deskripsi proyek belum dilengkapi.' }}
-                  </div>
+                  @if ($int->has_project)
+                    <div style="font-weight:500;">{{ $int->project_title ?: 'Belum ada judul proyek' }}</div>
+                    <div style="font-size:12px;color:var(--u-muted);margin-top:3px;line-height:1.45;">
+                      {{ $int->project_description ?: 'Deskripsi proyek belum dilengkapi.' }}
+                    </div>
+                  @else
+                    <span class="ui-chip">Tanpa proyek akhir</span>
+                  @endif
+                  @if (! $user->isIntern())
+                    <form action="{{ route('dashboard.interns.project', $int) }}" method="POST" style="margin-top:6px;">
+                      @csrf
+                      @method('PATCH')
+                      <button type="submit" class="db-btn db-btn--sm">{{ $int->has_project ? 'Tandai tanpa proyek' : 'Wajibkan proyek' }}</button>
+                    </form>
+                  @endif
                 </td>
                 <td>
                   <div style="font-weight:500;">{{ $int->user->name }}</div>
@@ -81,7 +87,7 @@
             <div class="db-field">
               <label class="db-label">Pilih Peserta Magang</label>
               <select name="intern_id" required class="db-select">
-                @foreach ($interns as $int)
+                @foreach ($allInterns->where('has_project', true) as $int)
                   <option value="{{ $int->id }}">{{ $int->user->name }} — {{ $int->institution?->canonical_name }}</option>
                 @endforeach
               </select>
