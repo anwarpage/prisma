@@ -17,6 +17,12 @@ class InternProfile extends Model
         'letter_id',
         'mentor_id',
         'admission_track',
+        'photo_path',
+        'phone',
+        'gender',
+        'semester',
+        'address',
+        'bio',
         'start_date',
         'end_date',
         'duration_days',
@@ -34,8 +40,19 @@ class InternProfile extends Model
             'start_date' => 'date',
             'end_date' => 'date',
             'duration_days' => 'integer',
+            'semester' => 'integer',
             'ai_match_score' => 'float',
         ];
+    }
+
+    public function getPhotoUrlAttribute(): ?string
+    {
+        if (! $this->photo_path) {
+            return null;
+        }
+        return str_starts_with($this->photo_path, 'http') || str_starts_with($this->photo_path, 'data:')
+            ? $this->photo_path
+            : asset($this->photo_path);
     }
 
     public function user(): BelongsTo

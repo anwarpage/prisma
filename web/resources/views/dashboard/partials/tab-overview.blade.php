@@ -77,8 +77,8 @@
         <span>Indeks Evaluasi</span>
         <span class="ui-chip ui-chip--accent">{{ $sentimentStats['positive'] }} positif</span>
       </div>
-      <div class="db-metric__val">{{ number_format($sentimentStats['avg_rating'], 2) }} <span style="font-size:14px;font-weight:400;color:var(--u-muted);">/ 5.00</span></div>
-      <div class="db-metric__meta">{{ $sentimentStats['total'] }} ulasan terekam</div>
+      <div class="db-metric__val">{{ number_format($sentimentStats['avg_rating'], 1) }} <span style="font-size:14px;font-weight:400;color:var(--u-muted);">/ 10</span></div>
+      <div class="db-metric__meta">{{ $sentimentStats['total'] }} ulasan terekam (Skala 1–10)</div>
     </div>
   </div>
 
@@ -86,13 +86,55 @@
     @php $myIntern = $user->internProfile; @endphp
     <div class="db-card">
       <div class="db-card__head">
-        <div>
-          <h2 class="db-card__title">Status Penempatan Magang Anda</h2>
-          <div class="db-card__sub">{{ $myIntern->institution?->canonical_name }} · {{ $myIntern->major?->canonical_name }}</div>
+        <div style="display:flex;align-items:center;gap:12px;">
+          @if ($myIntern->photo_url)
+            <img src="{{ $myIntern->photo_url }}" alt="{{ $user->name }}" style="width:44px;height:44px;border-radius:10px;object-fit:cover;border:1px solid var(--u-line);">
+          @else
+            <span class="ui-avatar" style="width:44px;height:44px;font-size:15px;border-radius:10px;">{{ collect(explode(' ', $user->name))->map(fn ($w) => mb_substr($w, 0, 1))->take(2)->implode('') }}</span>
+          @endif
+          <div>
+            <h2 class="db-card__title">Profil & Status Penempatan Magang Anda</h2>
+            <div class="db-card__sub">{{ $myIntern->institution?->canonical_name }} · {{ $myIntern->major?->canonical_name }} {{ $myIntern->semester ? '· Semester ' . $myIntern->semester : '' }}</div>
+          </div>
         </div>
-        <span class="ui-chip {{ $myIntern->status === 'ACTIVE' ? 'ui-chip--ok' : ($myIntern->status === 'COMPLETED' ? 'ui-chip--accent' : 'ui-chip--warn') }}">
-          <span class="ui-dot"></span>{{ $myIntern->status }}
-        </span>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button
+            type="button"
+            onclick="openInternDetailModal({{ Js::from([
+              'id' => $myIntern->id,
+              'name' => $user->name,
+              'email' => $user->email,
+              'nim_nisn' => $myIntern->nim_nisn,
+              'photo_url' => $myIntern->photo_url,
+              'institution' => $myIntern->institution?->canonical_name,
+              'major' => $myIntern->major?->canonical_name,
+              'admission_track' => $myIntern->admission_track === 'MAGANGHUB_KEMNAKER' ? 'MagangHub Kemnaker' : 'Kampus / Mandiri',
+              'mentor' => $myIntern->mentor?->user?->name ?? 'Belum ditetapkan',
+              'division' => $myIntern->mentor?->bps_division ?? '-',
+              'period' => ($myIntern->start_date?->format('d M Y') ?? '-') . ' – ' . ($myIntern->end_date?->format('d M Y') ?? '-'),
+              'duration_days' => $myIntern->duration_days,
+              'status' => $myIntern->status,
+              'phone' => $myIntern->phone,
+              'gender' => $myIntern->gender,
+              'semester' => $myIntern->semester,
+              'address' => $myIntern->address,
+              'bio' => $myIntern->bio,
+              'project_title' => $myIntern->project_title,
+              'project_description' => $myIntern->project_description,
+              'project_url' => $myIntern->project_url_or_file,
+              'cv_preview_url' => $myIntern->cv_file_path ? route('dashboard.archives.preview', ['type' => 'cv', 'id' => $myIntern->id]) : null,
+              'cv_download_url' => $myIntern->cv_file_path ? route('dashboard.archives.download', ['type' => 'cv', 'id' => $myIntern->id]) : null,
+              'letter_preview_url' => $myIntern->letter_id ? route('dashboard.archives.preview', ['type' => 'letter', 'id' => $myIntern->letter_id]) : null,
+              'letter_download_url' => $myIntern->letter_id ? route('dashboard.archives.download', ['type' => 'letter', 'id' => $myIntern->letter_id]) : null,
+              'update_url' => route('dashboard.interns.metadata', $myIntern),
+              'redirect_tab' => 'overview',
+            ]) }})"
+            class="db-btn db-btn--sm"
+          >Detail & Edit Biodata</button>
+          <span class="ui-chip {{ $myIntern->status === 'ACTIVE' ? 'ui-chip--ok' : ($myIntern->status === 'COMPLETED' ? 'ui-chip--accent' : 'ui-chip--warn') }}">
+            <span class="ui-dot"></span>{{ $myIntern->status }}
+          </span>
+        </div>
       </div>
       <div class="db-card__body">
         <div class="db-metrics" style="grid-template-columns:repeat(4,minmax(0,1fr));">
@@ -154,7 +196,7 @@
           @foreach ($mentors as $m)
             @php
               $pct = $m->max_quota > 0 ? min(100, round(($m->active_interns_count / $m->max_quota) * 100)) : 0;
-              $barColor = $pct >= 100 ? '#d97706' : '#005596';
+              $barColor = $pct >= 100 ? '#d97706' : 'var(--p-accent)';
             @endphp
             <div style="display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end;">
               <div style="font-family:var(--font-mono);font-size:11px;font-weight:600;color:var(--u-ink);font-variant-numeric:tabular-nums;">
@@ -173,7 +215,7 @@
         <!-- Legend & Summary Row -->
         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:12px;color:var(--u-muted);">
           <div style="display:flex;align-items:center;gap:16px;">
-            <span style="display:inline-flex;align-items:center;gap:6px;"><i style="width:10px;height:10px;border-radius:3px;background:#005596;display:inline-block;"></i>Kursi Terisi (Tersedia)</span>
+            <span style="display:inline-flex;align-items:center;gap:6px;"><i style="width:10px;height:10px;border-radius:3px;background:var(--p-accent);display:inline-block;"></i>Kursi Terisi (Tersedia)</span>
             <span style="display:inline-flex;align-items:center;gap:6px;"><i style="width:10px;height:10px;border-radius:3px;background:#d97706;display:inline-block;"></i>Kapasitas Penuh</span>
             <span style="display:inline-flex;align-items:center;gap:6px;"><i style="width:10px;height:10px;border-radius:3px;background:var(--u-fill-2);border:1px solid var(--u-line);display:inline-block;"></i>Sisa Kuota</span>
           </div>
@@ -209,7 +251,7 @@
               <circle
                 cx="60" cy="60" r="46"
                 fill="none"
-                stroke="#005596"
+                style="stroke:var(--p-accent)"
                 stroke-width="14"
                 stroke-dasharray="{{ $kampusDash }} {{ $kemnakerDash }}"
                 stroke-dashoffset="0"
@@ -227,7 +269,7 @@
           <div style="flex:1;display:grid;gap:10px;">
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:12.5px;">
               <span style="display:inline-flex;align-items:center;gap:8px;">
-                <i style="width:10px;height:10px;border-radius:50%;background:#005596;display:inline-block;"></i>
+                <i style="width:10px;height:10px;border-radius:50%;background:var(--p-accent);display:inline-block;"></i>
                 <span>Kampus / Mandiri</span>
               </span>
               <strong style="font-family:var(--font-mono);">{{ $kampusCount }} ({{ $kampusPct }}%)</strong>
@@ -247,7 +289,7 @@
                 <div style="font-size:10.5px;color:var(--u-muted);">Aktif</div>
               </div>
               <div style="padding:6px;border-radius:7px;background:var(--u-fill);">
-                <div style="font-size:14px;font-weight:600;color:#005596;font-family:var(--font-mono);">{{ $completedCount }}</div>
+                <div style="font-size:14px;font-weight:600;color:var(--p-accent);font-family:var(--font-mono);">{{ $completedCount }}</div>
                 <div style="font-size:10.5px;color:var(--u-muted);">Selesai</div>
               </div>
               <div style="padding:6px;border-radius:7px;background:var(--u-fill);">

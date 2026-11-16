@@ -88,6 +88,41 @@
         </div>
       </div>
 
+      <div class="db-grid-3">
+        <div class="db-field">
+          <label class="db-label">No. WhatsApp / Telepon</label>
+          <input type="text" name="phone" placeholder="0812-xxxx-xxxx" class="db-input">
+        </div>
+        <div class="db-field">
+          <label class="db-label">Jenis Kelamin</label>
+          <select name="gender" class="db-select">
+            <option value="">-- Pilih --</option>
+            <option value="L">Laki-laki (L)</option>
+            <option value="P">Perempuan (P)</option>
+          </select>
+        </div>
+        <div class="db-field">
+          <label class="db-label">Semester / Kelas</label>
+          <input type="number" name="semester" min="1" max="14" placeholder="6" class="db-input">
+        </div>
+      </div>
+
+      <div class="db-grid-2">
+        <div class="db-field">
+          <label class="db-label">Alamat Domisili</label>
+          <input type="text" name="address" placeholder="Jl. A. Yani Km 36, Banjarbaru" class="db-input">
+        </div>
+        <div class="db-field">
+          <label class="db-label">Foto Profil Mahasiswa (Maks 2MB)</label>
+          <input type="file" name="photo_file" accept="image/*" class="db-input" style="padding-top:5px;">
+        </div>
+      </div>
+
+      <div class="db-field">
+        <label class="db-label">Bio / Fokus Keahlian Singkat</label>
+        <input type="text" name="bio" placeholder="Fokus keahlian mahasiswa/siswa..." class="db-input">
+      </div>
+
       <div class="db-grid-2">
         <div class="db-field">
           <label class="db-label">Status Penempatan</label>

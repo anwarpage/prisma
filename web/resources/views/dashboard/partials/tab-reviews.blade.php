@@ -58,11 +58,11 @@
               <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
                 <div style="display:flex;flex-wrap:wrap;gap:6px;">
                   @foreach (($rev->rubric_scores ?? []) as $k => $v)
-                    <span class="ui-chip" style="text-transform:capitalize;">{{ str_replace('_', ' ', $k) }}: {{ $v }}/5</span>
+                    <span class="ui-chip" style="text-transform:capitalize;">{{ str_replace('_', ' ', $k) }}: {{ $v }}/10</span>
                   @endforeach
                 </div>
                 <div style="font-family:var(--font-mono);font-size:13px;font-weight:600;">
-                  Skor {{ $rev->rating_overall }}.0 / 5.0
+                  Skor {{ $rev->rating_overall }} / 10
                 </div>
               </div>
 
@@ -130,24 +130,24 @@
               <div class="db-field">
                 <label class="db-label">{{ $user->isIntern() ? 'Bimbingan' : 'Disiplin' }}</label>
                 <select name="score_1" required class="db-select">
-                  @for ($i = 5; $i >= 1; $i--)
-                    <option value="{{ $i }}">{{ $i }} / 5</option>
+                  @for ($i = 10; $i >= 1; $i--)
+                    <option value="{{ $i }}">{{ $i }} / 10</option>
                   @endfor
                 </select>
               </div>
               <div class="db-field">
                 <label class="db-label">{{ $user->isIntern() ? 'Arahan' : 'Komunikasi' }}</label>
                 <select name="score_2" required class="db-select">
-                  @for ($i = 5; $i >= 1; $i--)
-                    <option value="{{ $i }}">{{ $i }} / 5</option>
+                  @for ($i = 10; $i >= 1; $i--)
+                    <option value="{{ $i }}">{{ $i }} / 10</option>
                   @endfor
                 </select>
               </div>
               <div class="db-field">
                 <label class="db-label">{{ $user->isIntern() ? 'Fasilitas' : 'Kualitas Proyek' }}</label>
                 <select name="score_3" required class="db-select">
-                  @for ($i = 5; $i >= 1; $i--)
-                    <option value="{{ $i }}">{{ $i }} / 5</option>
+                  @for ($i = 10; $i >= 1; $i--)
+                    <option value="{{ $i }}">{{ $i }} / 10</option>
                   @endfor
                 </select>
               </div>

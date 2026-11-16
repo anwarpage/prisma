@@ -4,7 +4,11 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use Illuminate\Support\Facades\Route;
 
-Route::view('/', 'marketing.welcome')->name('landing');
+Route::view('/', 'marketing.home')->name('landing');
+Route::view('/tentang', 'marketing.tentang')->name('tentang');
+Route::view('/fitur', 'marketing.fitur')->name('fitur');
+Route::view('/panduan', 'marketing.panduan')->name('panduan');
+Route::view('/docs', 'marketing.docs')->name('docs');
 
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
 Route::post('/login', [AuthController::class, 'login'])->name('login.submit');
@@ -15,6 +19,7 @@ Route::middleware('auth')->group(function () {
 
     Route::post('/dashboard/interns', [DashboardController::class, 'storeIntern'])->name('dashboard.interns.store');
     Route::patch('/dashboard/interns/{intern}/status', [DashboardController::class, 'updateInternStatus'])->name('dashboard.interns.status');
+    Route::patch('/dashboard/interns/{intern}/metadata', [DashboardController::class, 'updateInternMetadata'])->name('dashboard.interns.metadata');
 
     Route::post('/dashboard/master-entity', [DashboardController::class, 'storeMasterEntity'])->name('dashboard.master.store');
 
@@ -29,4 +34,7 @@ Route::middleware('auth')->group(function () {
     Route::patch('/dashboard/mentors/interns/{intern}/unassign', [DashboardController::class, 'unassignInternFromMentor'])->name('dashboard.mentors.unassign');
     Route::delete('/dashboard/mentors/{mentor}', [DashboardController::class, 'destroyMentor'])->name('dashboard.mentors.destroy');
     Route::post('/dashboard/profile', [DashboardController::class, 'updateProfile'])->name('dashboard.profile.update');
+    Route::post('/dashboard/profile/credentials', [DashboardController::class, 'updateCredentials'])->name('dashboard.credentials.update');
+    Route::post('/dashboard/settings', [DashboardController::class, 'updateSettings'])->name('dashboard.settings.update');
+    Route::patch('/dashboard/accounts/{account}', [DashboardController::class, 'updateAccount'])->name('dashboard.accounts.update');
 });

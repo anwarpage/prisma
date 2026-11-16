@@ -61,20 +61,69 @@
             <th>Jalur</th>
             <th>Pembimbing</th>
             <th>Periode</th>
-            <th>Berkas</th>
+            <th>Berkas & Detail</th>
             <th>Status</th>
           </tr>
         </thead>
         <tbody>
           @forelse ($interns as $intern)
-            <tr data-searchable-row="{{ $intern->user->name }} {{ $intern->nim_nisn }} {{ $intern->institution?->canonical_name }} {{ $intern->major?->canonical_name }} {{ $intern->mentor?->bps_division }}">
+            @php
+              $internInitials = collect(explode(' ', $intern->user->name))->map(fn ($w) => mb_substr($w, 0, 1))->take(2)->implode('');
+              $internDetailPayload = [
+                  'id' => $intern->id,
+                  'name' => $intern->user->name,
+                  'email' => $intern->user->email,
+                  'nim_nisn' => $intern->nim_nisn,
+                  'photo_url' => $intern->photo_url,
+                  'institution' => $intern->institution?->canonical_name,
+                  'major' => $intern->major?->canonical_name,
+                  'admission_track' => $intern->admission_track === 'MAGANGHUB_KEMNAKER' ? 'MagangHub Kemnaker' : 'Kampus / Mandiri',
+                  'mentor' => $intern->mentor?->user?->name ?? 'Belum ditetapkan',
+                  'division' => $intern->mentor?->bps_division ?? '-',
+                  'period' => ($intern->start_date?->format('d M Y') ?? '-') . ' – ' . ($intern->end_date?->format('d M Y') ?? '-'),
+                  'duration_days' => $intern->duration_days,
+                  'status' => $intern->status,
+                  'phone' => $intern->phone,
+                  'gender' => $intern->gender,
+                  'semester' => $intern->semester,
+                  'address' => $intern->address,
+                  'bio' => $intern->bio,
+                  'project_title' => $intern->project_title,
+                  'project_description' => $intern->project_description,
+                  'project_url' => $intern->project_url_or_file,
+                  'cv_preview_url' => $intern->cv_file_path ? route('dashboard.archives.preview', ['type' => 'cv', 'id' => $intern->id]) : null,
+                  'cv_download_url' => $intern->cv_file_path ? route('dashboard.archives.download', ['type' => 'cv', 'id' => $intern->id]) : null,
+                  'letter_preview_url' => $intern->letter_id ? route('dashboard.archives.preview', ['type' => 'letter', 'id' => $intern->letter_id]) : null,
+                  'letter_download_url' => $intern->letter_id ? route('dashboard.archives.download', ['type' => 'letter', 'id' => $intern->letter_id]) : null,
+                  'update_url' => route('dashboard.interns.metadata', $intern),
+                  'redirect_tab' => 'interns',
+              ];
+            @endphp
+            <tr data-searchable-row="{{ $intern->user->name }} {{ $intern->nim_nisn }} {{ $intern->phone }} {{ $intern->institution?->canonical_name }} {{ $intern->major?->canonical_name }} {{ $intern->mentor?->bps_division }}">
               <td>
-                <div style="font-weight:500;">{{ $intern->user->name }}</div>
-                <div style="font-size:12px;color:var(--u-muted);font-family:var(--font-mono);">{{ $intern->nim_nisn }}</div>
+                <div style="display:flex;align-items:center;gap:10px;">
+                  @if ($intern->photo_url)
+                    <img src="{{ $intern->photo_url }}" alt="{{ $intern->user->name }}" style="width:36px;height:36px;border-radius:9px;object-fit:cover;border:1px solid var(--u-line);flex-shrink:0;">
+                  @else
+                    <span class="ui-avatar" style="width:36px;height:36px;font-size:12px;border-radius:9px;flex-shrink:0;">{{ $internInitials }}</span>
+                  @endif
+                  <div style="min-width:0;">
+                    <button
+                      type="button"
+                      onclick="openInternDetailModal({{ Js::from($internDetailPayload) }})"
+                      style="border:0;background:transparent;padding:0;font:500 13px/1.3 var(--font-text);color:var(--p-accent);cursor:pointer;text-align:left;"
+                    >{{ $intern->user->name }}</button>
+                    <div style="font-size:11.5px;color:var(--u-muted);font-family:var(--font-mono);">
+                      {{ $intern->nim_nisn }}{{ $intern->phone ? ' · ' . $intern->phone : '' }}
+                    </div>
+                  </div>
+                </div>
               </td>
               <td>
                 <div style="font-weight:500;">{{ $intern->institution?->canonical_name }}</div>
-                <div style="font-size:12px;color:var(--u-muted);">{{ $intern->major?->canonical_name }}</div>
+                <div style="font-size:12px;color:var(--u-muted);">
+                  {{ $intern->major?->canonical_name }}{{ $intern->semester ? ' · Sem ' . $intern->semester : '' }}
+                </div>
               </td>
               <td>
                 <span class="ui-chip">
@@ -107,7 +156,15 @@
                 <div style="font-size:12px;color:var(--u-muted);">{{ $intern->duration_days }} hari</div>
               </td>
               <td>
-                <div style="display:flex;gap:6px;">
+                <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                  <button
+                    type="button"
+                    onclick="openInternDetailModal({{ Js::from($internDetailPayload) }})"
+                    class="db-btn db-btn--sm"
+                    title="Lihat Biodata & Detail Mahasiswa"
+                  >
+                    <span>Detail</span>
+                  </button>
                   @if ($intern->cv_file_path)
                     <button
                       type="button"

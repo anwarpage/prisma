@@ -20,6 +20,13 @@ class User extends Authenticatable
         'role',
         'sso_id',
         'is_active',
+        'photo_path',
+        'phone',
+        'gender',
+        'address',
+        'bio',
+        'theme',
+        'font_scale',
     ];
 
     protected $hidden = [

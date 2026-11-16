@@ -5,7 +5,7 @@
 <div style="display:grid;gap:20px;">
   <div class="db-page-head">
     <div>
-      <h1>Kelola Akun & Kelompok Bimbingan</h1>
+      <h1>Kelompok Bimbingan</h1>
       <p>Tambahkan akun pembimbing fungsi BPS, kelola alokasi kuota, serta kelompokkan atau keluarkan mahasiswa magang per pembimbing.</p>
     </div>
 
@@ -25,8 +25,8 @@
 
   @if ($unassignedInterns->count() > 0 && $user->isSuperAdmin())
     <!-- Unassigned Interns Pool -->
-    <div class="db-card" style="border-color:#fde68a;">
-      <div class="db-card__head" style="background:#fffbeb;">
+    <div class="db-card" style="border-color:color-mix(in oklab, #d97706 40%, var(--p-surface));">
+      <div class="db-card__head" style="background:color-mix(in oklab, #d97706 10%, var(--p-surface));">
         <div>
           <h2 class="db-card__title">Peserta Belum Memiliki Pembimbing ({{ $unassignedInterns->count() }})</h2>
           <div class="db-card__sub">Pilih mentor pembimbing untuk mengelompokkan peserta berikut ke fungsi kerja BPS</div>
@@ -143,13 +143,54 @@
             @if ($m->interns->count() > 0)
               <div style="display:grid;gap:6px;">
                 @foreach ($m->interns as $member)
+                  @php
+                    $memInitials = collect(explode(' ', $member->user->name))->map(fn ($w) => mb_substr($w, 0, 1))->take(2)->implode('');
+                    $memPayload = [
+                        'id' => $member->id,
+                        'name' => $member->user->name,
+                        'email' => $member->user->email,
+                        'nim_nisn' => $member->nim_nisn,
+                        'photo_url' => $member->photo_url,
+                        'institution' => $member->institution?->canonical_name,
+                        'major' => $member->major?->canonical_name,
+                        'admission_track' => $member->admission_track === 'MAGANGHUB_KEMNAKER' ? 'MagangHub Kemnaker' : 'Kampus / Mandiri',
+                        'mentor' => $m->user->name,
+                        'division' => $m->bps_division,
+                        'period' => ($member->start_date?->format('d M Y') ?? '-') . ' – ' . ($member->end_date?->format('d M Y') ?? '-'),
+                        'duration_days' => $member->duration_days,
+                        'status' => $member->status,
+                        'phone' => $member->phone,
+                        'gender' => $member->gender,
+                        'semester' => $member->semester,
+                        'address' => $member->address,
+                        'bio' => $member->bio,
+                        'project_title' => $member->project_title,
+                        'project_description' => $member->project_description,
+                        'project_url' => $member->project_url_or_file,
+                        'cv_preview_url' => $member->cv_file_path ? route('dashboard.archives.preview', ['type' => 'cv', 'id' => $member->id]) : null,
+                        'cv_download_url' => $member->cv_file_path ? route('dashboard.archives.download', ['type' => 'cv', 'id' => $member->id]) : null,
+                        'letter_preview_url' => $member->letter_id ? route('dashboard.archives.preview', ['type' => 'letter', 'id' => $member->letter_id]) : null,
+                        'letter_download_url' => $member->letter_id ? route('dashboard.archives.download', ['type' => 'letter', 'id' => $member->letter_id]) : null,
+                        'update_url' => route('dashboard.interns.metadata', $member),
+                        'redirect_tab' => 'mentors',
+                    ];
+                  @endphp
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;border:1px solid var(--u-line-soft);background:var(--u-fill);">
-                    <div style="min-width:0;">
-                      <div style="font-size:13px;font-weight:500;color:var(--u-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                        {{ $member->user->name }}
-                      </div>
-                      <div style="font-size:11.5px;color:var(--u-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                        {{ $member->institution?->canonical_name }} · {{ $member->status }}
+                    <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+                      @if ($member->photo_url)
+                        <img src="{{ $member->photo_url }}" alt="{{ $member->user->name }}" style="width:32px;height:32px;border-radius:8px;object-fit:cover;border:1px solid var(--u-line);flex-shrink:0;">
+                      @else
+                        <span class="ui-avatar" style="width:32px;height:32px;font-size:11px;border-radius:8px;flex-shrink:0;">{{ $memInitials }}</span>
+                      @endif
+                      <div style="min-width:0;">
+                        <button
+                          type="button"
+                          onclick="openInternDetailModal({{ Js::from($memPayload) }})"
+                          style="border:0;background:transparent;padding:0;font:500 13px/1.25 var(--font-text);color:var(--p-accent);cursor:pointer;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;max-width:100%;"
+                        >{{ $member->user->name }}</button>
+                        <div style="font-size:11.5px;color:var(--u-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                          {{ $member->institution?->canonical_name }} · {{ $member->status }}
+                        </div>
                       </div>
                     </div>
 

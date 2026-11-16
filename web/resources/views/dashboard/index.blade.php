@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="id" data-type="software" data-radius="soft" data-buttons="tonal">
+<html lang="id" data-type="software" data-radius="soft" data-buttons="tonal" data-theme="{{ $user->theme }}" data-font="{{ $user->font_scale }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -9,6 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Geist+Mono:wght@400..500&display=swap" rel="stylesheet">
+<script>/* "Ikuti perangkat" diputuskan sebelum render agar tidak berkedip */
+if (document.documentElement.dataset.theme === 'system') document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';</script>
 <link rel="stylesheet" href="{{ asset('assets/system.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/ui/base.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/ui/window/fragment.css') }}">
@@ -31,7 +33,26 @@
   --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --display-weight: 500;
   --display-tracking: -0.03em;
+  --db-danger: color-mix(in oklab, #dc2626 70%, var(--p-ink));
+  --db-danger-bg: color-mix(in oklab, #dc2626 10%, var(--p-surface));
 }
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --p-bg: #0b1220;
+  --p-surface: #131c2e;
+  --p-ink: #e6ebf3;
+  --p-muted: #9aa8bb;
+  --p-accent: #5cabea;
+  --p-accent-ink: #06121f;
+  --p-action: #5cabea;
+  --p-action-ink: #06121f;
+}
+
+/* Ukuran teks: seluruh antarmuka diperbesar proporsional (ukuran font ditulis dalam px) */
+:root { --db-zoom: 1; }
+:root[data-font="large"] { --db-zoom: 1.1; }
+:root[data-font="xlarge"] { --db-zoom: 1.2; }
 
 html, body {
   height: 100%;
@@ -44,8 +65,9 @@ html, body {
 
 /* App Shell — Fixed viewport with independent scroll regions */
 .db-shell {
-  height: 100vh;
-  height: 100dvh;
+  zoom: var(--db-zoom);
+  height: calc(100vh / var(--db-zoom));
+  height: calc(100dvh / var(--db-zoom));
   width: 100%;
   display: flex;
   overflow: hidden;
@@ -542,11 +564,53 @@ body.is-collapsed .db-nav-item {
 }
 
 .db-acct-menu__item--danger {
-  color: #b91c1c;
+  color: var(--db-danger);
 }
 
 .db-acct-menu__item--danger:hover {
-  background: #fef2f2;
+  background: var(--db-danger-bg);
+}
+
+.db-acct-photo {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+/* Pilihan radio di Pengaturan */
+.db-choice {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.db-choice legend {
+  margin-bottom: 8px;
+}
+
+.db-choice__opt {
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 8px;
+  border: 1px solid var(--u-line);
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.db-choice__opt:has(:checked) {
+  border-color: var(--p-accent);
+  background: color-mix(in oklab, var(--p-accent) 9%, var(--p-surface));
+}
+
+.db-choice__opt input {
+  accent-color: var(--p-accent);
 }
 
 /* Independent Main Scroll Container */
@@ -791,18 +855,18 @@ body.is-collapsed .db-nav-item {
 }
 
 .db-btn--primary:hover {
-  background: #00447a;
-  border-color: #00447a;
+  background: color-mix(in oklab, var(--p-accent) 82%, #000);
+  border-color: color-mix(in oklab, var(--p-accent) 82%, #000);
 }
 
 .db-btn--danger {
-  color: #b91c1c;
-  border-color: #fecaca;
-  background: #fff;
+  color: var(--db-danger);
+  border-color: color-mix(in oklab, #dc2626 35%, var(--p-surface));
+  background: var(--p-surface);
 }
 
 .db-btn--danger:hover {
-  background: #fef2f2;
+  background: var(--db-danger-bg);
 }
 
 .db-btn--sm {
@@ -839,15 +903,21 @@ body.is-collapsed .db-nav-item {
 }
 
 .db-toast--ok {
-  background: #f0fdf4;
-  border: 1px solid #bbf7d0;
-  color: #166534;
+  background: color-mix(in oklab, #16a34a 10%, var(--p-surface));
+  border: 1px solid color-mix(in oklab, #16a34a 35%, var(--p-surface));
+  color: color-mix(in oklab, #16a34a 55%, var(--p-ink));
 }
 
 .db-toast--err {
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  color: #991b1b;
+  background: var(--db-danger-bg);
+  border: 1px solid color-mix(in oklab, #dc2626 35%, var(--p-surface));
+  color: var(--db-danger);
+}
+
+.db-toast--warn {
+  background: color-mix(in oklab, #d97706 10%, var(--p-surface));
+  border: 1px solid color-mix(in oklab, #d97706 35%, var(--p-surface));
+  color: color-mix(in oklab, #d97706 55%, var(--p-ink));
 }
 
 /* Modal Backdrop */
@@ -866,9 +936,10 @@ body.is-collapsed .db-nav-item {
 }
 
 .db-modal__panel {
+  zoom: var(--db-zoom);
   width: 100%;
   max-width: 540px;
-  max-height: calc(100dvh - 40px);
+  max-height: calc((100dvh - 40px) / var(--db-zoom));
   overflow-y: auto;
   background: var(--p-surface);
   border: 1px solid var(--u-line);
@@ -1003,9 +1074,15 @@ body.is-collapsed .db-nav-item {
           'items' => [
               [
                   'id' => 'mentors',
-                  'label' => 'Kelola Akun & Bimbingan',
+                  'label' => 'Kelompok Bimbingan',
                   'roles' => ['SUPER_ADMIN', 'MENTOR'],
                   'count' => $mentors->count(),
+              ],
+              [
+                  'id' => 'users',
+                  'label' => 'Manajemen Pengguna',
+                  'roles' => ['SUPER_ADMIN'],
+                  'count' => $accounts->count(),
               ],
           ],
       ],
@@ -1015,10 +1092,16 @@ body.is-collapsed .db-nav-item {
       ->pluck('items')
       ->flatten(1)
       ->pluck('label', 'id')
-      ->put('profile', 'Pengaturan');
+      ->put('profile', 'Akun Saya')
+      ->put('settings', 'Pengaturan');
 
   $activeLabel = $allLabels->get($activeTab, 'Ringkasan');
   $initials = collect(explode(' ', $user->name))->map(fn ($w) => mb_substr($w, 0, 1))->take(2)->implode('');
+
+  // Data diri peserta ada di intern_profiles; Super Admin & Pembimbing di users
+  $me = ($user->isIntern() && $user->internProfile) ? $user->internProfile : $user;
+  $myPhoto = $me instanceof \App\Models\User ? $me->photo_path : $me->photo_url;
+  $profileIncomplete = ! $me->phone || ! $me->gender || ! $me->address;
 @endphp
 
 <div class="db-shell">
@@ -1091,6 +1174,9 @@ body.is-collapsed .db-nav-item {
                     @case('mentors')
                       <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>
                       @break
+                    @case('users')
+                      <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
+                      @break
                     @case('institutions')
                       <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>
                       @break
@@ -1116,15 +1202,15 @@ body.is-collapsed .db-nav-item {
       @endforeach
     </nav>
 
-    <!-- Pinned Footer in Sidebar: Pengaturan (Settings) -->
+    <!-- Pinned Footer in Sidebar: Pengaturan tampilan (semua peran) -->
     <div class="db-side__foot">
       <button
         type="button"
-        data-nav-id="profile"
+        data-nav-id="settings"
         data-nav-label="Pengaturan"
-        onclick="switchTab('profile', 'Pengaturan')"
+        onclick="switchTab('settings', 'Pengaturan')"
         title="Pengaturan"
-        class="db-nav-item {{ $activeTab === 'profile' ? 'is-active' : '' }}"
+        class="db-nav-item {{ $activeTab === 'settings' ? 'is-active' : '' }}"
       >
         <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
         <span class="db-nav-item__label">Pengaturan</span>
@@ -1148,16 +1234,32 @@ body.is-collapsed .db-nav-item {
       <!-- Account in Top Bar (No duplicate "Kelola Akun" link) -->
       <div class="db-top__right">
         <button type="button" class="db-acct-btn" id="acctMenuBtn" onclick="toggleAccountMenu(event)" aria-expanded="false">
-          <span class="ui-avatar" style="width:22px;height:22px;font-size:10px;">{{ $initials }}</span>
+          @if ($myPhoto)
+            <img class="db-acct-photo" src="{{ $myPhoto }}" alt="">
+          @else
+            <span class="ui-avatar" style="width:22px;height:22px;font-size:10px;">{{ $initials }}</span>
+          @endif
           <span>{{ $user->name }}</span>
           <svg class="ic ic-svg ic-16" style="width:14px;height:14px;color:var(--u-muted);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
         </button>
 
         <div class="db-acct-menu" id="acctMenu">
-          <div class="db-acct-menu__head">
-            <div class="db-acct-menu__name">{{ $user->name }}</div>
-            <div class="db-acct-menu__email">{{ $user->email }} · {{ $roleLabel }}</div>
+          <div class="db-acct-menu__head" style="display:flex;align-items:center;gap:10px;">
+            @if ($myPhoto)
+              <img class="db-acct-photo" style="width:36px;height:36px;" src="{{ $myPhoto }}" alt="Foto {{ $user->name }}">
+            @else
+              <span class="ui-avatar" style="width:36px;height:36px;font-size:13px;flex-shrink:0;">{{ $initials }}</span>
+            @endif
+            <div style="min-width:0;">
+              <div class="db-acct-menu__name">{{ $user->name }}</div>
+              <div class="db-acct-menu__email">{{ $user->email }} · {{ $roleLabel }}</div>
+            </div>
           </div>
+
+          <button type="button" class="db-acct-menu__item" onclick="switchTab('profile', 'Akun Saya'); closeAccountMenu();">
+            <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <span>Akun Saya</span>
+          </button>
 
           <a href="{{ route('landing') }}" class="db-acct-menu__item">
             <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
@@ -1198,6 +1300,12 @@ body.is-collapsed .db-nav-item {
 
         <!-- TAB: OVERVIEW -->
         <section data-tab-panel="overview" style="{{ $activeTab === 'overview' ? '' : 'display:none;' }}">
+          @if ($profileIncomplete)
+            <div class="db-toast db-toast--warn" style="margin-bottom:20px;">
+              <span>Data diri Anda belum lengkap. Lengkapi nomor WhatsApp, jenis kelamin, dan alamat di Akun Saya.</span>
+              <button type="button" class="db-btn db-btn--sm" onclick="switchTab('profile', 'Akun Saya')">Lengkapi Sekarang</button>
+            </div>
+          @endif
           @include('dashboard.partials.tab-overview')
         </section>
 
@@ -1233,12 +1341,121 @@ body.is-collapsed .db-nav-item {
           @include('dashboard.partials.tab-reviews')
         </section>
 
-        <!-- TAB: PENGATURAN -->
+        <!-- TAB: AKUN SAYA -->
         <section data-tab-panel="profile" style="{{ $activeTab === 'profile' ? '' : 'display:none;' }}">
           @include('dashboard.partials.tab-profile')
         </section>
+
+        <!-- TAB: PENGATURAN TAMPILAN -->
+        <section data-tab-panel="settings" style="{{ $activeTab === 'settings' ? '' : 'display:none;' }}">
+          @include('dashboard.partials.tab-settings')
+        </section>
+
+        @if ($user->isSuperAdmin())
+          <!-- TAB: MANAJEMEN PENGGUNA -->
+          <section data-tab-panel="users" style="{{ $activeTab === 'users' ? '' : 'display:none;' }}">
+            @include('dashboard.partials.tab-users')
+          </section>
+        @endif
       </div>
     </main>
+  </div>
+</div>
+
+<!-- GLOBAL MODAL: DETAIL & METADATA MAHASISWA MAGANG -->
+<div id="modalInternDetail" class="db-modal" onclick="if(event.target===this)closeModal('modalInternDetail')">
+  <div class="db-modal__panel" style="max-width:640px;">
+    <div class="db-card__head">
+      <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+        <img id="internDetailPhoto" src="" alt="" style="width:48px;height:48px;border-radius:12px;object-fit:cover;border:1px solid var(--u-line);display:none;flex-shrink:0;">
+        <span id="internDetailInitials" class="ui-avatar" style="width:48px;height:48px;font-size:16px;border-radius:12px;flex-shrink:0;">M</span>
+        <div style="min-width:0;">
+          <h3 id="internDetailName" class="db-card__title" style="font-size:15.5px;">Detail Mahasiswa Magang</h3>
+          <div id="internDetailSub" class="db-card__sub" style="font-family:var(--font-mono);">NIM —</div>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span id="internDetailStatus" class="ui-chip">ACTIVE</span>
+        <button type="button" class="db-collapse-btn" onclick="closeModal('modalInternDetail')" aria-label="Tutup">&times;</button>
+      </div>
+    </div>
+
+    <div class="db-card__body" style="display:grid;gap:16px;">
+      <!-- Ringkasan Akademik & Penempatan -->
+      <div class="db-grid-2" style="padding:12px 14px;border-radius:10px;background:var(--u-fill);border:1px solid var(--u-line-soft);font-size:12.5px;">
+        <div>
+          <div style="color:var(--u-muted);font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">Institusi & Jurusan</div>
+          <div id="internDetailInst" style="font-weight:500;margin-top:2px;">-</div>
+          <div id="internDetailMajor" style="color:var(--u-muted);margin-top:1px;">-</div>
+        </div>
+        <div>
+          <div style="color:var(--u-muted);font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">Pembimbing & Periode</div>
+          <div id="internDetailMentor" style="font-weight:500;margin-top:2px;">-</div>
+          <div id="internDetailPeriod" style="color:var(--u-muted);margin-top:1px;font-variant-numeric:tabular-nums;">-</div>
+        </div>
+        <div>
+          <div style="color:var(--u-muted);font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">Email & Kontak</div>
+          <div id="internDetailEmail" style="font-weight:500;margin-top:2px;">-</div>
+          <div id="internDetailPhoneView" style="color:var(--u-muted);margin-top:1px;font-family:var(--font-mono);">-</div>
+        </div>
+        <div>
+          <div style="color:var(--u-muted);font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">Jalur & Dokumen Arsip</div>
+          <div id="internDetailTrack" style="font-weight:500;margin-top:2px;">-</div>
+          <div id="internDetailDocs" style="display:flex;gap:6px;margin-top:5px;"></div>
+        </div>
+      </div>
+
+      <!-- Form Perbarui Biodata & Metadata Mahasiswa -->
+      <form id="internDetailForm" action="#" method="POST" enctype="multipart/form-data" style="display:grid;gap:12px;border-top:1px solid var(--u-line);padding-top:14px;">
+        @csrf
+        @method('PATCH')
+        <input type="hidden" name="redirect_tab" id="internDetailRedirectTab" value="interns">
+
+        <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;color:var(--u-muted);">
+          Metadata & Biodata Mahasiswa
+        </div>
+
+        <div class="db-grid-3">
+          <div class="db-field">
+            <label class="db-label">No. WhatsApp / Telepon</label>
+            <input type="text" name="phone" id="internDetailPhoneInput" placeholder="0812-xxxx-xxxx" class="db-input">
+          </div>
+          <div class="db-field">
+            <label class="db-label">Jenis Kelamin</label>
+            <select name="gender" id="internDetailGenderInput" class="db-select">
+              <option value="">-- Pilih --</option>
+              <option value="L">Laki-laki (L)</option>
+              <option value="P">Perempuan (P)</option>
+            </select>
+          </div>
+          <div class="db-field">
+            <label class="db-label">Semester / Kelas</label>
+            <input type="number" name="semester" id="internDetailSemesterInput" min="1" max="14" placeholder="6" class="db-input">
+          </div>
+        </div>
+
+        <div class="db-grid-2">
+          <div class="db-field">
+            <label class="db-label">Alamat Domisili</label>
+            <input type="text" name="address" id="internDetailAddressInput" placeholder="Alamat domisili mahasiswa..." class="db-input">
+          </div>
+          <div class="db-field">
+            <label class="db-label">Perbarui Foto Profil (Maks 2MB)</label>
+            <input type="file" name="photo_file" accept="image/*" class="db-input" style="padding-top:5px;font-size:12px;">
+          </div>
+        </div>
+
+        <div class="db-field">
+          <label class="db-label">Bio & Fokus Keahlian</label>
+          <textarea name="bio" id="internDetailBioInput" rows="2" placeholder="Ringkasan kompetensi, minat, atau tugas..." class="db-textarea"></textarea>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:4px;">
+          <button type="button" class="db-btn" onclick="closeModal('modalInternDetail')">Tutup</button>
+          <button type="submit" class="db-btn db-btn--primary">Simpan Biodata</button>
+        </div>
+      </form>
+    </div>
   </div>
 </div>
 
@@ -1363,6 +1580,72 @@ body.is-collapsed .db-nav-item {
     if (dlBtn) dlBtn.href = downloadUrl || previewUrl;
     if (frame) frame.src = previewUrl;
     openModal('modalPreviewPdf');
+  }
+
+  function openInternDetailModal(data) {
+    if (!data) return;
+    const photoEl = document.getElementById('internDetailPhoto');
+    const initialsEl = document.getElementById('internDetailInitials');
+    if (data.photo_url) {
+      photoEl.src = data.photo_url;
+      photoEl.alt = data.name || '';
+      photoEl.style.display = 'block';
+      initialsEl.style.display = 'none';
+    } else {
+      photoEl.style.display = 'none';
+      initialsEl.style.display = 'inline-grid';
+      initialsEl.textContent = (data.name || 'M').split(' ').map(w => w[0]).slice(0, 2).join('');
+    }
+
+    document.getElementById('internDetailName').textContent = data.name || '-';
+    const genderLabel = data.gender === 'L' ? 'Laki-laki' : (data.gender === 'P' ? 'Perempuan' : '');
+    document.getElementById('internDetailSub').textContent = 'NIM/NISN ' + (data.nim_nisn || '-') + (genderLabel ? ' · ' + genderLabel : '');
+    document.getElementById('internDetailStatus').textContent = data.status || 'ACTIVE';
+    document.getElementById('internDetailInst').textContent = data.institution || '-';
+    document.getElementById('internDetailMajor').textContent = (data.major || '-') + (data.semester ? ' · Semester ' + data.semester : '');
+    document.getElementById('internDetailMentor').textContent = (data.mentor || '-') + ' (Fungsi ' + (data.division || '-') + ')';
+    document.getElementById('internDetailPeriod').textContent = (data.period || '-') + (data.duration_days ? ' (' + data.duration_days + ' hari)' : '');
+    document.getElementById('internDetailEmail').textContent = data.email || '-';
+    document.getElementById('internDetailPhoneView').textContent = data.phone || 'Belum diisi';
+    document.getElementById('internDetailTrack').textContent = data.admission_track || '-';
+
+    const docsWrap = document.getElementById('internDetailDocs');
+    docsWrap.innerHTML = '';
+    if (data.cv_preview_url) {
+      const cvBtn = document.createElement('button');
+      cvBtn.type = 'button';
+      cvBtn.className = 'db-btn db-btn--sm';
+      cvBtn.textContent = 'Preview CV PDF';
+      cvBtn.onclick = function () {
+        closeModal('modalInternDetail');
+        openPdfPreview(data.cv_preview_url, 'CV — ' + (data.name || ''), data.cv_download_url);
+      };
+      docsWrap.appendChild(cvBtn);
+    }
+    if (data.letter_preview_url) {
+      const letBtn = document.createElement('button');
+      letBtn.type = 'button';
+      letBtn.className = 'db-btn db-btn--sm';
+      letBtn.textContent = 'Surat Pengantar';
+      letBtn.onclick = function () {
+        closeModal('modalInternDetail');
+        openPdfPreview(data.letter_preview_url, 'Surat Pengantar — ' + (data.name || ''), data.letter_download_url);
+      };
+      docsWrap.appendChild(letBtn);
+    }
+
+    const form = document.getElementById('internDetailForm');
+    if (form && data.update_url) {
+      form.action = data.update_url;
+    }
+    document.getElementById('internDetailRedirectTab').value = data.redirect_tab || 'interns';
+    document.getElementById('internDetailPhoneInput').value = data.phone || '';
+    document.getElementById('internDetailGenderInput').value = data.gender || '';
+    document.getElementById('internDetailSemesterInput').value = data.semester || '';
+    document.getElementById('internDetailAddressInput').value = data.address || '';
+    document.getElementById('internDetailBioInput').value = data.bio || '';
+
+    openModal('modalInternDetail');
   }
 
   function closePdfPreview() {

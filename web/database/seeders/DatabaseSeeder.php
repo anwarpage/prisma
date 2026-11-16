@@ -218,6 +218,16 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
+        $avatarSvg = function (string $initials, string $bg, string $accent): string {
+            $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">'
+                . '<rect width="120" height="120" rx="28" fill="' . $bg . '"/>'
+                . '<circle cx="60" cy="46" r="22" fill="' . $accent . '" opacity="0.22"/>'
+                . '<path d="M22 112c6-22 21-34 38-34s32 12 38 34" fill="' . $accent . '" opacity="0.22"/>'
+                . '<text x="60" y="68" text-anchor="middle" font-family="system-ui,sans-serif" font-size="34" font-weight="700" fill="#ffffff">' . $initials . '</text>'
+                . '</svg>';
+            return 'data:image/svg+xml;utf8,' . rawurlencode($svg);
+        };
+
         // 6. Intern Profiles
         $internsData = [
             [
@@ -229,6 +239,12 @@ class DatabaseSeeder extends Seeder
                 'letter_id' => $letterUlm->id,
                 'mentor' => $mentors['IPDS'],
                 'admission_track' => 'KAMPUS_MANDIRI',
+                'photo_path' => $avatarSvg('KA', '#005596', '#38bdf8'),
+                'phone' => '0812-5144-8821',
+                'gender' => 'L',
+                'semester' => 6,
+                'address' => 'Jl. A. Yani Km 36, Banjarbaru',
+                'bio' => 'Mahasiswa Teknologi Informasi ULM dengan fokus Backend Engineering (Laravel & PostgreSQL), arsitektur keamanan RBAC, serta integrasi AI microservice.',
                 'start_date' => '2026-10-01',
                 'end_date' => '2027-01-29',
                 'duration_days' => 120,
@@ -247,6 +263,12 @@ class DatabaseSeeder extends Seeder
                 'letter_id' => $letterUlm->id,
                 'mentor' => $mentors['IPDS'],
                 'admission_track' => 'KAMPUS_MANDIRI',
+                'photo_path' => $avatarSvg('FA', '#0284c7', '#bae6fd'),
+                'phone' => '0813-4829-1104',
+                'gender' => 'L',
+                'semester' => 6,
+                'address' => 'Jl. Sekumpul Raya, Martapura, Kab. Banjar',
+                'bio' => 'Mahasiswa Teknologi Informasi ULM yang berfokus pada Design System, antarmuka web modern, dan pengalaman pengguna aplikasi layanan publik.',
                 'start_date' => '2026-10-01',
                 'end_date' => '2027-01-29',
                 'duration_days' => 120,
@@ -265,6 +287,12 @@ class DatabaseSeeder extends Seeder
                 'letter_id' => $letterUlm->id,
                 'mentor' => $mentors['SOSIAL'],
                 'admission_track' => 'MAGANGHUB_KEMNAKER',
+                'photo_path' => $avatarSvg('NP', '#0f766e', '#99f6e4'),
+                'phone' => '0821-5509-3312',
+                'gender' => 'P',
+                'semester' => 7,
+                'address' => 'Jl. Sultan Adam, Banjarmasin Utara',
+                'bio' => 'Mahasiswa Statistika FMIPA ULM peserta MagangHub Kemnaker dengan peminatan analisis data sosial ekonomi dan visualisasi indikator kemiskinan daerah.',
                 'start_date' => '2026-09-15',
                 'end_date' => '2026-12-15',
                 'duration_days' => 91,
@@ -283,6 +311,12 @@ class DatabaseSeeder extends Seeder
                 'letter_id' => $letterKemnaker->id,
                 'mentor' => $mentors['PRODUKSI'],
                 'admission_track' => 'MAGANGHUB_KEMNAKER',
+                'photo_path' => $avatarSvg('RP', '#15803d', '#bbf7d0'),
+                'phone' => '0852-4910-7743',
+                'gender' => 'L',
+                'semester' => 6,
+                'address' => 'Jl. Brigjen H. Hasan Basry, Kayu Tangi, Banjarmasin',
+                'bio' => 'Mahasiswa D3 Teknik Informatika Poliban dengan minat pengembangan aplikasi pengolahan data lapangan dan sistem informasi geografis pertanian.',
                 'start_date' => '2026-07-01',
                 'end_date' => '2026-10-01',
                 'duration_days' => 92,
@@ -301,6 +335,12 @@ class DatabaseSeeder extends Seeder
                 'letter_id' => $letterUniska->id,
                 'mentor' => $mentors['NERACA'],
                 'admission_track' => 'KAMPUS_MANDIRI',
+                'photo_path' => $avatarSvg('SH', '#b45309', '#fde68a'),
+                'phone' => '0878-1522-9081',
+                'gender' => 'P',
+                'semester' => 7,
+                'address' => 'Jl. Pendidikan, Martapura, Kab. Banjar',
+                'bio' => 'Mahasiswa Ekonomi Pembangunan UNISKA yang mendalami kompilasi data sekunder sektoral dan analisis Produk Domestik Regional Bruto (PDRB).',
                 'start_date' => '2026-10-15',
                 'end_date' => '2026-12-30',
                 'duration_days' => 76,
@@ -319,6 +359,12 @@ class DatabaseSeeder extends Seeder
                 'letter_id' => $letterSmk->id,
                 'mentor' => $mentors['UMUM'],
                 'admission_track' => 'KAMPUS_MANDIRI',
+                'photo_path' => $avatarSvg('FH', '#4338ca', '#c7d2fe'),
+                'phone' => '0896-2410-5539',
+                'gender' => 'L',
+                'semester' => 4,
+                'address' => 'Jl. Keraton, Martapura, Kab. Banjar',
+                'bio' => 'Siswa Prakerin jurusan Rekayasa Perangkat Lunak SMKN 1 Martapura yang membantu digitalisasi arsip persuratan dan layanan administrasi umum.',
                 'start_date' => '2026-11-20',
                 'end_date' => '2027-02-20',
                 'duration_days' => 92,
@@ -351,6 +397,12 @@ class DatabaseSeeder extends Seeder
                     'letter_id' => $item['letter_id'],
                     'mentor_id' => $item['mentor']->id,
                     'admission_track' => $item['admission_track'],
+                    'photo_path' => $item['photo_path'],
+                    'phone' => $item['phone'],
+                    'gender' => $item['gender'],
+                    'semester' => $item['semester'],
+                    'address' => $item['address'],
+                    'bio' => $item['bio'],
                     'start_date' => $item['start_date'],
                     'end_date' => $item['end_date'],
                     'duration_days' => $item['duration_days'],
@@ -363,15 +415,15 @@ class DatabaseSeeder extends Seeder
             );
         }
 
-        // 7. Two-Way Blind Reviews + Seeded AI Sentiment Data (UI Preview Ready)
+        // 7. Two-Way Blind Reviews + Seeded AI Sentiment Data (UI Preview Ready, Skala 1-10)
         // Pair 1: M. Kaspul Anwar <-> Andi Pratama (BOTH SUBMITTED -> UNLOCKED)
         $kaspul = $internProfiles['kaspul.anwar@mhs.ulm.ac.id'];
         Review::updateOrCreate(
             ['intern_id' => $kaspul->id, 'direction' => 'INTERN_TO_MENTOR'],
             [
                 'mentor_id' => $kaspul->mentor_id,
-                'rating_overall' => 5,
-                'rubric_scores' => ['bimbingan' => 5, 'arahan' => 5, 'fasilitas' => 5],
+                'rating_overall' => 10,
+                'rubric_scores' => ['bimbingan' => 10, 'arahan' => 10, 'fasilitas' => 9],
                 'comment_text' => 'Pembimbing fungsi IPDS memberikan arahan arsitektur database dan alur bisnis BPS yang sangat jelas, responsif saat diskusi sprint, serta fasilitas ruang kerja sangat kondusif.',
                 'ai_sentiment' => 'POSITIVE',
                 'ai_keywords' => ['arahan jelas', 'diskusi sprint responsif', 'ruang kerja kondusif'],
@@ -381,8 +433,8 @@ class DatabaseSeeder extends Seeder
             ['intern_id' => $kaspul->id, 'direction' => 'MENTOR_TO_INTERN'],
             [
                 'mentor_id' => $kaspul->mentor_id,
-                'rating_overall' => 5,
-                'rubric_scores' => ['disiplin' => 5, 'komunikasi' => 5, 'kualitas_proyek' => 5],
+                'rating_overall' => 10,
+                'rubric_scores' => ['disiplin' => 10, 'komunikasi' => 9, 'kualitas_proyek' => 10],
                 'comment_text' => 'Sangat disiplin, proaktif merancang skema PostgreSQL dan keamanan kebijakan privasi review, serta mampu menerjemahkan kebutuhan kantor BPS menjadi solusi teknis yang rapi.',
                 'ai_sentiment' => 'POSITIVE',
                 'ai_keywords' => ['sangat disiplin', 'skema postgresql rapi', 'solusi teknis tepat'],
@@ -395,8 +447,8 @@ class DatabaseSeeder extends Seeder
             ['intern_id' => $fauzil->id, 'direction' => 'INTERN_TO_MENTOR'],
             [
                 'mentor_id' => $fauzil->mentor_id,
-                'rating_overall' => 5,
-                'rubric_scores' => ['bimbingan' => 5, 'arahan' => 5, 'fasilitas' => 4],
+                'rating_overall' => 9,
+                'rubric_scores' => ['bimbingan' => 10, 'arahan' => 9, 'fasilitas' => 8],
                 'comment_text' => 'Mentor sangat suportif dalam memberikan feedback desain UI/UX sesuai standar identitas visual BPS, meskipun jaringan Wi-Fi ruang tengah kadang melambat saat jam sibuk.',
                 'ai_sentiment' => 'POSITIVE',
                 'ai_keywords' => ['feedback desain suportif', 'standar visual bps', 'wifi kadang melambat'],
@@ -409,8 +461,8 @@ class DatabaseSeeder extends Seeder
             ['intern_id' => $nadia->id, 'direction' => 'INTERN_TO_MENTOR'],
             [
                 'mentor_id' => $nadia->mentor_id,
-                'rating_overall' => 4,
-                'rubric_scores' => ['bimbingan' => 4, 'arahan' => 4, 'fasilitas' => 4],
+                'rating_overall' => 7,
+                'rubric_scores' => ['bimbingan' => 8, 'arahan' => 7, 'fasilitas' => 7],
                 'comment_text' => 'Bimbingan analisis Susenas sangat bermanfaat, namun pada minggu pertama sempat menunggu penyesuaian jadwal koordinasi karena tim sedang turun lapangan.',
                 'ai_sentiment' => 'NEUTRAL',
                 'ai_keywords' => ['bimbingan susenas bermanfaat', 'menunggu jadwal koordinasi', 'tugas lapangan'],
@@ -420,8 +472,8 @@ class DatabaseSeeder extends Seeder
             ['intern_id' => $nadia->id, 'direction' => 'MENTOR_TO_INTERN'],
             [
                 'mentor_id' => $nadia->mentor_id,
-                'rating_overall' => 5,
-                'rubric_scores' => ['disiplin' => 5, 'komunikasi' => 4, 'kualitas_proyek' => 5],
+                'rating_overall' => 9,
+                'rubric_scores' => ['disiplin' => 9, 'komunikasi' => 9, 'kualitas_proyek' => 10],
                 'comment_text' => 'Teliti dalam mengolah tabulasi indikator sosial dan mampu menyajikan grafik ringkasan kemiskinan daerah dengan akurat.',
                 'ai_sentiment' => 'POSITIVE',
                 'ai_keywords' => ['teliti tabulasi sosial', 'grafik akurat'],
@@ -434,8 +486,8 @@ class DatabaseSeeder extends Seeder
             ['intern_id' => $rizky->id, 'direction' => 'INTERN_TO_MENTOR'],
             [
                 'mentor_id' => $rizky->mentor_id,
-                'rating_overall' => 5,
-                'rubric_scores' => ['bimbingan' => 5, 'arahan' => 5, 'fasilitas' => 5],
+                'rating_overall' => 9,
+                'rubric_scores' => ['bimbingan' => 9, 'arahan' => 10, 'fasilitas' => 9],
                 'comment_text' => 'Pengalaman magang jalur Maganghub Kemnaker di Fungsi Produksi BPS Kabupaten Banjar sangat terarah dan menambah wawasan statistik pertanian.',
                 'ai_sentiment' => 'POSITIVE',
                 'ai_keywords' => ['maganghub terarah', 'wawasan statistik pertanian'],
@@ -445,8 +497,8 @@ class DatabaseSeeder extends Seeder
             ['intern_id' => $rizky->id, 'direction' => 'MENTOR_TO_INTERN'],
             [
                 'mentor_id' => $rizky->mentor_id,
-                'rating_overall' => 4,
-                'rubric_scores' => ['disiplin' => 4, 'komunikasi' => 4, 'kualitas_proyek' => 5],
+                'rating_overall' => 8,
+                'rubric_scores' => ['disiplin' => 8, 'komunikasi' => 8, 'kualitas_proyek' => 9],
                 'comment_text' => 'Hasil aplikasi rekap KSA bekerja dengan baik dan mempercepat kompilasi laporan bulanan, hanya perlu sedikit merapikan dokumentasi instalasi.',
                 'ai_sentiment' => 'POSITIVE',
                 'ai_keywords' => ['aplikasi ksa baik', 'percepat kompilasi', 'perlu dokumentasi instalasi'],

@@ -82,16 +82,44 @@ class PrismaDashboardAndRbacTest extends TestCase
         $this->assertFalse($fauzilReview->isUnlockedFor($mentorA));
         $this->assertTrue($fauzilReview->isUnlockedFor($superAdmin));
 
-        // Once Mentor A submits their review for Fauzil, both are unlocked!
+        // Once Mentor A submits their review for Fauzil (Skala 1-10), both are unlocked!
         $this->actingAs($mentorA)->post('/dashboard/reviews', [
             'intern_id' => $fauzilIntern->id,
-            'score_1' => 5,
-            'score_2' => 5,
-            'score_3' => 5,
+            'score_1' => 10,
+            'score_2' => 9,
+            'score_3' => 10,
             'comment_text' => 'Desain UI/UX PRISMA sangat rapi, ringan, dan sesuai Brand Guideline BPS.',
         ])->assertRedirect(route('dashboard', ['tab' => 'reviews']));
 
         $this->assertTrue($fauzilReview->fresh()->isUnlockedFor($mentorA));
+        $mentorReviewForFauzil = Review::where('intern_id', $fauzilIntern->id)->where('direction', 'MENTOR_TO_INTERN')->firstOrFail();
+        $this->assertSame(10, $mentorReviewForFauzil->rating_overall);
+    }
+
+    public function test_intern_metadata_and_10_point_scale_validation(): void
+    {
+        $superAdmin = User::where('email', 'kepala.banjar@bps.go.id')->firstOrFail();
+        $kaspulIntern = InternProfile::whereHas('user', fn ($q) => $q->where('email', 'kaspul.anwar@mhs.ulm.ac.id'))->firstOrFail();
+
+        // Check seeded metadata exists
+        $this->assertNotNull($kaspulIntern->photo_path);
+        $this->assertNotNull($kaspulIntern->phone);
+        $this->assertSame(6, $kaspulIntern->semester);
+
+        // Update metadata via endpoint
+        $this->actingAs($superAdmin)->patch(route('dashboard.interns.metadata', $kaspulIntern), [
+            'phone' => '0811-9988-7766',
+            'gender' => 'L',
+            'semester' => 7,
+            'address' => 'Jl. Mistar Cokrokusumo, Banjarbaru',
+            'bio' => 'Lead Backend Architect PRISMA BPS',
+            'redirect_tab' => 'interns',
+        ])->assertRedirect(route('dashboard', ['tab' => 'interns']));
+
+        $kaspulIntern->refresh();
+        $this->assertSame('0811-9988-7766', $kaspulIntern->phone);
+        $this->assertSame(7, $kaspulIntern->semester);
+        $this->assertSame('Lead Backend Architect PRISMA BPS', $kaspulIntern->bio);
     }
 
     public function test_protected_archive_download_enforces_role_security(): void
@@ -150,5 +178,99 @@ class PrismaDashboardAndRbacTest extends TestCase
             ->assertRedirect();
 
         $this->assertNull($kaspulIntern->fresh()->mentor_id);
+    }
+
+    public function test_every_role_manages_own_account_and_password_needs_current_one(): void
+    {
+        $mentor = User::where('email', 'andi.ipds@bps.go.id')->firstOrFail();
+        $intern = User::where('email', 'kaspul.anwar@mhs.ulm.ac.id')->firstOrFail();
+
+        // Pembimbing mengisi data diri -> tersimpan di users
+        $this->actingAs($mentor)->post(route('dashboard.profile.update'), [
+            'name' => $mentor->name,
+            'phone' => '0811-1111-2222',
+            'gender' => 'L',
+            'address' => 'Martapura',
+        ])->assertRedirect(route('dashboard', ['tab' => 'profile']));
+        $this->assertSame('0811-1111-2222', $mentor->fresh()->phone);
+
+        // Peserta -> tetap tersimpan di intern_profiles, bukan users
+        $this->actingAs($intern)->post(route('dashboard.profile.update'), [
+            'name' => $intern->name,
+            'phone' => '0822-3333-4444',
+            'semester' => 7,
+        ]);
+        $this->assertSame('0822-3333-4444', $intern->internProfile->fresh()->phone);
+        $this->assertNull($intern->fresh()->phone);
+
+        // Email & sandi ditolak tanpa sandi lama yang benar, dan email tidak boleh milik akun lain
+        $this->actingAs($mentor)->post(route('dashboard.credentials.update'), [
+            'email' => 'andi.baru@bps.go.id',
+            'current_password' => 'salah',
+        ])->assertSessionHasErrors('current_password');
+        $this->actingAs($mentor)->post(route('dashboard.credentials.update'), [
+            'email' => $intern->email,
+            'current_password' => 'password',
+        ])->assertSessionHasErrors('email');
+
+        $this->actingAs($mentor)->post(route('dashboard.credentials.update'), [
+            'email' => 'andi.baru@bps.go.id',
+            'current_password' => 'password',
+            'new_password' => 'sandi-baru-123',
+            'new_password_confirmation' => 'sandi-baru-123',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('andi.baru@bps.go.id', $mentor->fresh()->email);
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('sandi-baru-123', $mentor->fresh()->password));
+
+        // Pengaturan tampilan tersimpan per akun dan dipakai saat render, untuk semua peran
+        $this->actingAs($intern)->post(route('dashboard.settings.update'), ['theme' => 'dark', 'font_scale' => 'large'])
+            ->assertRedirect(route('dashboard', ['tab' => 'settings']));
+        $this->actingAs($intern)->get('/dashboard?tab=settings')->assertOk()
+            ->assertSee('data-theme="dark" data-font="large"', false)
+            ->assertSee('Mode Warna');
+        $this->actingAs($intern)->post(route('dashboard.settings.update'), ['theme' => 'neon', 'font_scale' => 'large'])
+            ->assertSessionHasErrors('theme');
+
+        // Manajemen Pengguna hanya untuk Super Admin
+        $this->actingAs($mentor->fresh())->get('/dashboard?tab=users')->assertOk()->assertDontSee('Pengguna & Hak Akses', false);
+    }
+
+    public function test_only_super_admin_manages_accounts_and_roles(): void
+    {
+        $superAdmin = User::where('email', 'kepala.banjar@bps.go.id')->firstOrFail();
+        $busyMentor = User::where('email', 'andi.ipds@bps.go.id')->firstOrFail(); // punya peserta ACTIVE
+        $freeMentor = User::where('email', 'dewi.distribusi@bps.go.id')->firstOrFail(); // tanpa peserta
+        $intern = User::where('email', 'kaspul.anwar@mhs.ulm.ac.id')->firstOrFail();
+        $act = fn (User $as, User $target, string $action) => $this->actingAs($as)
+            ->patch(route('dashboard.accounts.update', $target), ['action' => $action]);
+
+        // Selain Super Admin ditolak
+        $act($busyMentor, $freeMentor, 'promote')->assertForbidden();
+        $act($intern, $intern, 'promote')->assertForbidden();
+
+        // Peserta tidak bisa dijadikan Super Admin; pembimbing dengan bimbingan aktif ditahan
+        $act($superAdmin, $intern, 'promote')->assertSessionHasErrors('account');
+        $act($superAdmin, $busyMentor, 'promote')->assertSessionHasErrors('account');
+        $this->assertSame('MENTOR', $busyMentor->fresh()->role);
+
+        // Super Admin tidak bisa mengunci dirinya sendiri
+        $act($superAdmin, $superAdmin, 'deactivate')->assertSessionHasErrors('account');
+        $this->assertTrue($superAdmin->fresh()->is_active);
+
+        // Naik lalu turun peran
+        $act($superAdmin, $freeMentor, 'promote')->assertSessionHasNoErrors();
+        $this->assertSame('SUPER_ADMIN', $freeMentor->fresh()->role);
+        $this->actingAs($superAdmin)->get('/dashboard?tab=users')->assertOk()->assertSee('Pengguna & Hak Akses', false);
+        $act($superAdmin, $freeMentor, 'demote');
+        $this->assertSame('MENTOR', $freeMentor->fresh()->role);
+
+        // Reset sandi mematikan sandi lama; nonaktif menolak login
+        $act($superAdmin, $intern, 'reset_password')->assertSessionHasNoErrors();
+        $this->assertFalse(\Illuminate\Support\Facades\Hash::check('password', $intern->fresh()->password));
+
+        $act($superAdmin, $freeMentor, 'deactivate');
+        auth()->logout();
+        $this->post('/login', ['email' => $freeMentor->email, 'password' => 'password']);
+        $this->assertGuest();
     }
 }

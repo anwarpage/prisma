@@ -27,9 +27,9 @@ class DashboardController extends Controller
 
         $activeTab = $request->query('tab', 'overview');
         $allowedTabs = match ($user->role) {
-            'SUPER_ADMIN' => ['overview', 'interns', 'institutions', 'archives', 'projects', 'reviews', 'mentors', 'profile'],
-            'MENTOR' => ['overview', 'interns', 'institutions', 'archives', 'projects', 'reviews', 'mentors', 'profile'],
-            default => ['overview', 'projects', 'archives', 'reviews', 'profile'],
+            'SUPER_ADMIN' => ['overview', 'interns', 'institutions', 'archives', 'projects', 'reviews', 'mentors', 'users', 'profile', 'settings'],
+            'MENTOR' => ['overview', 'interns', 'institutions', 'archives', 'projects', 'reviews', 'mentors', 'profile', 'settings'],
+            default => ['overview', 'projects', 'archives', 'reviews', 'profile', 'settings'],
         };
         if (! in_array($activeTab, $allowedTabs, true)) {
             $activeTab = 'overview';
@@ -40,6 +40,8 @@ class DashboardController extends Controller
         $quotaEnd = $request->query('quota_end', now()->endOfMonth()->toDateString());
 
         $mentors = MentorProfile::with(['user', 'interns.user', 'interns.institution', 'interns.major'])
+            // Pembimbing yang sudah dijadikan Super Admin tidak lagi menerima bimbingan
+            ->whereHas('user', fn ($q) => $q->where('role', 'MENTOR'))
             ->withCount([
                 'interns as active_interns_count' => fn ($q) => $q->overlappingQuota($quotaStart, $quotaEnd),
                 'interns as total_interns_count',
@@ -121,8 +123,13 @@ class DashboardController extends Controller
             'keywords' => $allReviewsForStats->pluck('ai_keywords')->flatten()->filter()->countBy()->sortDesc()->take(8),
         ];
 
+        $accounts = $user->isSuperAdmin()
+            ? User::with(['mentorProfile', 'internProfile.institution'])->orderBy('role')->orderBy('name')->get()
+            : collect();
+
         return view('dashboard.index', compact(
             'user',
+            'accounts',
             'activeTab',
             'quotaStart',
             'quotaEnd',
@@ -155,6 +162,12 @@ class DashboardController extends Controller
             'letter_id' => ['nullable', 'exists:internship_letters,id'],
             'mentor_id' => ['required', 'exists:mentor_profiles,id'],
             'admission_track' => ['required', 'in:KAMPUS_MANDIRI,MAGANGHUB_KEMNAKER'],
+            'phone' => ['nullable', 'string', 'max:32'],
+            'gender' => ['nullable', 'in:L,P'],
+            'semester' => ['nullable', 'integer', 'min:1', 'max:14'],
+            'address' => ['nullable', 'string', 'max:255'],
+            'bio' => ['nullable', 'string', 'max:1000'],
+            'photo_file' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,avif', 'max:2048'],
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
             'status' => ['required', 'in:PENDING,ACTIVE,COMPLETED,CANCELLED'],
@@ -165,6 +178,11 @@ class DashboardController extends Controller
         $cvPath = null;
         if ($request->hasFile('cv_file')) {
             $cvPath = $request->file('cv_file')->store('private/pdfs', 'local');
+        }
+
+        $photoPath = null;
+        if ($request->hasFile('photo_file')) {
+            $photoPath = $this->storePhotoAsDataUri($request->file('photo_file'));
         }
 
         $internUser = User::create([
@@ -185,6 +203,12 @@ class DashboardController extends Controller
             'letter_id' => $data['letter_id'] ?? null,
             'mentor_id' => $data['mentor_id'],
             'admission_track' => $data['admission_track'],
+            'photo_path' => $photoPath,
+            'phone' => $data['phone'] ?? null,
+            'gender' => $data['gender'] ?? null,
+            'semester' => $data['semester'] ?? null,
+            'address' => $data['address'] ?? null,
+            'bio' => $data['bio'] ?? null,
             'start_date' => $data['start_date'],
             'end_date' => $data['end_date'],
             'duration_days' => $days,
@@ -417,9 +441,9 @@ class DashboardController extends Controller
 
         $data = $request->validate([
             'intern_id' => ['required', 'exists:intern_profiles,id'],
-            'score_1' => ['required', 'integer', 'min:1', 'max:5'],
-            'score_2' => ['required', 'integer', 'min:1', 'max:5'],
-            'score_3' => ['required', 'integer', 'min:1', 'max:5'],
+            'score_1' => ['required', 'integer', 'min:1', 'max:10'],
+            'score_2' => ['required', 'integer', 'min:1', 'max:10'],
+            'score_3' => ['required', 'integer', 'min:1', 'max:10'],
             'comment_text' => ['required', 'string', 'min:10', 'max:1500'],
         ]);
 
@@ -457,11 +481,11 @@ class DashboardController extends Controller
 
         $overall = (int) round(($data['score_1'] + $data['score_2'] + $data['score_3']) / 3);
 
-        // UI Preview Sentiment classification (graceful local fallback while FastAPI is deferred)
-        $sentiment = $overall >= 4 ? 'POSITIVE' : ($overall === 3 ? 'NEUTRAL' : 'NEGATIVE');
-        $keywords = $overall >= 4
+        // UI Preview Sentiment classification (Skala 1-10: >=8 POSITIVE, 6-7 NEUTRAL, <=5 NEGATIVE)
+        $sentiment = $overall >= 8 ? 'POSITIVE' : ($overall >= 6 ? 'NEUTRAL' : 'NEGATIVE');
+        $keywords = $overall >= 8
             ? ['bimbingan terarah', 'koordinasi baik', 'proyek sesuai target']
-            : ($overall === 3 ? ['cukup baik', 'perlu sinkronisasi jadwal'] : ['perlu peningkatan', 'evaluasi koordinasi']);
+            : ($overall >= 6 ? ['cukup baik', 'perlu sinkronisasi jadwal'] : ['perlu peningkatan', 'evaluasi koordinasi']);
 
         Review::create([
             'intern_id' => $intern->id,
@@ -522,16 +546,163 @@ class DashboardController extends Controller
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
-            'new_password' => ['nullable', 'string', 'min:6'],
+            'phone' => ['nullable', 'string', 'max:32'],
+            'gender' => ['nullable', 'in:L,P'],
+            'semester' => ['nullable', 'integer', 'min:1', 'max:14'],
+            'address' => ['nullable', 'string', 'max:255'],
+            'bio' => ['nullable', 'string', 'max:1000'],
+            'photo_file' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,avif', 'max:2048'],
         ]);
 
-        $updates = ['name' => $data['name']];
+        $user->update(['name' => $data['name']]);
+
+        $meta = [
+            'phone' => $data['phone'] ?? null,
+            'gender' => $data['gender'] ?? null,
+            'address' => $data['address'] ?? null,
+            'bio' => $data['bio'] ?? null,
+        ];
+        if ($request->hasFile('photo_file')) {
+            $meta['photo_path'] = $this->storePhotoAsDataUri($request->file('photo_file'));
+        }
+
+        // Data diri peserta ada di intern_profiles; Super Admin & Pembimbing di users
+        if ($user->isIntern() && $user->internProfile) {
+            $user->internProfile->update($meta + ['semester' => $data['semester'] ?? null]);
+        } else {
+            $user->update($meta);
+        }
+
+        return redirect()->route('dashboard', ['tab' => 'profile'])
+            ->with('status', 'Data diri berhasil diperbarui.');
+    }
+
+    // Email adalah identitas login, jadi mengubahnya (dan kata sandi) wajib konfirmasi sandi saat ini
+    public function updateCredentials(Request $request): RedirectResponse
+    {
+        $user = Auth::user();
+
+        $data = $request->validate([
+            'email' => ['required', 'email', 'max:255', \Illuminate\Validation\Rule::unique('users', 'email')->ignore($user->id)],
+            'current_password' => ['required', 'current_password'],
+            'new_password' => ['nullable', 'string', 'min:8', 'confirmed', 'different:current_password'],
+        ]);
+
+        $updates = ['email' => $data['email']];
         if (! empty($data['new_password'])) {
-            $updates['password'] = Hash::make($data['new_password']);
+            $updates['password'] = $data['new_password'];
         }
         $user->update($updates);
 
         return redirect()->route('dashboard', ['tab' => 'profile'])
-            ->with('status', 'Profil akun berhasil diperbarui.');
+            ->with('status', 'Email dan kata sandi akun berhasil diperbarui.');
+    }
+
+    public function updateSettings(Request $request): RedirectResponse
+    {
+        Auth::user()->update($request->validate([
+            'theme' => ['required', 'in:light,dark,system'],
+            'font_scale' => ['required', 'in:normal,large,xlarge'],
+        ]));
+
+        return redirect()->route('dashboard', ['tab' => 'settings'])
+            ->with('status', 'Pengaturan tampilan disimpan untuk akun Anda.');
+    }
+
+    /**
+     * Manajemen pengguna oleh Super Admin: ubah peran, aktif/nonaktif, reset kata sandi.
+     */
+    public function updateAccount(Request $request, User $account): RedirectResponse
+    {
+        /** @var User $user */
+        $user = Auth::user();
+        abort_unless($user->isSuperAdmin(), 403);
+
+        $data = $request->validate([
+            'action' => ['required', 'in:promote,demote,activate,deactivate,reset_password'],
+        ]);
+
+        $back = redirect()->route('dashboard', ['tab' => 'users']);
+
+        // Juga menjamin selalu tersisa minimal satu Super Admin aktif (pelaku sendiri)
+        if ($account->is($user)) {
+            return $back->withErrors(['account' => 'Anda tidak dapat mengubah peran atau status akun Anda sendiri. Gunakan menu Akun Saya untuk mengganti kata sandi.']);
+        }
+
+        switch ($data['action']) {
+            case 'promote':
+            case 'demote':
+                // Hanya pegawai BPS (punya profil pembimbing) yang bisa naik/turun peran
+                if (! $account->mentorProfile || $account->isIntern()) {
+                    return $back->withErrors(['account' => 'Hanya akun pembimbing BPS yang dapat dijadikan Super Admin atau dikembalikan menjadi pembimbing.']);
+                }
+                if ($data['action'] === 'promote' && $account->mentorProfile->interns()->whereIn('status', ['PENDING', 'ACTIVE'])->exists()) {
+                    return $back->withErrors(['account' => 'Pindahkan dulu peserta bimbingan aktif milik ' . $account->name . ' ke pembimbing lain sebelum menjadikannya Super Admin.']);
+                }
+                $account->update(['role' => $data['action'] === 'promote' ? 'SUPER_ADMIN' : 'MENTOR']);
+                $message = $data['action'] === 'promote'
+                    ? $account->name . ' sekarang menjadi Super Admin.'
+                    : $account->name . ' dikembalikan menjadi Pembimbing.';
+                break;
+
+            case 'reset_password':
+                $temporary = \Illuminate\Support\Str::password(12, symbols: false);
+                $account->update(['password' => $temporary]);
+                $message = 'Kata sandi sementara ' . $account->name . ': ' . $temporary . ' — catat sekarang, hanya ditampilkan sekali.';
+                break;
+
+            default:
+                $account->update(['is_active' => $data['action'] === 'activate']);
+                $message = 'Akun ' . $account->name . ($data['action'] === 'activate' ? ' diaktifkan kembali.' : ' dinonaktifkan dan tidak dapat masuk.');
+        }
+
+        return $back->with('status', $message);
+    }
+
+    public function updateInternMetadata(Request $request, InternProfile $intern): RedirectResponse
+    {
+        /** @var User $user */
+        $user = Auth::user();
+        abort_unless(
+            $user->isSuperAdmin() || $user->isMentor() || ($user->isIntern() && $user->internProfile?->id === $intern->id),
+            403
+        );
+
+        $data = $request->validate([
+            'phone' => ['nullable', 'string', 'max:32'],
+            'gender' => ['nullable', 'in:L,P'],
+            'semester' => ['nullable', 'integer', 'min:1', 'max:14'],
+            'address' => ['nullable', 'string', 'max:255'],
+            'bio' => ['nullable', 'string', 'max:1000'],
+            'photo_file' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,avif', 'max:2048'],
+            'cv_file' => ['nullable', 'file', 'mimes:pdf', 'max:5120'],
+        ]);
+
+        $updates = [
+            'phone' => $data['phone'] ?? null,
+            'gender' => $data['gender'] ?? null,
+            'semester' => $data['semester'] ?? null,
+            'address' => $data['address'] ?? null,
+            'bio' => $data['bio'] ?? null,
+        ];
+
+        if ($request->hasFile('photo_file')) {
+            $updates['photo_path'] = $this->storePhotoAsDataUri($request->file('photo_file'));
+        }
+        if ($request->hasFile('cv_file')) {
+            $updates['cv_file_path'] = $request->file('cv_file')->store('private/pdfs', 'local');
+        }
+
+        $intern->update($updates);
+
+        return redirect()->route('dashboard', ['tab' => $request->input('redirect_tab', 'interns')])
+            ->with('status', 'Biodata & metadata peserta "' . $intern->user->name . '" berhasil diperbarui.');
+    }
+
+    private function storePhotoAsDataUri(\Illuminate\Http\UploadedFile $file): string
+    {
+        // shortcut: menyimpan foto<=2MB sebagai data URI agar bekerja instan tanpa symlink storage:link, pindah ke S3/public disk saat skala >1000 foto
+        $mime = $file->getMimeType() ?: 'image/jpeg';
+        return 'data:' . $mime . ';base64,' . base64_encode((string) file_get_contents($file->getRealPath()));
     }
 }

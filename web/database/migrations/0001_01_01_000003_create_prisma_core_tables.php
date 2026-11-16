@@ -54,6 +54,12 @@ return new class extends Migration
             $table->foreignId('letter_id')->nullable()->constrained('internship_letters')->nullOnDelete();
             $table->foreignId('mentor_id')->nullable()->constrained('mentor_profiles')->nullOnDelete();
             $table->string('admission_track', 32)->default('KAMPUS_MANDIRI')->index(); // KAMPUS_MANDIRI | MAGANGHUB_KEMNAKER
+            $table->longText('photo_path')->nullable(); // data URI, sama seperti users.photo_path
+            $table->string('phone', 32)->nullable();
+            $table->string('gender', 16)->nullable(); // L | P
+            $table->unsignedTinyInteger('semester')->nullable();
+            $table->string('address')->nullable();
+            $table->text('bio')->nullable();
             $table->date('start_date')->index();
             $table->date('end_date')->index();
             $table->unsignedInteger('duration_days')->default(30);
@@ -71,7 +77,7 @@ return new class extends Migration
             $table->foreignId('intern_id')->constrained('intern_profiles')->cascadeOnDelete();
             $table->foreignId('mentor_id')->constrained('mentor_profiles')->cascadeOnDelete();
             $table->string('direction', 32); // MENTOR_TO_INTERN | INTERN_TO_MENTOR
-            $table->unsignedTinyInteger('rating_overall'); // 1..5
+            $table->unsignedTinyInteger('rating_overall'); // 1..10
             $table->jsonb('rubric_scores');
             $table->text('comment_text');
             $table->string('ai_sentiment', 24)->nullable()->index(); // POSITIVE | NEUTRAL | NEGATIVE

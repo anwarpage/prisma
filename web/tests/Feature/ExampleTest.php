@@ -10,12 +10,15 @@ class ExampleTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_public_landing_page_loads(): void
+    public function test_public_marketing_pages_load(): void
     {
-        $this->get('/')
-            ->assertStatus(200)
-            ->assertSee('PRISMA')
-            ->assertSee('BPS Kabupaten Banjar');
+        foreach (['/', '/tentang', '/fitur', '/panduan', '/docs'] as $url) {
+            $this->get($url)
+                ->assertStatus(200)
+                ->assertSee('PRISMA')
+                ->assertSee('BPS Kabupaten Banjar')
+                ->assertSee('>Masuk</a>', false);
+        }
     }
 
     public function test_login_and_authenticated_dashboard_routes_load(): void
