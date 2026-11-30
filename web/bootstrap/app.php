@@ -11,7 +11,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        $middleware->alias([
+            'active' => \App\Http\Middleware\EnsureUserIsActive::class,
+            'workflow' => \App\Http\Middleware\EnforceWorkflowGates::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

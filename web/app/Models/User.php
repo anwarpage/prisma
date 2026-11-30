@@ -13,6 +13,8 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    public const DEFAULT_PASSWORD = 'BpsBanjar2026';
+
     protected $fillable = [
         'name',
         'email',
@@ -20,11 +22,9 @@ class User extends Authenticatable
         'role',
         'sso_id',
         'is_active',
+        'must_change_password',
         'photo_path',
         'phone',
-        'gender',
-        'address',
-        'bio',
         'theme',
         'font_scale',
     ];
@@ -40,7 +40,21 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'must_change_password' => 'boolean',
         ];
+    }
+
+    public function getPhotoUrlAttribute(): ?string
+    {
+        if (! $this->photo_path) {
+            return null;
+        }
+        if (str_starts_with($this->photo_path, 'private/photos/')) {
+            return route('dashboard.photos.show', ['type' => 'user', 'id' => $this->id]);
+        }
+        return str_starts_with($this->photo_path, 'http') || str_starts_with($this->photo_path, 'data:')
+            ? $this->photo_path
+            : asset($this->photo_path);
     }
 
     public function mentorProfile(): HasOne
@@ -66,6 +80,24 @@ class User extends Authenticatable
     public function isIntern(): bool
     {
         return $this->role === 'INTERN';
+    }
+
+    public function isLockedIntern(): bool
+    {
+        return $this->isIntern() && (bool) $this->internProfile?->is_locked;
+    }
+
+    public function needsOnboarding(): bool
+    {
+        if ($this->isIntern()) {
+            return $this->internProfile !== null && $this->internProfile->submitted_at === null && ! $this->internProfile->is_locked;
+        }
+
+        if ($this->isMentor()) {
+            return $this->mentorProfile !== null && $this->mentorProfile->profile_completed_at === null;
+        }
+
+        return false;
     }
 
     public function roleLabel(): string

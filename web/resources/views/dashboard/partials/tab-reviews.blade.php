@@ -1,3 +1,17 @@
+@php
+  // Evaluasi hanya setelah magang dimulai, dan satu kali per arah
+  $started = fn ($i) => in_array($i->stage, ['running', 'alumni'], true);
+  $reviewable = $mySupervisedInterns->filter(fn ($i) => $started($i) && ! $i->reviews->contains('direction', 'MENTOR_TO_INTERN'))->values();
+  $meIntern = $user->internProfile;
+  [$canReview, $reviewBlocked] = match (true) {
+      $user->isMentor() => [$reviewable->isNotEmpty(), 'Semua peserta bimbingan yang sudah mulai magang telah Anda evaluasi.'],
+      $isLockedIntern => [false, 'Masa magang Anda telah selesai. Akun dalam mode baca (arsip) dan tidak dapat mengirim atau mengubah evaluasi.'],
+      ! $meIntern || ! $started($meIntern) => [false, 'Evaluasi bisa diisi setelah magang Anda dimulai.'],
+      ! $meIntern->mentor_id => [false, 'Pembimbing Anda belum ditetapkan.'],
+      $meIntern->reviews->contains('direction', 'INTERN_TO_MENTOR') => [false, 'Anda sudah mengirim evaluasi untuk pembimbing Anda. Isinya terbuka setelah pembimbing juga mengisi.'],
+      default => [true, ''],
+  };
+@endphp
 <div style="display:grid;gap:20px;">
   <div class="db-page-head">
     <div>
@@ -5,15 +19,6 @@
       <p>Ulasan antara peserta dan pembimbing baru terbuka setelah kedua belah pihak mengirimkan penilaian.</p>
     </div>
 
-    <form action="{{ route('dashboard') }}" method="GET" style="display:flex;align-items:center;gap:8px;">
-      <input type="hidden" name="tab" value="reviews">
-      <select name="filter_sentiment" onchange="this.form.submit()" class="db-select" style="width:168px;height:32px;font-size:12px;">
-        <option value="">Semua Sentimen</option>
-        <option value="POSITIVE" {{ request('filter_sentiment') === 'POSITIVE' ? 'selected' : '' }}>Positif</option>
-        <option value="NEUTRAL" {{ request('filter_sentiment') === 'NEUTRAL' ? 'selected' : '' }}>Netral</option>
-        <option value="NEGATIVE" {{ request('filter_sentiment') === 'NEGATIVE' ? 'selected' : '' }}>Perlu Perhatian</option>
-      </select>
-    </form>
   </div>
 
   <div class="db-grid-split">
@@ -26,7 +31,7 @@
               || ($user->isMentor() && $rev->direction === 'MENTOR_TO_INTERN' && $user->mentorProfile?->id === $rev->mentor_id);
           $canReadContent = $rev->isUnlockedFor($user, $pairCount) || $isAuthor;
         @endphp
-        <div class="db-card" data-searchable-row="{{ $rev->intern?->user?->name }} {{ $rev->mentor?->user?->name }} {{ $rev->ai_sentiment }}">
+        <div class="db-card" data-searchable-row="{{ $rev->intern?->user?->name }} {{ $rev->mentor?->user?->name }}">
           <div class="db-card__head">
             <div style="display:flex;align-items:center;gap:10px;">
               <span class="ui-chip">
@@ -45,11 +50,6 @@
                 <span class="ui-chip ui-chip--warn"><span class="ui-dot"></span>Terkunci (1/2)</span>
               @endif
 
-              @if ($rev->ai_sentiment)
-                <span class="ui-chip {{ $rev->ai_sentiment === 'POSITIVE' ? 'ui-chip--ok' : ($rev->ai_sentiment === 'NEGATIVE' ? 'ui-chip--warn' : '') }}">
-                  {{ $rev->ai_sentiment }}
-                </span>
-              @endif
             </div>
           </div>
 
@@ -70,13 +70,6 @@
                 "{{ $rev->comment_text }}"
               </p>
 
-              @if (!empty($rev->ai_keywords))
-                <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                  @foreach ($rev->ai_keywords as $kw)
-                    <span class="ui-chip" style="font-size:11px;">#{{ $kw }}</span>
-                  @endforeach
-                </div>
-              @endif
             @else
               <div style="padding:12px;border-radius:8px;background:var(--u-fill);font-size:12px;color:var(--u-muted);">
                 Ulasan ini masih disegel oleh sistem Blind Review hingga kedua belah pihak menyelesaikan evaluasi.
@@ -106,6 +99,8 @@
           <div style="font-size:13px;color:var(--u-muted);line-height:1.55;">
             Sebagai <strong>Super Admin</strong>, Anda memiliki akses audit penuh terhadap seluruh evaluasi peserta dan pembimbing BPS tanpa pembatasan Blind Review.
           </div>
+        @elseif (! $canReview)
+          <div style="font-size:13px;color:var(--u-muted);line-height:1.55;">{{ $reviewBlocked }}</div>
         @else
           <form action="{{ route('dashboard.reviews.store') }}" method="POST" style="display:grid;gap:14px;">
             @csrf
@@ -119,38 +114,32 @@
               <div class="db-field">
                 <label class="db-label">Pilih Peserta Bimbingan Anda</label>
                 <select name="intern_id" required class="db-select">
-                  @foreach ($mySupervisedInterns as $sup)
+                  @foreach ($reviewable as $sup)
                     <option value="{{ $sup->id }}">{{ $sup->user->name }} ({{ $sup->institution?->canonical_name }})</option>
                   @endforeach
                 </select>
               </div>
             @endif
 
-            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
-              <div class="db-field">
-                <label class="db-label">{{ $user->isIntern() ? 'Bimbingan' : 'Disiplin' }}</label>
-                <select name="score_1" required class="db-select">
-                  @for ($i = 10; $i >= 1; $i--)
-                    <option value="{{ $i }}">{{ $i }} / 10</option>
-                  @endfor
-                </select>
-              </div>
-              <div class="db-field">
-                <label class="db-label">{{ $user->isIntern() ? 'Arahan' : 'Komunikasi' }}</label>
-                <select name="score_2" required class="db-select">
-                  @for ($i = 10; $i >= 1; $i--)
-                    <option value="{{ $i }}">{{ $i }} / 10</option>
-                  @endfor
-                </select>
-              </div>
-              <div class="db-field">
-                <label class="db-label">{{ $user->isIntern() ? 'Fasilitas' : 'Kualitas Proyek' }}</label>
-                <select name="score_3" required class="db-select">
-                  @for ($i = 10; $i >= 1; $i--)
-                    <option value="{{ $i }}">{{ $i }} / 10</option>
-                  @endfor
-                </select>
-              </div>
+            @php
+              $rubricFields = $user->isIntern()
+                  ? ['score_1' => 'Bimbingan', 'score_2' => 'Arahan', 'score_3' => 'Fasilitas']
+                  : ['score_1' => 'Disiplin', 'score_2' => 'Komunikasi', 'score_3' => 'Kualitas Proyek'];
+            @endphp
+            <div style="display:grid;gap:12px;">
+              @foreach ($rubricFields as $fieldName => $fieldLabel)
+                <fieldset class="db-field" style="border:0;padding:0;margin:0;">
+                  <legend class="db-label" style="margin-bottom:5px;">{{ $fieldLabel }} <span style="font-weight:400;color:var(--u-muted);">(skala 1–10)</span></legend>
+                  <div class="db-score-scale">
+                    @for ($i = 1; $i <= 10; $i++)
+                      <label>
+                        <input type="radio" name="{{ $fieldName }}" value="{{ $i }}" @checked((int) old($fieldName, 9) === $i) required>
+                        <span>{{ $i }}</span>
+                      </label>
+                    @endfor
+                  </div>
+                </fieldset>
+              @endforeach
             </div>
 
             <div class="db-field">

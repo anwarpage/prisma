@@ -22,9 +22,14 @@ class InternProfile extends Model
         'photo_path',
         'phone',
         'gender',
+        'birth_place',
+        'birth_date',
         'semester',
         'address',
-        'bio',
+        'emergency_contact_name',
+        'emergency_contact_phone',
+        'supervisor_name',
+        'supervisor_contact',
         'start_date',
         'end_date',
         'duration_days',
@@ -35,17 +40,22 @@ class InternProfile extends Model
         'project_url_or_file',
         'has_project',
         'status',
+        'submitted_at',
+        'project_approved_at',
     ];
 
     protected function casts(): array
     {
         return [
+            'birth_date' => 'date',
             'start_date' => 'date',
             'end_date' => 'date',
             'duration_days' => 'integer',
             'semester' => 'integer',
             'ai_match_score' => 'float',
             'has_project' => 'boolean',
+            'submitted_at' => 'datetime',
+            'project_approved_at' => 'datetime',
         ];
     }
 
@@ -58,6 +68,9 @@ class InternProfile extends Model
     {
         if (! $this->photo_path) {
             return null;
+        }
+        if (str_starts_with($this->photo_path, 'private/photos/')) {
+            return route('dashboard.photos.show', ['type' => 'intern', 'id' => $this->id]);
         }
         return str_starts_with($this->photo_path, 'http') || str_starts_with($this->photo_path, 'data:')
             ? $this->photo_path
@@ -84,14 +97,42 @@ class InternProfile extends Model
         return $this->belongsToMany(InternshipLetter::class, 'intern_letter');
     }
 
-    // Status diisi manual, jadi peserta yang tanggal selesainya sudah lewat dianggap tidak aktif walau belum diubah
+    // Peserta yang belum mengisi periode (baru diundang) tetap dihitung aktif; yang tanggal selesainya lewat tidak
     public function getIsCurrentAttribute(): bool
     {
-        return in_array($this->status, ['PENDING', 'ACTIVE'], true) && (bool) $this->end_date?->gte(today());
+        return in_array($this->status, ['PENDING', 'ACTIVE'], true) && (! $this->end_date || $this->end_date->gte(today()));
+    }
+
+    // Alumni atau dibatalkan tetap bisa login untuk melihat riwayat, tapi semua fitur ubah data dikunci
+    public function getIsLockedAttribute(): bool
+    {
+        return in_array($this->status, ['COMPLETED', 'CANCELLED'], true)
+            || ($this->status === 'ACTIVE' && $this->end_date !== null && $this->end_date->lt(today()));
+    }
+
+    public const STAGES = [
+        'invited' => 'Belum melengkapi data',
+        'verifying' => 'Menunggu verifikasi',
+        'upcoming' => 'Akan mulai',
+        'running' => 'Sedang magang',
+        'alumni' => 'Alumni',
+        'cancelled' => 'Dibatalkan',
+    ];
+
+    /** Tahap alur magang: diundang → melengkapi data → diverifikasi → magang → alumni. */
+    public function getStageAttribute(): string
+    {
+        return match (true) {
+            $this->status === 'CANCELLED' => 'cancelled',
+            $this->status === 'PENDING' => $this->submitted_at ? 'verifying' : 'invited',
+            ! $this->is_current => 'alumni',
+            (bool) $this->start_date?->gt(today()) => 'upcoming',
+            default => 'running',
+        };
     }
 
     /** Data untuk modal detail peserta (dipakai tab Ringkasan, Data Peserta, Kelompok Bimbingan). */
-    public function detailPayload(string $redirectTab): array
+    public function detailPayload(string $redirectTab, bool $canEdit = true): array
     {
         $archive = fn (string $kind, string $type, int $id) => route('dashboard.archives.' . $kind, ['type' => $type, 'id' => $id]);
 
@@ -108,12 +149,19 @@ class InternProfile extends Model
             'division' => $this->mentor?->bps_division ?? '-',
             'period' => ($this->start_date?->format('d M Y') ?? '-') . ' – ' . ($this->end_date?->format('d M Y') ?? '-'),
             'duration_days' => $this->duration_days,
-            'status' => $this->status,
+            'stage' => $this->stage,
+            'status' => self::STAGES[$this->stage],
             'phone' => $this->phone,
             'gender' => $this->gender,
+            'birth_place' => $this->birth_place,
+            'birth_date' => $this->birth_date?->toDateString(),
+            'birth_date_label' => $this->birth_date?->translatedFormat('d F Y'),
             'semester' => $this->semester,
             'address' => $this->address,
-            'bio' => $this->bio,
+            'emergency_contact_name' => $this->emergency_contact_name,
+            'emergency_contact_phone' => $this->emergency_contact_phone,
+            'supervisor_name' => $this->supervisor_name,
+            'supervisor_contact' => $this->supervisor_contact,
             'cv_preview_url' => $this->cv_file_path ? $archive('preview', 'cv', $this->id) : null,
             'cv_download_url' => $this->cv_file_path ? $archive('download', 'cv', $this->id) : null,
             'letters' => $this->letters->map(fn (InternshipLetter $l) => [
@@ -123,6 +171,7 @@ class InternProfile extends Model
             ])->values(),
             'update_url' => route('dashboard.interns.metadata', $this),
             'redirect_tab' => $redirectTab,
+            'can_edit' => $canEdit,
         ];
     }
 

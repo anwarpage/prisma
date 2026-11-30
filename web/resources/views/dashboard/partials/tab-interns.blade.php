@@ -2,24 +2,31 @@
   <div class="db-page-head">
     <div>
       <h1>Data Peserta Magang</h1>
-      <p>Peserta aktif adalah yang berstatus PENDING/ACTIVE dan tanggal selesainya belum lewat; sisanya masuk Alumni & Tidak Aktif.</p>
+      <p>Alur: admin mendaftarkan nama + email → peserta melengkapi data & dokumen → admin memverifikasi periode dan pembimbing → magang → otomatis jadi alumni saat tanggal selesai lewat.</p>
     </div>
+    @if ($user->isSuperAdmin())
     <button type="button" onclick="openModal('modalAddIntern')" class="db-btn db-btn--primary">
       <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-      <span>Tambah Peserta</span>
+      <span>Daftarkan Peserta</span>
     </button>
+    @endif
   </div>
 
   <!-- Aktif / Tidak aktif -->
-  <nav aria-label="Kelompok peserta" style="display:flex;gap:6px;">
-    @foreach (['current' => 'Aktif', 'inactive' => 'Alumni & Tidak Aktif', 'all' => 'Semua'] as $grp => $grpLabel)
-      <a
-        href="{{ route('dashboard', ['tab' => 'interns', 'filter_group' => $grp] + request()->only(['filter_institution', 'filter_track', 'filter_status'])) }}"
-        class="db-btn {{ $internGroup === $grp ? 'db-btn--primary' : '' }}"
-        @if ($internGroup === $grp) aria-current="page" @endif
-      >{{ $grpLabel }}</a>
-    @endforeach
-  </nav>
+  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+    <nav aria-label="Kelompok peserta" class="db-seg-nav">
+      @foreach (['current' => 'Aktif & Calon', 'inactive' => 'Alumni & Dibatalkan', 'all' => 'Semua'] as $grp => $grpLabel)
+        <a
+          href="{{ route('dashboard', ['tab' => 'interns', 'filter_group' => $grp] + request()->only(['filter_institution', 'filter_track', 'filter_status'])) }}"
+          class="{{ $internGroup === $grp ? 'is-active' : '' }}"
+          @if ($internGroup === $grp && ! request('filter_stage')) aria-current="page" @endif
+        >{{ $grpLabel }}</a>
+      @endforeach
+    </nav>
+    @if (request('filter_stage') && isset(\App\Models\InternProfile::STAGES[request('filter_stage')]))
+      <a href="{{ route('dashboard', ['tab' => 'interns', 'filter_group' => $internGroup]) }}" class="db-btn db-btn--primary db-btn--sm" aria-current="page" title="Hapus filter tahap">Tahap: {{ \App\Models\InternProfile::STAGES[request('filter_stage')] }} ✕</a>
+    @endif
+  </div>
 
   <!-- Filter Bar -->
   <form action="{{ route('dashboard') }}" method="GET" class="db-card">
@@ -50,8 +57,8 @@
         <label class="db-label">Status</label>
         <select name="filter_status" class="db-select">
           <option value="">Semua Status</option>
-          @foreach (['ACTIVE', 'COMPLETED', 'PENDING', 'CANCELLED'] as $st)
-            <option value="{{ $st }}" {{ request('filter_status') === $st ? 'selected' : '' }}>{{ $st }}</option>
+          @foreach (['ACTIVE' => 'Aktif', 'COMPLETED' => 'Selesai', 'PENDING' => 'Menunggu', 'CANCELLED' => 'Dibatalkan'] as $st => $stLabel)
+            <option value="{{ $st }}" {{ request('filter_status') === $st ? 'selected' : '' }}>{{ $stLabel }}</option>
           @endforeach
         </select>
       </div>
@@ -82,15 +89,15 @@
           @forelse ($interns as $intern)
             @php
               $internInitials = collect(explode(' ', $intern->user->name))->map(fn ($w) => mb_substr($w, 0, 1))->take(2)->implode('');
-              $internDetailPayload = $intern->detailPayload('interns');
+              $internDetailPayload = $intern->detailPayload('interns', $user->isSuperAdmin() || $intern->mentor_id === $user->mentorProfile?->id);
             @endphp
             <tr data-searchable-row="{{ $intern->user->name }} {{ $intern->nim_nisn }} {{ $intern->phone }} {{ $intern->institution?->canonical_name }} {{ $intern->major?->canonical_name }} {{ $intern->mentor?->bps_division }}">
               <td>
                 <div style="display:flex;align-items:center;gap:10px;">
                   @if ($intern->photo_url)
-                    <img src="{{ $intern->photo_url }}" alt="{{ $intern->user->name }}" style="width:36px;height:36px;border-radius:9px;object-fit:cover;border:1px solid var(--u-line);flex-shrink:0;">
+                    <img src="{{ $intern->photo_url }}" alt="{{ $intern->user->name }}" onclick="openPhotoLightbox(this.src, this.alt)" title="Klik untuk memperbesar" style="width:44px;height:44px;border-radius:10px;object-fit:cover;border:1px solid var(--u-line);cursor:zoom-in;flex-shrink:0;">
                   @else
-                    <span class="ui-avatar" style="width:36px;height:36px;font-size:12px;border-radius:9px;flex-shrink:0;">{{ $internInitials }}</span>
+                    <span class="ui-avatar" style="width:44px;height:44px;font-size:13px;border-radius:10px;flex-shrink:0;">{{ $internInitials }}</span>
                   @endif
                   <div style="min-width:0;">
                     <button
@@ -137,8 +144,12 @@
                 @endif
               </td>
               <td style="font-variant-numeric:tabular-nums;white-space:nowrap;">
-                <div>{{ $intern->start_date?->format('d M Y') }} – {{ $intern->end_date?->format('d M Y') }}</div>
-                <div style="font-size:12px;color:var(--u-muted);">{{ $intern->duration_days }} hari</div>
+                @if ($intern->start_date)
+                  <div>{{ $intern->start_date->format('d M Y') }} – {{ $intern->end_date->format('d M Y') }}</div>
+                  <div style="font-size:12px;color:var(--u-muted);">{{ $intern->duration_days }} hari{{ $intern->stage === 'verifying' ? ' · usulan peserta' : '' }}</div>
+                @else
+                  <span style="font-size:12px;color:var(--u-muted);">Belum diisi peserta</span>
+                @endif
               </td>
               <td>
                 <div style="display:flex;flex-wrap:wrap;gap:6px;">
@@ -175,15 +186,41 @@
                 </div>
               </td>
               <td>
-                <form action="{{ route('dashboard.interns.status', $intern) }}" method="POST" style="display:flex;align-items:center;gap:6px;">
-                  @csrf
-                  @method('PATCH')
-                  <select name="status" onchange="this.form.submit()" class="db-select" style="height:28px;font-size:12px;width:122px;">
-                    @foreach (['PENDING', 'ACTIVE', 'COMPLETED', 'CANCELLED'] as $st)
-                      <option value="{{ $st }}" {{ $intern->status === $st ? 'selected' : '' }}>{{ $st }}</option>
-                    @endforeach
-                  </select>
-                </form>
+                @php
+                  $stageTone = ['running' => 'ui-chip--ok', 'alumni' => 'ui-chip--accent', 'verifying' => 'ui-chip--warn', 'invited' => 'ui-chip--warn'][$intern->stage] ?? '';
+                  $mentorReview = $intern->reviews->firstWhere('direction', 'MENTOR_TO_INTERN');
+                @endphp
+                <div style="display:grid;gap:6px;justify-items:start;">
+                  <span class="ui-chip {{ $stageTone }}"><span class="ui-dot"></span>{{ \App\Models\InternProfile::STAGES[$intern->stage] }}</span>
+                  @if ($intern->stage === 'alumni')
+                    <span style="font-size:11.5px;color:var(--u-muted);line-height:1.4;">
+                      Nilai {{ $mentorReview && $user->isSuperAdmin() ? $mentorReview->score_overall . '/10' : '–' }} · Evaluasi {{ $intern->reviews->count() }}/2
+                      @if ($intern->has_project)<br>Proyek {{ $intern->project_approved_at ? 'disetujui' : ($intern->project_title ? 'belum disetujui' : 'tidak diisi') }}@endif
+                    </span>
+                  @endif
+                  @if ($user->isSuperAdmin())
+                    @if ($intern->stage === 'verifying')
+                      <button type="button" class="db-btn db-btn--primary db-btn--sm" onclick="openVerifyModal({{ Js::from([
+                        'url' => route('dashboard.interns.verify', $intern),
+                        'name' => $intern->user->name,
+                        'start' => $intern->start_date?->toDateString(),
+                        'end' => $intern->end_date?->toDateString(),
+                        'mentor' => $intern->mentor_id,
+                      ]) }})">Verifikasi</button>
+                    @endif
+                    @if ($intern->stage !== 'invited' && $intern->stage !== 'verifying')
+                      <form action="{{ route('dashboard.interns.status', $intern) }}" method="POST">
+                        @csrf
+                        @method('PATCH')
+                        <select aria-label="Ubah status {{ $intern->user->name }}" name="status" onchange="this.form.submit()" class="db-select" style="height:28px;font-size:12px;width:132px;">
+                          @foreach (['ACTIVE' => 'Aktif', 'COMPLETED' => 'Selesai', 'CANCELLED' => 'Dibatalkan'] as $st => $stLabel)
+                            <option value="{{ $st }}" @selected($intern->status === $st)>{{ $stLabel }}</option>
+                          @endforeach
+                        </select>
+                      </form>
+                    @endif
+                  @endif
+                </div>
               </td>
             </tr>
           @empty

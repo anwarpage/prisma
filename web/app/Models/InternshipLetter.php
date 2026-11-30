@@ -8,7 +8,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class InternshipLetter extends Model
 {
-    public const TYPES = ['PENGAJUAN' => 'Surat Pengajuan', 'PENERIMAAN' => 'Surat Penerimaan'];
+    public const TYPES = [
+        'PENGAJUAN' => 'Surat Pengajuan',
+        'PENERIMAAN' => 'Surat Penerimaan',
+        'SELESAI' => 'Surat Keterangan Selesai',
+        'LAINNYA' => 'Dokumen Lainnya',
+    ];
 
     protected $fillable = [
         'letter_number',

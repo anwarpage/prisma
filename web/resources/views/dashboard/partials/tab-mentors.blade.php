@@ -1,5 +1,5 @@
 @php
-  $unassignedInterns = $allInterns->where('is_current', true)->whereNull('mentor_id');
+  $unassignedInterns = $allInterns->where('is_current', true)->whereNull('mentor_id')->where('stage', '!=', 'invited');
 @endphp
 
 <div style="display:grid;gap:20px;">
@@ -86,16 +86,29 @@
       @php
         $pct = $m->max_quota > 0 ? min(100, round(($m->active_interns_count / $m->max_quota) * 100)) : 0;
         $sisa = max(0, $m->max_quota - $m->active_interns_count);
+        $mInitials = collect(explode(' ', $m->user->name))->map(fn ($w) => mb_substr($w, 0, 1))->take(2)->implode('');
       @endphp
-      <div class="db-card" data-searchable-row="{{ $m->user->name }} {{ $m->nip }} {{ $m->bps_division }}">
+      <div class="db-card" data-searchable-row="{{ $m->user->name }} {{ $m->nip }} {{ $m->bps_division }} {{ $m->position }} {{ $m->last_education }}">
         <div class="db-card__head">
-          <div>
-            <div style="display:flex;align-items:center;gap:8px;">
-              <span class="ui-chip">Fungsi {{ $m->bps_division }}</span>
-              <h2 class="db-card__title">{{ $m->user->name }}</h2>
-            </div>
-            <div class="db-card__sub" style="font-family:var(--font-mono);margin-top:4px;">
-              NIP {{ $m->nip }} · {{ $m->user->email }}
+          <div style="display:flex;align-items:flex-start;gap:12px;min-width:0;">
+            @if ($m->user->photo_url)
+              <img src="{{ $m->user->photo_url }}" alt="{{ $m->user->name }}" onclick="openPhotoLightbox(this.src, this.alt)" title="Klik untuk memperbesar" style="width:48px;height:48px;border-radius:11px;object-fit:cover;border:1px solid var(--u-line);cursor:zoom-in;flex-shrink:0;">
+            @else
+              <span class="ui-avatar" style="width:48px;height:48px;font-size:15px;border-radius:11px;flex-shrink:0;">{{ $mInitials }}</span>
+            @endif
+            <div style="min-width:0;">
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+                <span class="ui-chip">Fungsi {{ $m->bps_division }}</span>
+                <button
+                  type="button"
+                  onclick="openMentorDetailModal({{ Js::from($m->detailPayload()) }})"
+                  class="db-card__title"
+                  style="border:0;background:transparent;padding:0;color:var(--p-accent);cursor:pointer;text-align:left;"
+                >{{ $m->user->name }}</button>
+              </div>
+              <div class="db-card__sub" style="margin-top:3px;">
+                @if ($m->position){{ $m->position }} · @endif<span style="font-family:var(--font-mono);">NIP {{ $m->nip }}</span>{{ $m->user->phone ? ' · ' . $m->user->phone : '' }}
+              </div>
             </div>
           </div>
 
@@ -107,7 +120,7 @@
             @endif
 
             @if ($user->isSuperAdmin())
-              <form action="{{ route('dashboard.mentors.destroy', $m) }}" method="POST" onsubmit="return confirm('Hapus akun pembimbing ini? Peserta di bawahnya akan otomatis dilepas tanpa menghapus data peserta.')">
+              <form action="{{ route('dashboard.mentors.destroy', $m) }}" method="POST" onsubmit="return openConfirmModal(this, 'Hapus akun pembimbing ini? Peserta di bawahnya akan otomatis dilepas tanpa menghapus data peserta.', true)">
                 @csrf
                 @method('DELETE')
                 <input type="hidden" name="redirect_tab" value="mentors">
@@ -127,6 +140,14 @@
             <div class="db-bar"><span style="width:{{ $pct }}%"></span></div>
           </div>
 
+          @if (! empty($m->expertise_tags))
+            <div style="display:flex;flex-wrap:wrap;gap:5px;">
+              @foreach ($m->expertise_tags as $tag)
+                <span class="ui-chip" style="font-size:11px;">{{ $tag }}</span>
+              @endforeach
+            </div>
+          @endif
+
           <!-- Grouped Interns List under this Mentor -->
           <div style="border-top:1px solid var(--u-line);padding-top:12px;">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
@@ -145,14 +166,21 @@
                 @foreach ($m->interns as $member)
                   @php
                     $memInitials = collect(explode(' ', $member->user->name))->map(fn ($w) => mb_substr($w, 0, 1))->take(2)->implode('');
-                    $memPayload = $member->detailPayload('mentors');
+                    $memPayload = $member->detailPayload('mentors', $user->isSuperAdmin() || $member->mentor_id === $user->mentorProfile?->id);
+                    [$memStatusLabel, $memStatusTone] = match ($member->status) {
+                        'ACTIVE' => ['Aktif', 'ui-chip--ok'],
+                        'COMPLETED' => ['Selesai', 'ui-chip--accent'],
+                        'PENDING' => ['Menunggu', 'ui-chip--warn'],
+                        'CANCELLED' => ['Dibatalkan', ''],
+                        default => [$member->status, ''],
+                    };
                   @endphp
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;border:1px solid var(--u-line-soft);background:var(--u-fill);">
                     <div style="display:flex;align-items:center;gap:9px;min-width:0;">
                       @if ($member->photo_url)
-                        <img src="{{ $member->photo_url }}" alt="{{ $member->user->name }}" style="width:32px;height:32px;border-radius:8px;object-fit:cover;border:1px solid var(--u-line);flex-shrink:0;">
+                        <img src="{{ $member->photo_url }}" alt="{{ $member->user->name }}" onclick="openPhotoLightbox(this.src, this.alt)" title="Klik untuk memperbesar" style="width:38px;height:38px;border-radius:9px;object-fit:cover;border:1px solid var(--u-line);cursor:zoom-in;flex-shrink:0;">
                       @else
-                        <span class="ui-avatar" style="width:32px;height:32px;font-size:11px;border-radius:8px;flex-shrink:0;">{{ $memInitials }}</span>
+                        <span class="ui-avatar" style="width:38px;height:38px;font-size:12px;border-radius:9px;flex-shrink:0;">{{ $memInitials }}</span>
                       @endif
                       <div style="min-width:0;">
                         <button
@@ -161,7 +189,7 @@
                           style="border:0;background:transparent;padding:0;font:500 13px/1.25 var(--font-text);color:var(--p-accent);cursor:pointer;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;max-width:100%;"
                         >{{ $member->user->name }}</button>
                         <div style="font-size:11.5px;color:var(--u-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                          {{ $member->institution?->canonical_name }} · {{ $member->status }}
+                          {{ $member->institution?->canonical_name }} · {{ $memStatusLabel }}
                         </div>
                       </div>
                     </div>
@@ -176,7 +204,7 @@
                         </button>
                       </form>
                     @else
-                      <span class="ui-chip" style="font-size:11px;">{{ $member->status }}</span>
+                      <span class="ui-chip {{ $memStatusTone }}" style="font-size:11px;">{{ $memStatusLabel }}</span>
                     @endif
                   </div>
                 @endforeach

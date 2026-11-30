@@ -33,7 +33,7 @@
     <div class="db-card__head">
       <div>
         <h2 class="db-card__title">Pengguna & Hak Akses</h2>
-        <div class="db-card__sub">Akun baru dibuat dengan kata sandi default "password" — minta pemiliknya segera menggantinya di Akun Saya.</div>
+        <div class="db-card__sub">Akun baru mendapat kata sandi sementara acak yang hanya tampil sekali di layar. Pemilik akun bisa menggantinya di Akun Saya.</div>
       </div>
     </div>
     <div class="db-table-wrap">
@@ -49,10 +49,23 @@
         </thead>
         <tbody>
           @foreach ($accounts as $acc)
+            @php
+              $accPhoto = $acc->isIntern() ? $acc->internProfile?->photo_url : $acc->photo_url;
+              $accInitials = collect(explode(' ', $acc->name))->map(fn ($w) => mb_substr($w, 0, 1))->take(2)->implode('');
+            @endphp
             <tr data-searchable-row="{{ $acc->name }} {{ $acc->email }} {{ $roleLabels[$acc->role] ?? $acc->role }}">
               <td>
-                <div style="font-weight:500;">{{ $acc->name }}@if ($acc->is($user)) <span style="color:var(--u-muted);font-weight:400;">(Anda)</span>@endif</div>
-                <div style="font-size:12px;color:var(--u-muted);">{{ $acc->email }}</div>
+                <div style="display:flex;align-items:center;gap:10px;">
+                  @if ($accPhoto)
+                    <img src="{{ $accPhoto }}" alt="{{ $acc->name }}" onclick="openPhotoLightbox(this.src, this.alt)" title="Klik untuk memperbesar" style="width:40px;height:40px;border-radius:10px;object-fit:cover;border:1px solid var(--u-line);cursor:zoom-in;flex-shrink:0;">
+                  @else
+                    <span class="ui-avatar" style="width:40px;height:40px;font-size:12px;border-radius:10px;flex-shrink:0;">{{ $accInitials }}</span>
+                  @endif
+                  <div style="min-width:0;">
+                    <div style="font-weight:500;">{{ $acc->name }}@if ($acc->is($user)) <span style="color:var(--u-muted);font-weight:400;">(Anda)</span>@endif</div>
+                    <div style="font-size:12px;color:var(--u-muted);">{{ $acc->email }}</div>
+                  </div>
+                </div>
               </td>
               <td><span class="ui-chip">{{ $roleLabels[$acc->role] ?? $acc->role }}</span></td>
               <td style="font-size:12px;color:var(--u-muted);">
@@ -77,13 +90,13 @@
                     @csrf
                     @method('PATCH')
                     @if ($acc->mentorProfile && $acc->isMentor())
-                      <button type="submit" name="action" value="promote" class="db-btn db-btn--sm" data-confirm="Jadikan {{ $acc->name }} Super Admin? Ia akan mendapat akses penuh ke seluruh data dan pengaturan." onclick="return confirm(this.dataset.confirm)">Jadikan Super Admin</button>
+                      <button type="submit" name="action" value="promote" class="db-btn db-btn--sm" data-confirm="Jadikan {{ $acc->name }} Super Admin? Ia akan mendapat akses penuh ke seluruh data dan pengaturan." onclick="return openConfirmModal(this, this.dataset.confirm, false)">Jadikan Super Admin</button>
                     @elseif ($acc->mentorProfile && $acc->isSuperAdmin())
-                      <button type="submit" name="action" value="demote" class="db-btn db-btn--sm" data-confirm="Kembalikan {{ $acc->name }} menjadi Pembimbing?" onclick="return confirm(this.dataset.confirm)">Jadikan Pembimbing</button>
+                      <button type="submit" name="action" value="demote" class="db-btn db-btn--sm" data-confirm="Kembalikan {{ $acc->name }} menjadi Pembimbing?" onclick="return openConfirmModal(this, this.dataset.confirm, false)">Jadikan Pembimbing</button>
                     @endif
-                    <button type="submit" name="action" value="reset_password" class="db-btn db-btn--sm" data-confirm="Reset kata sandi {{ $acc->name }}? Kata sandi lama langsung tidak berlaku." onclick="return confirm(this.dataset.confirm)">Reset Sandi</button>
+                    <button type="submit" name="action" value="reset_password" class="db-btn db-btn--sm" data-confirm="Reset kata sandi {{ $acc->name }}? Kata sandi lama langsung tidak berlaku." onclick="return openConfirmModal(this, this.dataset.confirm, false)">Reset Sandi</button>
                     @if ($acc->is_active)
-                      <button type="submit" name="action" value="deactivate" class="db-btn db-btn--danger db-btn--sm" data-confirm="Nonaktifkan akun {{ $acc->name }}? Ia tidak akan bisa masuk sampai diaktifkan kembali." onclick="return confirm(this.dataset.confirm)">Nonaktifkan</button>
+                      <button type="submit" name="action" value="deactivate" class="db-btn db-btn--danger db-btn--sm" data-confirm="Nonaktifkan akun {{ $acc->name }}? Ia tidak akan bisa masuk sampai diaktifkan kembali." onclick="return openConfirmModal(this, this.dataset.confirm, true)">Nonaktifkan</button>
                     @else
                       <button type="submit" name="action" value="activate" class="db-btn db-btn--sm">Aktifkan</button>
                     @endif

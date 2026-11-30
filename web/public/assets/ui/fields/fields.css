@@ -1,0 +1,78 @@
+/* fields: dropdown, saran isian (autocomplete), dan kalender untuk form dashboard. Dipasang oleh fields.js
+   di atas <select class="db-select">, <input data-suggest>, dan <input type="date">; elemen aslinya tetap
+   mengirim nilai form. Kalender memakai tata letak .ui-cal__* dari ui/calendar. Warna dari token --p-*. */
+.fx-vh { position: absolute !important; left: 0; bottom: 0; width: 1px; height: 1px; margin: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+.fx-sel, .fx-date { position: relative; display: block; min-width: 0; }
+.fx-sel.is-inline, .fx-date.is-inline { display: inline-block; vertical-align: middle; }
+
+.fx-sel__btn { display: flex; align-items: center; gap: 8px; text-align: left; cursor: pointer; appearance: none; }
+.fx-sel__btn > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-sel__btn.is-placeholder > span, .fx-date__input::placeholder { color: var(--p-muted); }
+.fx-sel__btn:disabled { opacity: .55; cursor: not-allowed; }
+.fx-ico { flex: none; width: 14px; height: 14px; color: var(--p-muted); transition: transform 160ms ease; }
+.fx-sel__btn[aria-expanded="true"] .fx-ico { transform: rotate(180deg); }
+.fx-sel__btn:focus-visible, .fx-date__input:focus-visible, [data-suggest]:focus-visible { outline: none; border-color: var(--p-accent); }
+:is(.fx-sel__btn, .fx-date__input, [data-suggest])[aria-expanded="true"] {
+  border-color: var(--p-accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--p-accent) 16%, transparent);
+}
+
+.fx-date__input { padding-right: 32px; cursor: pointer; caret-color: transparent; }
+.fx-date > .fx-ico { position: absolute; right: 10px; top: 50%; margin-top: -7px; pointer-events: none; }
+
+/* Panel melayang: ditempel ke <body> agar tidak terpotong tabel/modal; ikut skala huruf dashboard */
+.fx-pop {
+  position: fixed; z-index: 1000; zoom: var(--db-zoom, 1); max-width: calc(100vw - 16px);
+  background: var(--p-surface); color: var(--p-ink);
+  border: 1px solid color-mix(in oklab, var(--p-ink) 12%, transparent); border-radius: 10px;
+  box-shadow: 0 16px 36px -10px rgb(2 6 23 / .28), 0 2px 6px rgb(2 6 23 / .08);
+  font: 400 13px/1.4 var(--font-text); overflow: hidden;
+  animation: fx-in 140ms cubic-bezier(.2, .8, .2, 1);
+}
+.fx-pop.is-up { animation-name: fx-in-up; }
+@keyframes fx-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+@keyframes fx-in-up { from { opacity: 0; transform: translateY(4px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) { .fx-pop { animation: none; } .fx-ico { transition: none; } }
+
+.fx-pop__search { display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 38px; border-bottom: 1px solid color-mix(in oklab, var(--p-ink) 9%, transparent); }
+.fx-pop__search input { flex: 1; min-width: 0; height: 100%; border: 0; padding: 0; background: none; color: inherit; font: inherit; outline: none; }
+.fx-list { list-style: none; margin: 0; padding: 4px; max-height: 288px; overflow: auto; overscroll-behavior: contain; }
+.fx-opt { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 6px; cursor: pointer; }
+.fx-opt.is-active { background: color-mix(in oklab, var(--p-ink) 6%, var(--p-surface)); }
+.fx-opt[aria-selected="true"] { color: var(--p-accent); font-weight: 500; }
+.fx-opt[aria-disabled="true"] { opacity: .45; cursor: default; }
+.fx-opt .fx-ico { margin-left: auto; color: var(--p-accent); visibility: hidden; }
+.fx-opt[aria-selected="true"] .fx-ico { visibility: visible; }
+.fx-opt__text { display: grid; min-width: 0; }
+.fx-opt__text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-opt__sub { font-size: 11.5px; color: var(--p-muted); font-weight: 400; }
+.fx-opt mark { background: none; color: var(--p-accent); font-weight: 600; }
+.fx-opt--free { margin-top: 4px; border-top: 1px dashed color-mix(in oklab, var(--p-ink) 14%, transparent); border-radius: 0 0 6px 6px; }
+.fx-empty { padding: 10px 12px; color: var(--p-muted); }
+
+/* Kalender */
+.fx-cal { width: 288px; }
+.fx-cal .ui-cal__head { height: 48px; padding: 0 8px 0 10px; }
+.fx-cal button:not(.db-btn) { appearance: none; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.fx-cal__title { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 8px; border-radius: 6px; font-size: 14px !important; font-weight: 500 !important; }
+.fx-cal__title span { color: var(--p-muted); font-weight: 400; }
+.fx-cal :is(.fx-cal__title, .ui-cal__nav):hover { background: color-mix(in oklab, var(--p-ink) 6%, var(--p-surface)); }
+.fx-cal .ui-cal__nav { color: var(--p-muted); border-radius: 6px; }
+.fx-cal .ui-cal__dow span { font-size: 11.5px; color: var(--p-muted); }
+.fx-cal .ui-cal__days { padding-bottom: 8px; }
+.fx-cal .ui-cal__d { height: 36px; padding: 0; }
+.fx-cal .ui-cal__d b { transition: background-color 120ms ease; }
+.fx-cal .ui-cal__d.is-out { color: color-mix(in oklab, var(--p-muted) 70%, var(--p-surface)); }
+.fx-cal .ui-cal__d:not(:disabled):hover b { background: color-mix(in oklab, var(--p-ink) 7%, var(--p-surface)); }
+.fx-cal .ui-cal__d:disabled { opacity: .3; cursor: not-allowed; }
+.fx-cal .ui-cal__d:focus-visible { outline: none; }
+.fx-cal .ui-cal__d:focus-visible b { box-shadow: 0 0 0 2px var(--p-accent); }
+.fx-cal .ui-cal__d.is-today b { color: var(--p-accent); font-weight: 600; }
+.fx-cal .ui-cal__d.is-today b::after { background: var(--p-accent); }
+.fx-cal .ui-cal__d.is-sel b, .fx-cal .ui-cal__d.is-sel:hover b { background: var(--p-accent); color: var(--p-accent-ink); font-weight: 600; }
+.fx-cal .ui-cal__d.is-sel b::after { background: var(--p-accent-ink); }
+.fx-cal__months { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 4px 12px 12px; }
+.fx-cal__months button { height: 40px; border-radius: 8px; }
+.fx-cal__months button:hover { background: color-mix(in oklab, var(--p-ink) 6%, var(--p-surface)); }
+.fx-cal__months .is-sel { background: var(--p-accent) !important; color: var(--p-accent-ink) !important; font-weight: 600; }
+.fx-cal__foot { display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; border-top: 1px solid color-mix(in oklab, var(--p-ink) 9%, transparent); }

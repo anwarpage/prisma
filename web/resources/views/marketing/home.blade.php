@@ -11,7 +11,18 @@
   <section class="hero hero--centred" data-enter aria-labelledby="hero-h">
     <div class="wrap"><div class="hero-text">
       <div class="hero__c">
-        <a class="pill" href="{{ route('panduan') }}"><span class="tri" aria-hidden="true"><i></i><i></i><i></i></span><span>BPS Kabupaten Banjar</span><span class="muted">2 jalur magang</span></a>
+        <a class="proof-badge" href="#testimoni">
+          <span class="proof-badge__avatars" aria-hidden="true">
+            <img src="{{ asset('assets/avatars/intern-kaspul.jpg') }}" alt="" width="32" height="32">
+            <img src="{{ asset('assets/avatars/intern-nadia.jpg') }}" alt="" width="32" height="32">
+            <img src="{{ asset('assets/avatars/intern-fauzil.jpg') }}" alt="" width="32" height="32">
+            <img src="{{ asset('assets/avatars/intern-rizky.jpg') }}" alt="" width="32" height="32">
+          </span>
+          <span class="proof-badge__text">
+            <b>Puluhan mahasiswa &amp; siswa</b>
+            <span>telah magang di BPS Kabupaten Banjar</span>
+          </span>
+        </a>
         <h1 id="hero-h">Sistem magang internal BPS Kabupaten Banjar</h1>
         <p class="hero__lead">Biodata peserta, arsip surat PDF, kuota 6 fungsi, dan evaluasi dua arah untuk Jalur Kampus dan Maganghub Kemnaker, dalam satu panel.</p>
         <div class="btn-row">
@@ -97,6 +108,61 @@
           <p>Melengkapi biodata, mengunggah proyek, dan menilai mentor pembimbingnya.</p>
           <div class="il-frame il-frame--orange">@include('marketing.il.role-peserta')</div>
         </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="testimoni" aria-labelledby="testimoni-h">
+    <div class="wrap">
+      <div class="section-head section-head--row">
+        <div><h2 id="testimoni-h">Apa kata mereka tentang magang di BPS Banjar</h2></div>
+        <a class="link" href="{{ route('panduan') }}">Baca alur magang</a>
+      </div>
+      <div class="grid testi-grid">
+        <figure class="testi-item span-6">
+          <span class="il-badge il-badge--green">IPDS &middot; Jalur Kampus</span>
+          <blockquote class="testi-item__quote">&ldquo;Arahan arsitektur database dan alur bisnis BPS jelas, diskusi sprint pun responsif.&rdquo;</blockquote>
+          <div class="person testi-item__person">
+            <img src="{{ asset('assets/avatars/intern-kaspul.jpg') }}" alt="M. Kaspul Anwar" width="44" height="44" loading="lazy">
+            <div class="person__meta">
+              <b>M. Kaspul Anwar</b>
+              <span>Teknologi Informasi &middot; ULM</span>
+            </div>
+          </div>
+        </figure>
+        <figure class="testi-item span-6">
+          <span class="il-badge il-badge--orange">Produksi &middot; Maganghub</span>
+          <blockquote class="testi-item__quote">&ldquo;Magang di Fungsi Produksi terarah dan menambah wawasan statistik pertanian secara langsung.&rdquo;</blockquote>
+          <div class="person testi-item__person">
+            <img src="{{ asset('assets/avatars/intern-rizky.jpg') }}" alt="Muhammad Rizky Pratama" width="44" height="44" loading="lazy">
+            <div class="person__meta">
+              <b>Muhammad Rizky Pratama</b>
+              <span>Teknik Informatika &middot; POLIBAN</span>
+            </div>
+          </div>
+        </figure>
+        <figure class="testi-item span-6">
+          <span class="il-badge il-badge--green">IPDS &middot; Jalur Kampus</span>
+          <blockquote class="testi-item__quote">&ldquo;Mentor suportif memberi masukan UI/UX standar visual BPS sampai proyek siap dipakai.&rdquo;</blockquote>
+          <div class="person testi-item__person">
+            <img src="{{ asset('assets/avatars/intern-fauzil.jpg') }}" alt="Achmad Fauzil Adhiem" width="44" height="44" loading="lazy">
+            <div class="person__meta">
+              <b>Achmad Fauzil Adhiem</b>
+              <span>Teknologi Informasi &middot; ULM</span>
+            </div>
+          </div>
+        </figure>
+        <figure class="testi-item span-6">
+          <span class="il-badge il-badge--blue">Sosial &middot; Jalur Kampus</span>
+          <blockquote class="testi-item__quote">&ldquo;Bimbingan analisis Susenas membantu saya mengolah tabulasi indikator sosial daerah dengan akurat.&rdquo;</blockquote>
+          <div class="person testi-item__person">
+            <img src="{{ asset('assets/avatars/intern-nadia.jpg') }}" alt="Nadia Putri Azzahra" width="44" height="44" loading="lazy">
+            <div class="person__meta">
+              <b>Nadia Putri Azzahra</b>
+              <span>Statistika &middot; ULM</span>
+            </div>
+          </div>
+        </figure>
       </div>
     </div>
   </section>

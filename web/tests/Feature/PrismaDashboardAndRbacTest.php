@@ -55,8 +55,8 @@ class PrismaDashboardAndRbacTest extends TestCase
 
         $dash = $this->get('/dashboard');
         $dash->assertStatus(200);
-        $dash->assertSee('sidebarSearchInput', false);
-        $dash->assertSee('breadcrumbCurrent', false);
+        $dash->assertSee('topSearchInput', false);
+        $dash->assertDontSee('db-nav-group__chev', false);
         $dash->assertSee('bps.avif', false);
     }
 
@@ -110,16 +110,23 @@ class PrismaDashboardAndRbacTest extends TestCase
         $this->actingAs($superAdmin)->patch(route('dashboard.interns.metadata', $kaspulIntern), [
             'phone' => '0811-9988-7766',
             'gender' => 'L',
+            'birth_place' => 'Banjarbaru',
+            'birth_date' => '2005-03-14',
             'semester' => 7,
             'address' => 'Jl. Mistar Cokrokusumo, Banjarbaru',
-            'bio' => 'Lead Backend Architect PRISMA BPS',
+            'emergency_contact_name' => 'H. Syamsuddin (Ayah)',
+            'emergency_contact_phone' => '0812-0000-1111',
+            'supervisor_name' => 'Dr. Yuslena Sari',
+            'supervisor_contact' => '0813-0000-2222',
             'redirect_tab' => 'interns',
         ])->assertRedirect(route('dashboard', ['tab' => 'interns']));
 
         $kaspulIntern->refresh();
         $this->assertSame('0811-9988-7766', $kaspulIntern->phone);
         $this->assertSame(7, $kaspulIntern->semester);
-        $this->assertSame('Lead Backend Architect PRISMA BPS', $kaspulIntern->bio);
+        $this->assertSame('Banjarbaru', $kaspulIntern->birth_place);
+        $this->assertSame('0812-0000-1111', $kaspulIntern->emergency_contact_phone);
+        $this->assertSame('Dr. Yuslena Sari', $kaspulIntern->supervisor_name);
     }
 
     public function test_protected_archive_download_enforces_role_security(): void
@@ -152,18 +159,16 @@ class PrismaDashboardAndRbacTest extends TestCase
         $superAdmin = User::where('email', 'kepala.banjar@bps.go.id')->firstOrFail();
         $kaspulIntern = InternProfile::whereHas('user', fn ($q) => $q->where('email', 'kaspul.anwar@mhs.ulm.ac.id'))->firstOrFail();
 
-        // 1. Super Admin adds a new Mentor account
+        // 1. Super Admin adds a new Mentor account (cukup nama + email; pembimbing melengkapi sendiri)
         $this->actingAs($superAdmin)->post(route('dashboard.mentors.store'), [
             'name' => 'Rahmat Hidayat, SST.',
             'email' => 'rahmat.hidayat@bps.go.id',
-            'nip' => '199608122019121009',
-            'bps_division' => 'IPDS',
-            'max_quota' => 5,
-            'expertise_raw' => 'Data Engineering, Laravel',
         ])->assertRedirect();
 
         $newMentorUser = User::where('email', 'rahmat.hidayat@bps.go.id')->firstOrFail();
         $this->assertNotNull($newMentorUser->mentorProfile);
+        $this->assertTrue($newMentorUser->must_change_password);
+        $this->assertTrue($newMentorUser->needsOnboarding());
 
         // 2. Super Admin groups Kaspul under the new Mentor
         $this->actingAs($superAdmin)->post(route('dashboard.mentors.assign'), [
@@ -185,23 +190,35 @@ class PrismaDashboardAndRbacTest extends TestCase
         $mentor = User::where('email', 'andi.ipds@bps.go.id')->firstOrFail();
         $intern = User::where('email', 'kaspul.anwar@mhs.ulm.ac.id')->firstOrFail();
 
-        // Pembimbing mengisi data diri -> tersimpan di users
+        // Pembimbing mengisi data diri -> phone di users, jabatan, pendidikan terakhir & keahlian di mentor_profiles
         $this->actingAs($mentor)->post(route('dashboard.profile.update'), [
             'name' => $mentor->name,
             'phone' => '0811-1111-2222',
-            'gender' => 'L',
-            'address' => 'Martapura',
+            'position' => 'Pranata Komputer Ahli Madya',
+            'last_education' => 'S2 Ilmu Komputer - UGM',
+            'expertise_raw' => 'Laravel, PostgreSQL',
         ])->assertRedirect(route('dashboard', ['tab' => 'profile']));
         $this->assertSame('0811-1111-2222', $mentor->fresh()->phone);
+        $this->assertSame('Pranata Komputer Ahli Madya', $mentor->mentorProfile->fresh()->position);
+        $this->assertSame('S2 Ilmu Komputer - UGM', $mentor->mentorProfile->fresh()->last_education);
 
-        // Peserta -> tetap tersimpan di intern_profiles, bukan users
+        // Peserta -> tetap tersimpan di intern_profiles, bukan users, dan bisa melihat profil pembimbingnya
         $this->actingAs($intern)->post(route('dashboard.profile.update'), [
             'name' => $intern->name,
             'phone' => '0822-3333-4444',
             'semester' => 7,
+            'emergency_contact_name' => 'Wali Peserta',
+            'emergency_contact_phone' => '0822-0000-1111',
         ]);
         $this->assertSame('0822-3333-4444', $intern->internProfile->fresh()->phone);
+        $this->assertSame('0822-0000-1111', $intern->internProfile->fresh()->emergency_contact_phone);
         $this->assertNull($intern->fresh()->phone);
+        $this->actingAs($intern)->get('/dashboard')->assertOk()
+            ->assertSee('openMentorDetailModal', false)
+            ->assertSee('Pranata Komputer Ahli Madya')
+            ->assertSee('S2 Ilmu Komputer - UGM')
+            ->assertSee('0811-1111-2222')
+            ->assertSee($mentor->mentorProfile->nip);
 
         // Email & sandi ditolak tanpa sandi lama yang benar, dan email tidak boleh milik akun lain
         $this->actingAs($mentor)->post(route('dashboard.credentials.update'), [
@@ -290,11 +307,10 @@ class PrismaDashboardAndRbacTest extends TestCase
         $internDash = $this->actingAs($kaspul)->get('/dashboard')->assertOk()->assertDontSee('Nadia Putri Azzahra');
         $this->assertSame(['M. Kaspul Anwar'], $names($internDash, 'allInterns'));
 
-        // Kalender: Pemagangan Nasional dikelompokkan per batch, rentang bisa digeser, ?cal ngawur diabaikan
+        // Kalender: Pemagangan Nasional dikelompokkan per batch; peserta hanya menerima jadwalnya sendiri
         $this->travelTo('2026-11-16');
-        $this->actingAs($admin)->get('/dashboard')->assertSee('Program Pemagangan Nasional')->assertSee('Batch 2 · 2026');
-        $this->actingAs($admin)->get('/dashboard?cal=2020-01')->assertOk()->assertDontSee('Batch 2 · 2026');
-        $this->actingAs($admin)->get('/dashboard?cal=2026-13')->assertOk()->assertSee('Batch 2 · 2026');
+        $this->actingAs($admin)->get('/dashboard')->assertSee('Program Pemagangan Nasional')->assertSee('Batch 2 · 2026')->assertSee('id="calScroll"', false);
+        $this->actingAs($kaspul)->get('/dashboard')->assertSee('id="calScroll"', false)->assertDontSee('Nadia Putri Azzahra');
 
         // Aktif vs tidak aktif: tanggal selesai yang lewat mengalahkan status ACTIVE
         $kaspul->internProfile->update(['end_date' => now()->subDay()]);

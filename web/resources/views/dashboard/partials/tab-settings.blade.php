@@ -35,9 +35,13 @@
         @endforeach
       </fieldset>
 
-      <div style="display:flex;justify-content:flex-end;">
-        <button type="submit" class="db-btn db-btn--primary">Simpan Pengaturan</button>
-      </div>
+      @if ($isLockedIntern)
+        <div style="font-size:13px;color:var(--u-muted);">Akun alumni dalam mode baca (arsip) dan tidak dapat mengubah pengaturan.</div>
+      @else
+        <div style="display:flex;justify-content:flex-end;">
+          <button type="submit" class="db-btn db-btn--primary">Simpan Pengaturan</button>
+        </div>
+      @endif
     </div>
   </form>
 </div>

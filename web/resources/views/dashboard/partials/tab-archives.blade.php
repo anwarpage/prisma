@@ -1,12 +1,12 @@
 <div style="display:grid;gap:20px;">
   <div class="db-page-head">
     <div>
-      <h1>Arsip Surat PDF</h1>
-      <p>Surat pengajuan dan surat penerimaan magang. Satu surat dapat mencakup beberapa peserta sekaligus.</p>
+      <h1>Arsip Surat</h1>
+      <p>{{ $user->isIntern() ? 'Surat pengajuan dari kampus/sekolah dan surat penerimaan dari BPS. Anda bisa mengunggah surat Anda sendiri; CV dikelola di Detail & Biodata.' : 'Surat pengajuan dan surat penerimaan magang. Peserta juga dapat mengunggah suratnya sendiri. Satu surat dapat mencakup beberapa peserta sekaligus.' }}</p>
     </div>
-    @if ($user->isSuperAdmin() || $user->isMentor())
+    @if ($user->isSuperAdmin() || (! $isLockedIntern && $user->internProfile?->institution_id))
       <button type="button" onclick="openModal('modalAddLetter')" class="db-btn db-btn--primary">
-        <span>+ Unggah Surat PDF</span>
+        <span>+ {{ $user->isIntern() ? 'Unggah Surat Saya' : 'Unggah Surat PDF' }}</span>
       </button>
     @endif
   </div>

@@ -29,9 +29,7 @@ class ExampleTest extends TestCase
             ->assertStatus(200)
             ->assertSee('Masuk ke PRISMA');
 
-        $this->get('/admin/login')
-            ->assertStatus(200)
-            ->assertSee('PRISMA');
+        $this->get('/admin/login')->assertNotFound();
 
         $this->post('/login', ['email' => 'kepala.banjar@bps.go.id', 'password' => 'password'])
             ->assertRedirect('/dashboard');

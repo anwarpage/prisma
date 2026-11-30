@@ -1,0 +1,140 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\InternProfile;
+use App\Models\InternshipLetter;
+use App\Models\User;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class ArchiveController extends Controller
+{
+    public function storeLetter(Request $request): RedirectResponse
+    {
+        /** @var User $user */
+        $user = Auth::user();
+        abort_unless($user->isSuperAdmin() || $user->isIntern(), 403);
+
+        $own = $user->isIntern() ? $user->internProfile : null;
+        abort_if($user->isIntern() && ! $own?->institution_id, 422, 'Lengkapi data pendaftaran dulu sebelum mengunggah surat.');
+
+        $data = $request->validate([
+            'letter_number' => ['required', 'string', 'max:120'],
+            'type' => ['required', Rule::in(array_keys(InternshipLetter::TYPES))],
+            'intern_ids' => ['nullable', 'array'],
+            'intern_ids.*' => ['exists:intern_profiles,id'],
+            'institution_id' => [$own ? 'nullable' : 'required', 'exists:institutions,id'],
+            'letter_date' => ['required', 'date'],
+            'notes' => ['nullable', 'string', 'max:500'],
+            'pdf_file' => ['required', 'file', 'mimes:pdf', 'max:5120'],
+        ]);
+        if ($own) {
+            $data['institution_id'] = $own->institution_id;
+            $data['intern_ids'] = [$own->id];
+        }
+
+        DB::transaction(fn () => self::archiveLetter($request->file('pdf_file'), $data, $data['intern_ids'] ?? []));
+
+        return redirect()->route('dashboard', ['tab' => 'archives'])
+            ->with('status', 'Arsip PDF ' . InternshipLetter::TYPES[$data['type']] . ' (' . $data['letter_number'] . ') berhasil disimpan di brankas terproteksi.');
+    }
+
+    public static function archiveLetter(UploadedFile $file, array $data, array $internIds): InternshipLetter
+    {
+        $letter = InternshipLetter::create([
+            'letter_number' => $data['letter_number'],
+            'type' => $data['type'],
+            'institution_id' => $data['institution_id'],
+            'letter_date' => $data['letter_date'],
+            'file_path' => $file->store('private/pdfs', 'local'),
+            'notes' => $data['notes'] ?? null,
+            'uploaded_at' => now(),
+        ]);
+        $letter->interns()->sync($internIds);
+
+        return $letter;
+    }
+
+    public function previewArchive(string $type, int $id): StreamedResponse
+    {
+        return $this->streamArchive($type, $id, inline: true);
+    }
+
+    public function downloadArchive(string $type, int $id): StreamedResponse
+    {
+        return $this->streamArchive($type, $id, inline: false);
+    }
+
+    /** Melayani foto profil dari storage privat agar tidak menyematkan base64 berulang kali ke HTML/JSON. */
+    public function showPhoto(string $type, int $id): StreamedResponse
+    {
+        /** @var User $user */
+        $user = Auth::user();
+
+        if ($type === 'intern') {
+            $intern = InternProfile::findOrFail($id);
+            if ($user->isIntern() && $user->internProfile?->id !== $intern->id) {
+                abort(403);
+            }
+            $path = $intern->photo_path;
+        } elseif ($type === 'user') {
+            $target = User::findOrFail($id);
+            if ($user->isIntern() && $target->id !== $user->id && $target->id !== $user->internProfile?->mentor?->user_id) {
+                abort(403);
+            }
+            $path = $target->photo_path;
+        } else {
+            abort(404);
+        }
+
+        abort_unless($path && str_starts_with($path, 'private/photos/') && Storage::disk('local')->exists($path), 404);
+
+        return Storage::disk('local')->response($path, null, [
+            'Cache-Control' => 'private, max-age=86400',
+        ]);
+    }
+
+    private function streamArchive(string $type, int $id, bool $inline): StreamedResponse
+    {
+        /** @var User $user */
+        $user = Auth::user();
+
+        if ($type === 'letter') {
+            $letter = InternshipLetter::findOrFail($id);
+            if ($user->isIntern() && ! $letter->interns()->where('user_id', $user->id)->exists()) {
+                abort(403, 'Anda hanya diizinkan mengakses surat milik Anda sendiri.');
+            }
+            abort_unless(Storage::disk('local')->exists($letter->file_path), 404, 'Berkas PDF tidak ditemukan.');
+
+            $filename = 'Surat-' . preg_replace('/[^A-Za-z0-9\-]/', '_', $letter->letter_number) . '.pdf';
+            $path = $letter->file_path;
+        } elseif ($type === 'cv') {
+            $intern = InternProfile::findOrFail($id);
+            if ($user->isIntern() && $user->internProfile?->id !== $intern->id) {
+                abort(403, 'Anda hanya diizinkan mengakses berkas CV milik Anda sendiri.');
+            }
+            abort_unless($intern->cv_file_path && Storage::disk('local')->exists($intern->cv_file_path), 404, 'Berkas CV tidak ditemukan.');
+
+            $filename = 'CV-' . preg_replace('/[^A-Za-z0-9\-]/', '_', $intern->user->name) . '.pdf';
+            $path = $intern->cv_file_path;
+        } else {
+            abort(404);
+        }
+
+        if (! $inline) {
+            return Storage::disk('local')->download($path, $filename);
+        }
+
+        return Storage::disk('local')->response($path, $filename, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="' . $filename . '"',
+        ]);
+    }
+}
