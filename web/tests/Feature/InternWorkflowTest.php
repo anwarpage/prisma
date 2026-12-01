@@ -100,16 +100,61 @@ class InternWorkflowTest extends TestCase
         $intern->refresh();
         $this->actingAs($intern)->post(route('dashboard.onboarding'), [])->assertForbidden();
 
-        // 3. Proyek: peserta menulis, URL javascript ditolak, pembimbing menyetujui
-        $this->actingAs($intern)->post(route('dashboard.projects.update'), ['project_title' => 'X', 'project_description' => 'Y', 'project_url_or_file' => 'javascript:alert(1)'])
-            ->assertSessionHasErrors('project_url_or_file');
-        $this->actingAs($intern)->post(route('dashboard.projects.update'), ['project_title' => 'X', 'project_description' => 'Y', 'project_url_or_file' => 'https://github.com/x'])
-            ->assertSessionHasNoErrors();
-        $this->actingAs($mentor)->post(route('dashboard.projects.update'), ['intern_id' => $p->id, 'project_title' => 'HACK', 'project_description' => 'x'])->assertForbidden();
+        // 3. Proyek: peserta menambah >1 proyek, URL javascript ditolak, pembimbing menyetujui/minta revisi, admin tidak bisa approve
+        $this->actingAs($intern)->post(route('dashboard.projects.store'), [
+            'title' => 'X', 'category' => 'APLIKASI_WEB', 'description' => 'Y', 'repo_url' => 'javascript:alert(1)',
+        ])->assertSessionHasErrors('repo_url');
+
+        $this->actingAs($intern)->post(route('dashboard.projects.store'), [
+            'title' => 'Proyek Pertama', 'category' => 'APLIKASI_WEB', 'description' => 'Deskripsi proyek 1',
+            'tech_stack_raw' => 'Laravel, PostgreSQL', 'repo_url' => 'https://github.com/x/1', 'demo_url' => 'https://demo.example.com',
+            'document_file' => UploadedFile::fake()->create('laporan.pdf', 10, 'application/pdf'),
+        ])->assertSessionHasNoErrors();
+
+        $this->actingAs($intern)->post(route('dashboard.projects.store'), [
+            'title' => 'Proyek Kedua', 'category' => 'DASHBOARD_BI', 'description' => 'Deskripsi proyek 2',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame(2, $p->projects()->count());
+        $proj1 = $p->projects()->where('title', 'Proyek Pertama')->firstOrFail();
+        $proj2 = $p->projects()->where('title', 'Proyek Kedua')->firstOrFail();
+        $this->assertSame(['Laravel', 'PostgreSQL'], $proj1->tech_stack);
+        $this->assertNotNull($proj1->document_path);
+
+        // Preview PDF proyek milik sendiri OK; mentor tidak bisa store proyek; pembimbing lain & admin tidak bisa approve
+        $this->actingAs($intern)->get(route('dashboard.archives.preview', ['type' => 'project', 'id' => $proj1->id]))->assertOk();
+        $this->actingAs($mentor)->post(route('dashboard.projects.store'), ['intern_id' => $p->id, 'title' => 'HACK', 'category' => 'LAINNYA', 'description' => 'x'])->assertForbidden();
         $other = $this->u('rina.sosial@bps.go.id');
-        $this->actingAs($other)->patch(route('dashboard.interns.project.approve', $p), ['approve' => 1])->assertForbidden();
-        $this->actingAs($mentor)->patch(route('dashboard.interns.project.approve', $p), ['approve' => 1]);
-        $this->assertNotNull($p->fresh()->project_approved_at);
+        $this->actingAs($other)->patch(route('dashboard.projects.review', $proj1), ['status' => 'APPROVED'])->assertForbidden();
+        $this->actingAs($admin)->patch(route('dashboard.projects.review', $proj1), ['status' => 'APPROVED'])->assertForbidden();
+
+        // Pembimbing minta revisi (wajib catatan) lalu setujui
+        $this->actingAs($mentor)->patch(route('dashboard.projects.review', $proj1), ['status' => 'REVISION'])->assertSessionHasErrors('reviewer_note');
+        $this->actingAs($mentor)->patch(route('dashboard.projects.review', $proj1), ['status' => 'REVISION', 'reviewer_note' => 'Tambahkan diagram ERD'])->assertSessionHasNoErrors();
+        $this->assertSame('REVISION', $proj1->fresh()->status);
+
+        // Peserta edit & hapus proyek selama magang aktif; edit mengembalikan status ke SUBMITTED
+        $this->actingAs($intern)->patch(route('dashboard.projects.update', $proj1), [
+            'title' => 'Proyek Pertama (Revisi)', 'category' => 'APLIKASI_WEB', 'description' => 'Sudah ditambah ERD',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('SUBMITTED', $proj1->fresh()->status);
+
+        $this->actingAs($mentor)->patch(route('dashboard.projects.review', $proj1), ['status' => 'APPROVED', 'reviewer_note' => 'Mantap'])->assertSessionHasNoErrors();
+        $this->assertSame('APPROVED', $proj1->fresh()->status);
+        $this->assertNotNull($proj1->fresh()->reviewed_at);
+
+        $this->actingAs($intern)->delete(route('dashboard.projects.destroy', $proj2))->assertSessionHasNoErrors();
+        $this->assertSame(1, $p->projects()->count());
+
+        // Admin bisa kelola proyek peserta (tambah, edit, hapus)
+        $this->actingAs($admin)->post(route('dashboard.projects.store'), [
+            'intern_id' => $p->id, 'title' => 'Proyek Oleh Admin', 'category' => 'KAJIAN_LAPORAN', 'description' => 'Diinput admin',
+        ])->assertSessionHasNoErrors();
+        $adminProj = $p->projects()->where('title', 'Proyek Oleh Admin')->firstOrFail();
+        $this->actingAs($admin)->patch(route('dashboard.projects.update', $adminProj), [
+            'title' => 'Proyek Oleh Admin (Edited)', 'category' => 'KAJIAN_LAPORAN', 'description' => 'Diperbarui admin',
+        ])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->delete(route('dashboard.projects.destroy', $adminProj))->assertSessionHasNoErrors();
 
         // 4. Evaluasi tersimpan tanpa label "AI" palsu
         $this->actingAs($intern)->post(route('dashboard.reviews.store'), ['intern_id' => $p->id, 'score_1' => 9, 'score_2' => 9, 'score_3' => 9, 'comment_text' => 'pembimbing jarang ada']);
@@ -122,7 +167,9 @@ class InternWorkflowTest extends TestCase
         $this->assertSame('alumni', $p->fresh()->stage);
         $this->actingAs($intern)->get('/dashboard')->assertOk()->assertSee('Mode Arsip (Hanya Baca)');
         $this->actingAs($intern)->post(route('dashboard.letters.store'), ['letter_number' => 'X'])->assertForbidden();
-        $this->actingAs($intern)->post(route('dashboard.projects.update'), ['project_title' => 'Edit', 'project_description' => 'Edit'])->assertForbidden();
+        $this->actingAs($intern)->post(route('dashboard.projects.store'), ['title' => 'Edit', 'category' => 'LAINNYA', 'description' => 'Edit'])->assertForbidden();
+        $this->actingAs($intern)->patch(route('dashboard.projects.update', $proj1), ['title' => 'Edit', 'category' => 'LAINNYA', 'description' => 'Edit'])->assertForbidden();
+        $this->actingAs($intern)->delete(route('dashboard.projects.destroy', $proj1))->assertForbidden();
         $this->actingAs($intern)->post(route('dashboard.reviews.store'), ['intern_id' => $p->id, 'score_1' => 8, 'score_2' => 8, 'score_3' => 8, 'comment_text' => 'coba kirim pasca selesai'])->assertForbidden();
         $this->actingAs($intern)->post(route('dashboard.profile.update'), ['name' => 'Ubah'])->assertForbidden();
         $this->actingAs($intern)->patch(route('dashboard.interns.metadata', $p), ['phone' => '0800'])->assertForbidden();
@@ -146,6 +193,25 @@ class InternWorkflowTest extends TestCase
         $letter = \App\Models\InternshipLetter::where('letter_number', 'PNR/1')->firstOrFail();
         $this->assertSame([$intern->internProfile->id], $letter->interns->pluck('id')->all());
         $this->actingAs($this->u('andi.ipds@bps.go.id'))->post(route('dashboard.letters.store'), [])->assertForbidden();
+
+        // Peserta aktif dapat mengedit dan menghapus surat miliknya sendiri (bukan surat kolektif)
+        $this->actingAs($intern)->patch(route('dashboard.letters.update', $letter), [
+            'letter_number' => 'PNR/1-REV', 'type' => 'PENERIMAAN', 'letter_date' => today()->toDateString(),
+            'notes' => 'Catatan diperbarui peserta',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('PNR/1-REV', $letter->fresh()->letter_number);
+        $this->assertSame('Catatan diperbarui peserta', $letter->fresh()->notes);
+
+        // Surat kolektif (mencakup >1 peserta) tidak bisa diedit/dihapus peserta
+        $collective = \App\Models\InternshipLetter::where('letter_number', 'B/1428/UN8.1.17/PK.01.06/2026')->firstOrFail();
+        $this->actingAs($intern)->patch(route('dashboard.letters.update', $collective), [
+            'letter_number' => 'HACK', 'type' => 'PENGAJUAN', 'letter_date' => today()->toDateString(),
+        ])->assertForbidden();
+        $this->actingAs($intern)->delete(route('dashboard.letters.destroy', $collective))->assertForbidden();
+
+        // Peserta bisa menghapus surat solonya sendiri
+        $this->actingAs($intern)->delete(route('dashboard.letters.destroy', $letter))->assertSessionHasNoErrors();
+        $this->assertDatabaseMissing('internship_letters', ['id' => $letter->id]);
     }
 
     public function test_mentor_cannot_touch_interns_of_other_mentors(): void

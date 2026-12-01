@@ -335,12 +335,25 @@ class PrismaDashboardAndRbacTest extends TestCase
 
         // MagangHub tanpa proyek akhir sampai pembimbing/admin mewajibkannya
         $this->assertFalse($nadia->internProfile->has_project);
-        $project = ['project_title' => 'Judul', 'project_description' => 'Deskripsi proyek'];
-        $this->actingAs($nadia)->get('/dashboard?tab=projects')->assertOk()->assertDontSee('Dokumentasi Proyek Akhir');
-        $this->actingAs($nadia)->post(route('dashboard.projects.update'), $project)->assertForbidden();
+        $project = ['title' => 'Judul', 'category' => 'ANALISIS_DATA', 'description' => 'Deskripsi proyek'];
+        $this->actingAs($nadia)->get('/dashboard?tab=projects')->assertOk()->assertDontSee('id="projectsGridView"', false)->assertDontSee('id="modalProjectForm"', false);
+        $this->actingAs($nadia)->post(route('dashboard.projects.store'), $project)->assertForbidden();
         $this->actingAs($nadia)->patch(route('dashboard.interns.project', $nadia->internProfile))->assertForbidden();
         $this->actingAs($admin)->patch(route('dashboard.interns.project', $nadia->internProfile))->assertRedirect();
-        $this->actingAs($nadia->fresh())->post(route('dashboard.projects.update'), $project)->assertSessionHasNoErrors();
-        $this->assertSame('Judul', $nadia->internProfile->fresh()->project_title);
+        $this->actingAs($nadia->fresh())->post(route('dashboard.projects.store'), $project)->assertSessionHasNoErrors();
+        $this->assertSame('Judul', $nadia->internProfile->projects()->firstOrFail()->title);
+
+        // Admin dapat edit & hapus surat kolektif
+        $this->actingAs($admin)->patch(route('dashboard.letters.update', $accept), [
+            'letter_number' => 'B-001/BPS/6303/2026-REV',
+            'type' => 'PENERIMAAN',
+            'institution_id' => $kaspul->internProfile->institution_id,
+            'letter_date' => '2026-09-29',
+            'intern_ids' => [$kaspul->internProfile->id],
+            'notes' => 'Revisi surat penerimaan',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('B-001/BPS/6303/2026-REV', $accept->fresh()->letter_number);
+        $this->actingAs($admin)->delete(route('dashboard.letters.destroy', $accept))->assertSessionHasNoErrors();
+        $this->assertDatabaseMissing('internship_letters', ['id' => $accept->id]);
     }
 }

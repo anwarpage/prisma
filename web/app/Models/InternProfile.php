@@ -185,6 +185,11 @@ class InternProfile extends Model
         return $this->hasMany(Review::class, 'intern_id');
     }
 
+    public function projects(): HasMany
+    {
+        return $this->hasMany(InternProject::class, 'intern_id')->latest('updated_at');
+    }
+
     /**
      * FR-DATA-03: Kuota irisan tanggal [A, B] -> status IN ('PENDING', 'ACTIVE') & start_date <= B AND end_date >= A
      */

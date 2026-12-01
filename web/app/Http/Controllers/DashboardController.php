@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Institution;
 use App\Models\InternProfile;
+use App\Models\InternProject;
 use App\Models\InternshipLetter;
 use App\Models\Major;
 use App\Models\MentorProfile;
@@ -18,7 +19,7 @@ class DashboardController extends Controller
     public function index(Request $request): View
     {
         /** @var User $user */
-        $user = Auth::user()->load(['mentorProfile', 'internProfile.institution', 'internProfile.major', 'internProfile.mentor.user', 'internProfile.letters']);
+        $user = Auth::user()->load(['mentorProfile', 'internProfile.institution', 'internProfile.major', 'internProfile.mentor.user', 'internProfile.letters', 'internProfile.projects.reviewer']);
 
         $activeTab = $request->query('tab', 'overview');
         $allowedTabs = match ($user->role) {
@@ -60,7 +61,7 @@ class DashboardController extends Controller
         $overlappingActiveCount = InternProfile::overlappingQuota($quotaStart, $quotaEnd)->count();
 
         // Peserta magang hanya pernah memuat datanya sendiri
-        $internsQuery = InternProfile::with(['user', 'institution', 'major', 'letters', 'mentor.user', 'reviews'])
+        $internsQuery = InternProfile::with(['user', 'institution', 'major', 'letters', 'mentor.user', 'reviews', 'projects.reviewer'])
             ->when($user->isIntern(), fn ($q) => $q->where('user_id', $user->id))
             ->orderByDesc('start_date');
 
@@ -107,11 +108,17 @@ class DashboardController extends Controller
         $lettersQuery = InternshipLetter::with([
             'institution',
             'interns' => fn ($q) => $q->when($user->isIntern(), fn ($q) => $q->where('user_id', $user->id))->with('user'),
-        ])->orderByDesc('letter_date');
+        ])->withCount('interns')->orderByDesc('letter_date');
         if ($user->isIntern()) {
             $lettersQuery->whereHas('interns', fn ($q) => $q->where('user_id', $user->id));
         }
         $letters = $lettersQuery->get();
+
+        $projects = InternProject::with(['intern.user', 'intern.institution', 'intern.mentor.user', 'reviewer'])
+            ->when($user->isIntern(), fn ($q) => $q->where('intern_id', $user->internProfile?->id ?? 0))
+            ->when($user->isMentor(), fn ($q) => $q->whereHas('intern', fn ($iq) => $iq->where('mentor_id', $user->mentorProfile?->id ?? 0)))
+            ->latest('updated_at')
+            ->get();
 
         $visibleReviews = $scopedReviews = Review::visibleTo($user)->get();
 
@@ -149,6 +156,7 @@ class DashboardController extends Controller
             'institutions',
             'majors',
             'letters',
+            'projects',
             'visibleReviews',
             'pairCounts',
             'mySupervisedInterns'

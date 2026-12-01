@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\InternProfile;
+use App\Models\InternProject;
 use App\Models\InternshipLetter;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -44,6 +45,104 @@ class ArchiveController extends Controller
 
         return redirect()->route('dashboard', ['tab' => 'archives'])
             ->with('status', 'Arsip PDF ' . InternshipLetter::TYPES[$data['type']] . ' (' . $data['letter_number'] . ') berhasil disimpan di brankas terproteksi.');
+    }
+
+    public function updateLetter(Request $request, InternshipLetter $letter): RedirectResponse
+    {
+        /** @var User $user */
+        $user = Auth::user();
+        $this->authorizeLetterManage($user, $letter);
+
+        $own = $user->isIntern() ? $user->internProfile : null;
+        $data = $request->validate([
+            'letter_number' => ['required', 'string', 'max:120'],
+            'type' => ['required', Rule::in(array_keys(InternshipLetter::TYPES))],
+            'intern_ids' => ['nullable', 'array'],
+            'intern_ids.*' => ['exists:intern_profiles,id'],
+            'institution_id' => [$own ? 'nullable' : 'required', 'exists:institutions,id'],
+            'letter_date' => ['required', 'date'],
+            'notes' => ['nullable', 'string', 'max:500'],
+            'pdf_file' => ['nullable', 'file', 'mimes:pdf', 'max:5120'],
+        ]);
+
+        if ($own) {
+            $data['institution_id'] = $own->institution_id;
+            $data['intern_ids'] = [$own->id];
+        }
+
+        DB::transaction(function () use ($request, $letter, $data) {
+            $updates = [
+                'letter_number' => $data['letter_number'],
+                'type' => $data['type'],
+                'institution_id' => $data['institution_id'],
+                'letter_date' => $data['letter_date'],
+                'notes' => $data['notes'] ?? null,
+            ];
+
+            if ($request->hasFile('pdf_file')) {
+                $oldPath = $letter->file_path;
+                $updates['file_path'] = $request->file('pdf_file')->store('private/pdfs', 'local');
+                $updates['uploaded_at'] = now();
+                self::deleteLetterFileIfUnused($oldPath, $letter->id);
+            }
+
+            $letter->update($updates);
+            $letter->interns()->sync($data['intern_ids'] ?? []);
+        });
+
+        return redirect()->route('dashboard', ['tab' => 'archives'])
+            ->with('status', 'Arsip surat ' . $data['letter_number'] . ' berhasil diperbarui.');
+    }
+
+    public function destroyLetter(InternshipLetter $letter): RedirectResponse
+    {
+        /** @var User $user */
+        $user = Auth::user();
+        $this->authorizeLetterManage($user, $letter);
+
+        $number = $letter->letter_number;
+        DB::transaction(function () use ($letter) {
+            $oldPath = $letter->file_path;
+            $letter->interns()->detach();
+            $letter->delete();
+            self::deleteLetterFileIfUnused($oldPath, $letter->id);
+        });
+
+        return redirect()->route('dashboard', ['tab' => 'archives'])
+            ->with('status', 'Arsip surat ' . $number . ' berhasil dihapus.');
+    }
+
+    private function authorizeLetterManage(User $user, InternshipLetter $letter): void
+    {
+        if ($user->isSuperAdmin()) {
+            return;
+        }
+
+        $own = $user->isIntern() ? $user->internProfile : null;
+        $isOwnSoloLetter = $own
+            && ! $user->isLockedIntern()
+            && $letter->interns()->count() === 1
+            && $letter->interns()->where('intern_profiles.id', $own->id)->exists();
+
+        abort_unless(
+            $isOwnSoloLetter,
+            403,
+            'Anda hanya dapat mengubah atau menghapus surat milik Anda sendiri (bukan surat kolektif) selama masa magang aktif.'
+        );
+    }
+
+    private static function deleteLetterFileIfUnused(?string $path, int $ignoreLetterId): void
+    {
+        if (! $path) {
+            return;
+        }
+        $stillUsed = InternshipLetter::where('id', '!=', $ignoreLetterId)
+            ->where('file_path', $path)
+            ->exists();
+
+        if (! $stillUsed && Storage::disk('local')->exists($path)) {
+            Storage::disk('local')->delete($path);
+        }
     }
 
     public static function archiveLetter(UploadedFile $file, array $data, array $internIds): InternshipLetter
@@ -124,6 +223,15 @@ class ArchiveController extends Controller
 
             $filename = 'CV-' . preg_replace('/[^A-Za-z0-9\-]/', '_', $intern->user->name) . '.pdf';
             $path = $intern->cv_file_path;
+        } elseif ($type === 'project') {
+            $project = InternProject::with('intern.user')->findOrFail($id);
+            if ($user->isIntern() && $user->internProfile?->id !== $project->intern_id) {
+                abort(403, 'Anda hanya diizinkan mengakses berkas proyek milik Anda sendiri.');
+            }
+            abort_unless($project->document_path && Storage::disk('local')->exists($project->document_path), 404, 'Berkas laporan proyek tidak ditemukan.');
+
+            $filename = 'Proyek-' . preg_replace('/[^A-Za-z0-9\-]/', '_', $project->title) . '.pdf';
+            $path = $project->document_path;
         } else {
             abort(404);
         }

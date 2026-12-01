@@ -6,6 +6,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\InternController;
 use App\Http\Controllers\MentorController;
+use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ReviewController;
 use Illuminate\Support\Facades\Route;
 
@@ -27,10 +28,13 @@ Route::middleware(['auth', 'active', 'workflow'])->group(function () {
     Route::patch('/dashboard/interns/{intern}/status', [InternController::class, 'updateInternStatus'])->name('dashboard.interns.status');
     Route::post('/dashboard/onboarding', [InternController::class, 'submitOnboarding'])->name('dashboard.onboarding');
     Route::patch('/dashboard/interns/{intern}/verify', [InternController::class, 'verifyIntern'])->name('dashboard.interns.verify');
-    Route::patch('/dashboard/interns/{intern}/project-approval', [InternController::class, 'approveProject'])->name('dashboard.interns.project.approve');
     Route::patch('/dashboard/interns/{intern}/metadata', [InternController::class, 'updateInternMetadata'])->name('dashboard.interns.metadata');
-    Route::post('/dashboard/projects', [InternController::class, 'updateProject'])->name('dashboard.projects.update');
     Route::patch('/dashboard/interns/{intern}/project', [InternController::class, 'toggleInternProject'])->name('dashboard.interns.project');
+
+    Route::post('/dashboard/projects', [ProjectController::class, 'store'])->name('dashboard.projects.store');
+    Route::patch('/dashboard/projects/{project}', [ProjectController::class, 'update'])->name('dashboard.projects.update');
+    Route::delete('/dashboard/projects/{project}', [ProjectController::class, 'destroy'])->name('dashboard.projects.destroy');
+    Route::patch('/dashboard/projects/{project}/review', [ProjectController::class, 'review'])->name('dashboard.projects.review');
 
     Route::post('/dashboard/mentors', [MentorController::class, 'storeMentor'])->name('dashboard.mentors.store');
     Route::post('/dashboard/mentor-onboarding', [MentorController::class, 'submitMentorOnboarding'])->name('dashboard.mentor.onboarding');
@@ -39,6 +43,8 @@ Route::middleware(['auth', 'active', 'workflow'])->group(function () {
     Route::delete('/dashboard/mentors/{mentor}', [MentorController::class, 'destroyMentor'])->name('dashboard.mentors.destroy');
 
     Route::post('/dashboard/letters', [ArchiveController::class, 'storeLetter'])->name('dashboard.letters.store');
+    Route::patch('/dashboard/letters/{letter}', [ArchiveController::class, 'updateLetter'])->name('dashboard.letters.update');
+    Route::delete('/dashboard/letters/{letter}', [ArchiveController::class, 'destroyLetter'])->name('dashboard.letters.destroy');
     Route::get('/dashboard/archives/{type}/{id}/preview', [ArchiveController::class, 'previewArchive'])->name('dashboard.archives.preview');
     Route::get('/dashboard/archives/{type}/{id}/download', [ArchiveController::class, 'downloadArchive'])->name('dashboard.archives.download');
 

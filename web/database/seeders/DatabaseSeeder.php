@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Institution;
 use App\Models\InternProfile;
+use App\Models\InternProject;
 use App\Models\InternshipLetter;
 use App\Models\Major;
 use App\Models\MentorProfile;
@@ -475,6 +476,32 @@ class DatabaseSeeder extends Seeder
                 ]
             );
             $internProfiles[$item['email']]->letters()->sync([$item['letter_id']]);
+
+            if ($hasProject && ! empty($item['project_title'])) {
+                $cat = match ($item['email']) {
+                    'kaspul.anwar@mhs.ulm.ac.id', 'fauzil.adhiem@mhs.ulm.ac.id' => 'APLIKASI_WEB',
+                    'salsabila@uniska-bjm.ac.id' => 'ANALISIS_DATA',
+                    default => 'LAINNYA',
+                };
+                $stack = match ($item['email']) {
+                    'kaspul.anwar@mhs.ulm.ac.id' => ['Laravel', 'PostgreSQL', 'PHP', 'Blade'],
+                    'fauzil.adhiem@mhs.ulm.ac.id' => ['CSS', 'Figma', 'Blade', 'JavaScript'],
+                    'salsabila@uniska-bjm.ac.id' => ['Excel', 'SPSS', 'PDRB'],
+                    default => [],
+                };
+                InternProject::updateOrCreate(
+                    ['intern_id' => $internProfiles[$item['email']]->id, 'title' => $item['project_title']],
+                    [
+                        'category' => $cat,
+                        'description' => $item['project_description'] ?? '-',
+                        'tech_stack' => $stack,
+                        'repo_url' => $item['project_url_or_file'],
+                        'status' => $item['status'] === 'COMPLETED' ? 'APPROVED' : 'SUBMITTED',
+                        'reviewed_by' => $item['status'] === 'COMPLETED' ? $item['mentor']->user_id : null,
+                        'reviewed_at' => $item['status'] === 'COMPLETED' ? now() : null,
+                    ]
+                );
+            }
         }
 
         // 7. Two-Way Blind Reviews + Seeded AI Sentiment Data (UI Preview Ready, Skala 1-10)

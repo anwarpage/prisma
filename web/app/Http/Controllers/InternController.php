@@ -247,40 +247,6 @@ class InternController extends Controller
             ->with('status', 'Biodata & metadata peserta "' . $intern->user->name . '" berhasil diperbarui.');
     }
 
-    public function updateProject(Request $request): RedirectResponse
-    {
-        /** @var User $user */
-        $user = Auth::user();
-        abort_unless($user->isIntern() && $user->internProfile, 403, 'Proyek akhir diisi oleh peserta. Pembimbing cukup menyetujuinya.');
-        $intern = $user->internProfile;
-        abort_unless($intern->has_project, 403, 'Peserta ini tidak memiliki proyek akhir.');
-        abort_unless($intern->status === 'ACTIVE' && ! $intern->is_locked, 403, 'Proyek akhir hanya bisa diisi selama magang aktif.');
-
-        $data = $request->validate([
-            'project_title' => ['required', 'string', 'max:255'],
-            'project_description' => ['required', 'string', 'max:1500'],
-            'project_url_or_file' => ['nullable', 'url:http,https', 'max:255'],
-        ]);
-
-        // Perubahan isi membatalkan persetujuan lama, supaya yang disetujui selalu versi terakhir
-        $intern->update($data + ['project_approved_at' => null]);
-
-        return redirect()->route('dashboard', ['tab' => 'projects'])
-            ->with('status', 'Proyek akhir disimpan dan menunggu persetujuan pembimbing.');
-    }
-
-    public function approveProject(Request $request, InternProfile $intern): RedirectResponse
-    {
-        abort_unless($this->supervises(Auth::user(), $intern) && Auth::user()->isMentor(), 403, 'Hanya pembimbing peserta ini yang dapat menyetujui proyeknya.');
-        abort_unless($intern->has_project && $intern->project_title, 422, 'Peserta belum mengisi proyek akhir.');
-
-        $approve = $request->boolean('approve');
-        $intern->update(['project_approved_at' => $approve ? now() : null]);
-
-        return redirect()->route('dashboard', ['tab' => 'projects'])
-            ->with('status', 'Proyek ' . $intern->user->name . ($approve ? ' disetujui.' : ' dikembalikan untuk diperbaiki.'));
-    }
-
     public function toggleInternProject(InternProfile $intern): RedirectResponse
     {
         abort_unless($this->supervises(Auth::user(), $intern), 403);
