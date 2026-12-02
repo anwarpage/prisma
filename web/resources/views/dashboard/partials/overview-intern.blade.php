@@ -47,8 +47,8 @@
 
       <div class="db-stat">
         <div class="db-stat__label">Status Penempatan</div>
-        <div style="margin-top:4px;">
-          <span class="ui-chip {{ $me->stage === 'running' ? 'ui-chip--ok' : ($me->stage === 'alumni' ? 'ui-chip--accent' : 'ui-chip--warn') }}">
+        <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:6px;">
+          <span class="ui-chip {{ $me->stage === 'running' ? 'ui-chip--green' : ($me->stage === 'alumni' ? 'ui-chip--sky' : 'ui-chip--orange') }}">
             <span class="ui-dot"></span>{{ \App\Models\InternProfile::STAGES[$me->stage] }}
           </span>
         </div>
@@ -104,7 +104,11 @@
               </div>
               <div>
                 <dt>Jalur Masuk</dt>
-                <dd>{{ $me->track_label }}</dd>
+                <dd style="margin-top:2px;">
+                  <span class="ui-chip {{ $me->admission_track === 'MAGANGHUB_KEMNAKER' ? 'ui-chip--orange' : 'ui-chip--green' }}">
+                    <span class="ui-dot"></span>{{ $me->track_label }}
+                  </span>
+                </dd>
               </div>
               <div>
                 <dt>Semester</dt>

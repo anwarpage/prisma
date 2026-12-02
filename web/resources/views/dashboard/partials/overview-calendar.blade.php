@@ -46,7 +46,7 @@
 
   .cal-bar, .cal-dot { background:color-mix(in oklab, var(--u-muted) 32%, var(--u-fill)); }
   :is(.cal-bar, .cal-dot)[data-state="running"] { background:var(--p-accent); }
-  :is(.cal-bar, .cal-dot)[data-state="upcoming"] { background:color-mix(in oklab, var(--p-accent) 12%, var(--p-surface)); box-shadow:inset 0 0 0 1.5px var(--p-accent); }
+  :is(.cal-bar, .cal-dot)[data-state="upcoming"] { background:var(--db-sky-bg); box-shadow:inset 0 0 0 1.5px var(--bps-sky); color:var(--db-sky-ink); }
   .cal-bar { container-type:inline-size; position:absolute; top:11px; bottom:11px; left:calc(var(--dw) * var(--o)); width:calc(var(--dw) * var(--n)); min-width:6px; display:flex; align-items:center; padding:0; border:0; border-radius:6px; overflow:clip; color:var(--u-ink); cursor:pointer; font:600 11px/1 var(--font-text); white-space:nowrap; transition:filter 120ms var(--ease); }
   .cal-bar[data-state="running"] { color:var(--p-accent-ink); }
   .cal-bar:hover { filter:brightness(1.08); }

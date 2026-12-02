@@ -6,6 +6,7 @@
 <title>Dashboard — PRISMA BPS Kabupaten Banjar</title>
 <meta name="description" content="Workspace manajemen magang terpadu BPS Kabupaten Banjar.">
 <link rel="icon" href="{{ asset('bps.avif') }}" type="image/avif">
+<meta name="theme-color" content="#f8fafc">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap" rel="stylesheet">
@@ -156,7 +157,7 @@ if (document.documentElement.dataset.theme === 'system') document.documentElemen
         </span>
         <span class="db-logo__text">
           <b>PRISMA</b>
-          <small>BPS</small>
+          <small>BPS Kabupaten Banjar</small>
         </span>
       </button>
 

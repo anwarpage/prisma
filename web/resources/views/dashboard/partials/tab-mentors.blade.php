@@ -98,7 +98,7 @@
             @endif
             <div style="min-width:0;">
               <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
-                <span class="ui-chip">Fungsi {{ $m->bps_division }}</span>
+                <span class="ui-chip ui-chip--sky">Fungsi {{ $m->bps_division }}</span>
                 <button
                   type="button"
                   onclick="openMentorDetailModal({{ Js::from($m->detailPayload()) }})"
@@ -114,9 +114,9 @@
 
           <div style="display:flex;align-items:center;gap:6px;">
             @if ($sisa > 0)
-              <span class="ui-chip ui-chip--ok"><span class="ui-dot"></span>Sisa {{ $sisa }} kursi</span>
+              <span class="ui-chip ui-chip--green"><span class="ui-dot"></span>Sisa {{ $sisa }} kursi</span>
             @else
-              <span class="ui-chip ui-chip--warn"><span class="ui-dot"></span>Penuh</span>
+              <span class="ui-chip ui-chip--orange"><span class="ui-dot"></span>Penuh</span>
             @endif
 
             @if ($user->isSuperAdmin())

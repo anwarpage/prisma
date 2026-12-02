@@ -15,16 +15,16 @@
   <div class="db-stat">
     <div class="db-stat__label">
       <span>Sisa Kuota Saya</span>
-      <span class="ui-chip {{ $quotaLeft > 0 ? 'ui-chip--ok' : 'ui-chip--warn' }}">{{ $quotaLeft > 0 ? 'Tersedia' : 'Penuh' }}</span>
+      <span class="ui-chip {{ $quotaLeft > 0 ? 'ui-chip--green' : 'ui-chip--orange' }}">{{ $quotaLeft > 0 ? 'Tersedia' : 'Penuh' }}</span>
     </div>
     <div class="db-stat__val">{{ $quotaLeft }} <small>/ {{ $quotaMax }} kursi</small></div>
-    <div class="db-bar {{ $quotaLeft === 0 ? 'db-bar--warn' : 'db-bar--ok' }}" aria-hidden="true"><span style="width:{{ $quotaPct }}%;"></span></div>
+    <div class="db-bar {{ $quotaLeft === 0 ? 'db-bar--orange' : 'db-bar--green' }}" aria-hidden="true"><span style="width:{{ $quotaPct }}%;"></span></div>
     <div class="db-stat__meta">{{ $current->count() }} terisi ({{ $quotaPct }}%)</div>
   </div>
 
   <div class="db-stat">
     <div class="db-stat__label">Perlu Tindakan</div>
-    <div class="db-stat__val">{{ $todos->count() }}</div>
+    <div class="db-stat__val" @if ($todos->isNotEmpty()) style="color:var(--db-orange-ink);" @endif>{{ $todos->count() }}</div>
     <div class="db-stat__meta">{{ $todos->isEmpty() ? 'Semua evaluasi & proyek beres' : 'Evaluasi / persetujuan proyek' }}</div>
   </div>
 
@@ -65,9 +65,9 @@
                 $miDone = ($mi->start_date && $mi->end_date) ? max(0, min($miTotal, $days($mi->start_date, $today) + 1)) : 0;
                 $miPct = $mi->stage === 'alumni' ? 100 : ($mi->stage === 'running' ? round(($miDone / $miTotal) * 100) : 0);
                 $miTone = match ($mi->stage) {
-                    'running' => 'ui-chip--ok',
-                    'alumni' => 'ui-chip--accent',
-                    default => 'ui-chip--warn',
+                    'running' => 'ui-chip--green',
+                    'alumni' => 'ui-chip--sky',
+                    default => 'ui-chip--orange',
                 };
                 $miInitials = collect(explode(' ', $mi->user->name))->map(fn ($w) => mb_substr($w, 0, 1))->take(2)->implode('');
                 $needsMentorReview = in_array($mi->stage, ['running', 'alumni'], true) && ! $mi->reviews->contains('direction', 'MENTOR_TO_INTERN');
@@ -177,12 +177,12 @@
     <div class="db-card__body" style="display:grid;gap:14px;">
       <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;padding-bottom:12px;border-bottom:1px solid var(--u-line-soft);">
         <div>
-          <div style="font-size:11.5px;color:var(--u-faint);">Magang Mandiri</div>
-          <div style="font-size:18px;font-weight:600;font-family:var(--font-mono);margin-top:2px;">{{ $kampusCount }} <small style="font-size:11.5px;font-weight:400;color:var(--u-faint);">({{ $kampusPct }}%)</small></div>
+          <div style="font-size:11.5px;color:var(--u-faint);display:inline-flex;align-items:center;gap:6px;"><i style="width:7px;height:7px;border-radius:2px;background:var(--bps-green);display:inline-block;"></i>Magang Mandiri</div>
+          <div style="font-size:18px;font-weight:700;font-family:var(--font-mono);color:var(--p-heading);margin-top:2px;">{{ $kampusCount }} <small style="font-size:11.5px;font-weight:400;color:var(--u-faint);">({{ $kampusPct }}%)</small></div>
         </div>
         <div>
-          <div style="font-size:11.5px;color:var(--u-faint);">Pemagangan Nasional</div>
-          <div style="font-size:18px;font-weight:600;font-family:var(--font-mono);margin-top:2px;">{{ $kemnakerCount }} <small style="font-size:11.5px;font-weight:400;color:var(--u-faint);">({{ $kemnakerPct }}%)</small></div>
+          <div style="font-size:11.5px;color:var(--u-faint);display:inline-flex;align-items:center;gap:6px;"><i style="width:7px;height:7px;border-radius:2px;background:var(--bps-orange);display:inline-block;"></i>Pemagangan Nasional</div>
+          <div style="font-size:18px;font-weight:700;font-family:var(--font-mono);color:var(--p-heading);margin-top:2px;">{{ $kemnakerCount }} <small style="font-size:11.5px;font-weight:400;color:var(--u-faint);">({{ $kemnakerPct }}%)</small></div>
         </div>
       </div>
 
@@ -194,7 +194,7 @@
               <span style="min-width:0;flex:1;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="{{ $distName }}">{{ $distName }}</span>
               <span style="font-family:var(--font-mono);color:var(--u-muted);flex-shrink:0;">{{ $distCount }}</span>
             </div>
-            <div class="db-bar db-bar--ok"><span style="width:{{ round($distCount / max(1, $instDist->max()) * 100) }}%;"></span></div>
+            <div class="db-bar db-bar--sky"><span style="width:{{ round($distCount / max(1, $instDist->max()) * 100) }}%;"></span></div>
           </div>
         @empty
           <div style="font-size:13px;color:var(--u-muted);">Belum ada data institusi.</div>

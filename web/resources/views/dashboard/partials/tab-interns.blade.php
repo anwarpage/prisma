@@ -118,8 +118,8 @@
                 </div>
               </td>
               <td>
-                <span class="ui-chip">
-                  {{ $intern->admission_track === 'MAGANGHUB_KEMNAKER' ? 'Pemagangan Nasional' : 'Magang Mandiri' }}
+                <span class="ui-chip {{ $intern->admission_track === 'MAGANGHUB_KEMNAKER' ? 'ui-chip--orange' : 'ui-chip--green' }}">
+                  <span class="ui-dot"></span>{{ $intern->admission_track === 'MAGANGHUB_KEMNAKER' ? 'Pemagangan Nasional' : 'Magang Mandiri' }}
                 </span>
               </td>
               <td>
@@ -187,7 +187,7 @@
               </td>
               <td>
                 @php
-                  $stageTone = ['running' => 'ui-chip--ok', 'alumni' => 'ui-chip--accent', 'verifying' => 'ui-chip--warn', 'invited' => 'ui-chip--warn'][$intern->stage] ?? '';
+                  $stageTone = ['running' => 'ui-chip--green', 'alumni' => 'ui-chip--sky', 'verifying' => 'ui-chip--orange', 'invited' => 'ui-chip--orange'][$intern->stage] ?? '';
                   $mentorReview = $intern->reviews->firstWhere('direction', 'MENTOR_TO_INTERN');
                 @endphp
                 <div style="display:grid;gap:6px;justify-items:start;">

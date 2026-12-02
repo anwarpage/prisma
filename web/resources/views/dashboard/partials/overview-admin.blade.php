@@ -17,10 +17,10 @@
   <div class="db-stat">
     <div class="db-stat__label">
       <span>Sisa Kuota Kantor</span>
-      <span class="ui-chip {{ $quotaLeft > 0 ? 'ui-chip--ok' : 'ui-chip--warn' }}">{{ $quotaLeft > 0 ? 'Tersedia' : 'Penuh' }}</span>
+      <span class="ui-chip {{ $quotaLeft > 0 ? 'ui-chip--green' : 'ui-chip--orange' }}">{{ $quotaLeft > 0 ? 'Tersedia' : 'Penuh' }}</span>
     </div>
     <div class="db-stat__val">{{ $quotaLeft }} <small>/ {{ $quotaMax }} kursi</small></div>
-    <div class="db-bar {{ $quotaLeft === 0 ? 'db-bar--warn' : '' }}" aria-hidden="true"><span style="width:{{ $quotaPct }}%;"></span></div>
+    <div class="db-bar {{ $quotaLeft === 0 ? 'db-bar--orange' : 'db-bar--green' }}" aria-hidden="true"><span style="width:{{ $quotaPct }}%;"></span></div>
     <div class="db-stat__meta">{{ $current->count() }} terisi ({{ $quotaPct }}%)</div>
   </div>
 
@@ -69,9 +69,9 @@
             <span class="db-occ-row__div">{{ $m->bps_division }}</span>
             <span class="db-occ-row__mentor" title="{{ $m->user->name }}">{{ $m->user->name }}</span>
           </div>
-          <span class="db-occ-row__num" @if ($isFull) style="color:var(--db-warn);" @endif>{{ $m->active_interns_count }}/{{ $m->max_quota }} · {{ $pct }}%</span>
+          <span class="db-occ-row__num" @if ($isFull) style="color:var(--db-orange-ink);" @endif>{{ $m->active_interns_count }}/{{ $m->max_quota }} · {{ $pct }}%</span>
           <div class="db-occ-row__bar">
-            <div class="db-bar {{ $isFull ? 'db-bar--warn' : '' }}"><span style="width:{{ $pct }}%;"></span></div>
+            <div class="db-bar {{ $isFull ? 'db-bar--orange' : '' }}"><span style="width:{{ $pct }}%;"></span></div>
           </div>
         </div>
       @endforeach
@@ -120,15 +120,15 @@
       </div>
     </div>
     <div class="db-card__body" style="display:grid;gap:16px;">
-      <!-- Stacked ratio bar: lebih mudah dibaca daripada donat kecil -->
+      <!-- Stacked ratio bar: Hijau BPS (Jalur Kampus) & Oranye BPS (Maganghub Kemnaker) -->
       <div style="display:grid;gap:8px;">
         <div style="display:flex;height:10px;border-radius:999px;overflow:hidden;background:var(--u-fill-2);" role="img" aria-label="Magang Mandiri {{ $kampusPct }}%, Program Pemagangan Nasional {{ $kemnakerPct }}%">
-          <div style="width:{{ $kampusPct }}%;background:var(--p-accent);"></div>
-          <div style="width:{{ $kemnakerPct }}%;background:var(--db-ok);"></div>
+          <div style="width:{{ $kampusPct }}%;background:var(--bps-green);"></div>
+          <div style="width:{{ $kemnakerPct }}%;background:var(--bps-orange);"></div>
         </div>
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:12.5px;">
-          <span style="display:inline-flex;align-items:center;gap:7px;"><i style="width:8px;height:8px;border-radius:2px;background:var(--p-accent);display:inline-block;"></i>Magang Mandiri: <strong style="font-family:var(--font-mono);">{{ $kampusCount }} ({{ $kampusPct }}%)</strong></span>
-          <span style="display:inline-flex;align-items:center;gap:7px;"><i style="width:8px;height:8px;border-radius:2px;background:var(--db-ok);display:inline-block;"></i>Program Pemagangan Nasional: <strong style="font-family:var(--font-mono);">{{ $kemnakerCount }} ({{ $kemnakerPct }}%)</strong></span>
+          <span style="display:inline-flex;align-items:center;gap:7px;"><i style="width:8px;height:8px;border-radius:2px;background:var(--bps-green);display:inline-block;"></i>Magang Mandiri: <strong style="font-family:var(--font-mono);color:var(--p-heading);">{{ $kampusCount }} ({{ $kampusPct }}%)</strong></span>
+          <span style="display:inline-flex;align-items:center;gap:7px;"><i style="width:8px;height:8px;border-radius:2px;background:var(--bps-orange);display:inline-block;"></i>Program Pemagangan Nasional: <strong style="font-family:var(--font-mono);color:var(--p-heading);">{{ $kemnakerCount }} ({{ $kemnakerPct }}%)</strong></span>
         </div>
       </div>
 
@@ -136,7 +136,7 @@
         @foreach (['Sedang berjalan' => $activeNow->count(), 'Akan datang' => $upcomingCount, 'Alumni / selesai' => $inactiveCount] as $stLabel => $stCount)
           <div>
             <div style="font-size:11.5px;color:var(--u-faint);">{{ $stLabel }}</div>
-            <div style="font-size:20px;font-weight:600;font-family:var(--font-mono);margin-top:2px;">{{ $stCount }}</div>
+            <div style="font-size:20px;font-weight:700;font-family:var(--font-mono);color:var(--p-heading);margin-top:2px;">{{ $stCount }}</div>
           </div>
         @endforeach
       </div>
@@ -189,7 +189,7 @@
               <span style="min-width:0;flex:1;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="{{ $distName }}">{{ $distName }}</span>
               <span style="font-family:var(--font-mono);color:var(--u-muted);flex-shrink:0;">{{ $distCount }} · {{ round($distCount / max(1, $summaryInterns->count()) * 100) }}%</span>
             </div>
-            <div class="db-bar"><span style="width:{{ round($distCount / max(1, $distCounts->max()) * 100) }}%;"></span></div>
+            <div class="db-bar {{ $distTitle === 'Program Studi' ? 'db-bar--sky' : '' }}"><span style="width:{{ round($distCount / max(1, $distCounts->max()) * 100) }}%;"></span></div>
           </div>
         @empty
           <div style="font-size:13px;color:var(--u-muted);">Belum ada peserta.</div>

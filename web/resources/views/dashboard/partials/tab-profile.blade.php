@@ -20,7 +20,7 @@
           @endif
         </div>
       </div>
-      <span class="ui-chip">{{ $roleLabel }}</span>
+      <span class="ui-chip ui-chip--sky">{{ $roleLabel }}</span>
     </div>
     <div class="db-card__body">
       <form action="{{ route('dashboard.profile.update') }}" method="POST" enctype="multipart/form-data" style="display:grid;gap:16px;">
