@@ -18,7 +18,10 @@
       <h1>Evaluasi Dua Arah (Blind Review)</h1>
       <p>Ulasan antara peserta dan pembimbing baru terbuka setelah kedua belah pihak mengirimkan penilaian.</p>
     </div>
-
+    <label class="db-local-search" aria-label="Saring evaluasi">
+      <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <input type="search" data-tab-search="reviews" placeholder="Saring nama peserta atau pembimbing..." autocomplete="off">
+    </label>
   </div>
 
   <div class="db-grid-split">

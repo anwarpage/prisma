@@ -1,5 +1,5 @@
 <!doctype html>
-{{-- Brand: docs/brand_guidelines.md (biru #005596, navy #003366, hijau #6CBE45, oranye #F7941E, Plus Jakarta Sans).
+{{-- Brand: docs/brand_guidelines.md (biru #005596, navy #003366, hijau #6CBE45, oranye #F7941E, IBM Plex Serif/Sans/Mono).
      Kit: nav-centre, close-type, footer terang (kartu putih + ilustrasi kantor BPS), buttons tonal. Halaman: beranda, tentang, fitur, panduan, docs. --}}
 <html lang="id" data-type="software" data-radius="soft" data-buttons="tonal" data-motion>
 <head>
@@ -18,7 +18,7 @@
 <meta name="page-type" content="software">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:ital,wght@0,500;0,600;1,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ asset('assets/system.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/ui/cards.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/motion/motion.css') }}">

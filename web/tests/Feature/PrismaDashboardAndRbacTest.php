@@ -23,7 +23,7 @@ class PrismaDashboardAndRbacTest extends TestCase
     {
         $response = $this->get('/login');
         $response->assertStatus(200);
-        $response->assertSee('bps.avif', false);
+        $response->assertSee('bps-icon.avif', false);
         $response->assertSee('Masuk dengan SSO BPS');
     }
 
@@ -42,6 +42,38 @@ class PrismaDashboardAndRbacTest extends TestCase
         $this->get('/login')->assertDontSee('kepala.banjar@bps.go.id');
     }
 
+    public function test_login_handles_inactive_uppercase_remember_and_per_account_throttle(): void
+    {
+        // Akun nonaktif ditolak langsung di POST /login dan mempertahankan input + remember
+        $inactive = User::where('email', 'andi.ipds@bps.go.id')->firstOrFail();
+        $inactive->update(['is_active' => false]);
+
+        $this->post('/login', [
+            'email' => 'andi.ipds@bps.go.id',
+            'password' => 'password',
+            'remember' => '1',
+        ])->assertSessionHasErrors('email')
+            ->assertSessionHasInput('email', 'andi.ipds@bps.go.id')
+            ->assertSessionHasInput('remember', '1');
+        $this->assertGuest();
+
+        // 5 kali gagal pada satu akun tidak memblokir akun lain di IP kantor yang sama
+        for ($i = 0; $i < 5; $i++) {
+            $this->post('/login', ['email' => 'rina.sosial@bps.go.id', 'password' => 'salah']);
+        }
+        $this->post('/login', ['email' => 'rina.sosial@bps.go.id', 'password' => 'password'])->assertStatus(429);
+
+        // Email berhuruf kapital + spasi tetap berhasil login dan menerbitkan recaller cookie bila remember=1
+        $ok = $this->post('/login', [
+            'email' => '  Kepala.Banjar@BPS.go.id ',
+            'password' => 'password',
+            'remember' => '1',
+        ]);
+        $ok->assertRedirect('/dashboard');
+        $this->assertAuthenticated();
+        $this->assertNotNull(auth()->user()->fresh()->getRememberToken());
+    }
+
     public function test_password_login_renders_unified_dashboard(): void
     {
         $response = $this->post('/login', [
@@ -55,7 +87,10 @@ class PrismaDashboardAndRbacTest extends TestCase
 
         $dash = $this->get('/dashboard');
         $dash->assertStatus(200);
-        $dash->assertSee('topSearchInput', false);
+        $dash->assertSee('cmdSearchInput', false);
+        $dash->assertDontSee('topBarCrumb', false);
+        $dash->assertSee('notifMenuBtn', false);
+        $dash->assertSee('data-tab-search="interns"', false);
         $dash->assertDontSee('db-nav-group__chev', false);
         $dash->assertSee('bps.avif', false);
     }

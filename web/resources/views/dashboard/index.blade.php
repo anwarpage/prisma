@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#f8fafc">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
 <script>/* "Ikuti perangkat" diputuskan sebelum render agar tidak berkedip */
 if (document.documentElement.dataset.theme === 'system') document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';</script>
 <link rel="stylesheet" href="{{ asset('assets/system.css') }}">
@@ -83,37 +83,48 @@ if (document.documentElement.dataset.theme === 'system') document.documentElemen
       [
           'group' => null,
           'items' => [
-              ['id' => 'overview', 'label' => 'Ringkasan', 'roles' => ['SUPER_ADMIN', 'MENTOR', 'INTERN']],
+              ['id' => 'overview', 'label' => 'Ringkasan', 'icon' => 'squares-2x2', 'roles' => ['SUPER_ADMIN', 'MENTOR', 'INTERN']],
           ],
       ],
       [
           'group' => 'Magang',
           'items' => [
-              ['id' => 'interns', 'label' => 'Data Peserta', 'roles' => ['SUPER_ADMIN', 'MENTOR']],
-              ['id' => 'mentors', 'label' => 'Kelompok Bimbingan', 'roles' => ['SUPER_ADMIN', 'MENTOR']],
-              ['id' => 'projects', 'label' => 'Proyek Akhir', 'roles' => $showProjects ? ['SUPER_ADMIN', 'MENTOR', 'INTERN'] : []],
-              ['id' => 'reviews', 'label' => 'Evaluasi', 'roles' => ['SUPER_ADMIN', 'MENTOR', 'INTERN']],
-              ['id' => 'archives', 'label' => 'Arsip Surat', 'roles' => ['SUPER_ADMIN', 'MENTOR', 'INTERN']],
+              ['id' => 'interns', 'label' => 'Data Peserta', 'icon' => 'users', 'roles' => ['SUPER_ADMIN', 'MENTOR']],
+              ['id' => 'mentors', 'label' => 'Kelompok Bimbingan', 'icon' => 'user-plus', 'roles' => ['SUPER_ADMIN', 'MENTOR']],
+              ['id' => 'projects', 'label' => 'Proyek Akhir', 'icon' => 'folder', 'roles' => $showProjects ? ['SUPER_ADMIN', 'MENTOR', 'INTERN'] : []],
+              ['id' => 'reviews', 'label' => 'Evaluasi', 'icon' => 'chat-bubble-left-ellipsis', 'roles' => ['SUPER_ADMIN', 'MENTOR', 'INTERN']],
+              ['id' => 'archives', 'label' => 'Arsip Surat', 'icon' => 'document-text', 'roles' => ['SUPER_ADMIN', 'MENTOR', 'INTERN']],
           ],
       ],
       [
           'group' => 'Data Master',
           'items' => [
-              ['id' => 'institutions', 'label' => 'Kampus & Jurusan', 'roles' => ['SUPER_ADMIN', 'MENTOR']],
-              ['id' => 'users', 'label' => 'Pengguna', 'roles' => ['SUPER_ADMIN']],
+              ['id' => 'institutions', 'label' => 'Kampus & Jurusan', 'icon' => 'building-office-2', 'roles' => ['SUPER_ADMIN', 'MENTOR']],
+              ['id' => 'users', 'label' => 'Pengguna', 'icon' => 'shield-check', 'roles' => ['SUPER_ADMIN']],
           ],
       ],
   ];
 
-  $searchHints = [
-      'interns' => 'Cari peserta, kampus, NIM...',
-      'mentors' => 'Cari pembimbing atau fungsi...',
-      'projects' => 'Cari proyek atau peserta...',
-      'reviews' => 'Cari evaluasi...',
-      'archives' => 'Cari nomor atau jenis surat...',
-      'institutions' => 'Cari kampus atau jurusan...',
-      'users' => 'Cari nama atau email...',
+  $tabMeta = [
+      'overview' => ['group' => 'PRISMA', 'title' => 'Ringkasan'],
+      'interns' => ['group' => 'Magang', 'title' => 'Data Peserta'],
+      'mentors' => ['group' => 'Magang', 'title' => 'Kelompok Bimbingan'],
+      'projects' => ['group' => 'Magang', 'title' => 'Proyek Akhir'],
+      'reviews' => ['group' => 'Magang', 'title' => 'Evaluasi'],
+      'archives' => ['group' => 'Magang', 'title' => 'Arsip Surat'],
+      'institutions' => ['group' => 'Data Master', 'title' => 'Kampus & Jurusan'],
+      'users' => ['group' => 'Data Master', 'title' => 'Pengguna'],
+      'profile' => ['group' => 'Akun', 'title' => 'Akun Saya'],
+      'settings' => ['group' => 'Akun', 'title' => 'Pengaturan'],
   ];
+
+  $brandSub = match (true) {
+      $user->isSuperAdmin() => 'Super Admin · BPS Banjar',
+      $user->isMentor() => 'Fungsi ' . ($user->mentorProfile?->bps_division ?? 'BPS'),
+      $isLockedIntern => 'Peserta · Mode Arsip',
+      default => $me instanceof \App\Models\InternProfile && $me->mentor?->bps_division ? 'Peserta · Fungsi ' . $me->mentor->bps_division : 'Peserta · BPS Banjar',
+  };
+
   $initials = collect(explode(' ', $user->name))->map(fn ($w) => mb_substr($w, 0, 1))->take(2)->implode('');
 
   $myPhoto = $me->photo_url;
@@ -131,6 +142,69 @@ if (document.documentElement.dataset.theme === 'system') document.documentElemen
           'Lengkapi nomor WhatsApp Anda di Akun Saya.',
       ],
   };
+
+  // Index untuk Global Command Palette (terbatas ketat pada data milik peran yang sedang login)
+  $cmdItems = [];
+  foreach ($navGroups as $grp) {
+      foreach ($grp['items'] as $it) {
+          if (in_array($user->role, $it['roles'], true)) {
+              $cmdItems[] = [
+                  'group' => 'Navigasi',
+                  'title' => $it['label'],
+                  'meta' => $grp['group'] ?? 'Utama',
+                  'tab' => $it['id'],
+                  'search' => strtolower($it['label'] . ' ' . ($grp['group'] ?? '')),
+              ];
+          }
+      }
+  }
+  $cmdItems[] = ['group' => 'Navigasi', 'title' => 'Akun Saya', 'meta' => 'Akun', 'tab' => 'profile', 'search' => 'akun saya profil kata sandi'];
+  $cmdItems[] = ['group' => 'Navigasi', 'title' => 'Pengaturan', 'meta' => 'Akun', 'tab' => 'settings', 'search' => 'pengaturan tema gelap terang font'];
+
+  if ($user->isSuperAdmin() || $user->isMentor()) {
+      foreach ($allInterns->take(60) as $ci) {
+          $cmdItems[] = [
+              'group' => 'Peserta Magang',
+              'title' => $ci->user->name,
+              'meta' => ($ci->institution?->canonical_name ?? 'Peserta') . ' · ' . ($ci->nim_nisn ?? ''),
+              'tab' => 'interns',
+              'query' => $ci->user->name,
+              'search' => strtolower($ci->user->name . ' ' . ($ci->nim_nisn ?? '') . ' ' . ($ci->institution?->canonical_name ?? '')),
+          ];
+      }
+      foreach ($mentors as $cm) {
+          $cmdItems[] = [
+              'group' => 'Pembimbing BPS',
+              'title' => $cm->user->name,
+              'meta' => 'Fungsi ' . $cm->bps_division,
+              'tab' => 'mentors',
+              'query' => $cm->user->name,
+              'search' => strtolower($cm->user->name . ' ' . $cm->bps_division . ' ' . ($cm->nip ?? '')),
+          ];
+      }
+  }
+  if ($showProjects) {
+      foreach ($projects->take(40) as $cp) {
+          $cmdItems[] = [
+              'group' => 'Proyek Akhir',
+              'title' => $cp->title,
+              'meta' => $cp->intern?->user?->name ?? 'Proyek',
+              'tab' => 'projects',
+              'query' => $cp->title,
+              'search' => strtolower($cp->title . ' ' . ($cp->intern?->user?->name ?? '')),
+          ];
+      }
+  }
+  foreach ($letters->take(40) as $cl) {
+      $cmdItems[] = [
+          'group' => 'Arsip Surat',
+          'title' => $cl->letter_number ?: ($cl->type_label ?? $cl->type),
+          'meta' => $cl->institution?->canonical_name ?? ($cl->letter_date?->format('d M Y') ?? ''),
+          'tab' => 'archives',
+          'query' => $cl->letter_number ?: '',
+          'search' => strtolower(($cl->letter_number ?? '') . ' ' . ($cl->type ?? '') . ' ' . ($cl->institution?->canonical_name ?? '')),
+      ];
+  }
 @endphp
 
 <div class="db-shell">
@@ -144,7 +218,7 @@ if (document.documentElement.dataset.theme === 'system') document.documentElemen
         type="button"
         class="db-brand-btn"
         onclick="handleBrandClick(event)"
-        title="Buka panel sidebar"
+        title="PRISMA BPS Kabupaten Banjar"
         aria-label="PRISMA BPS"
       >
         <span class="db-brand-btn__icon-wrap">
@@ -152,18 +226,27 @@ if (document.documentElement.dataset.theme === 'system') document.documentElemen
             <img src="{{ asset('bps.avif') }}" alt="BPS">
           </span>
           <span class="db-brand-btn__expand" aria-hidden="true">
-            <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></svg>
+            <x-heroicon-o-chevron-double-right class="ic ic-svg ic-16" />
           </span>
         </span>
         <span class="db-logo__text">
           <b>PRISMA</b>
-          <small>BPS Kabupaten Banjar</small>
+          <small>{{ $brandSub }}</small>
         </span>
       </button>
 
       <!-- Single Sidebar Toggle Button -->
-      <button type="button" class="db-collapse-btn" onclick="toggleSidebar()" title="Tutup panel sidebar" aria-label="Tutup sidebar">
-        <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg>
+      <button type="button" class="db-collapse-btn" onclick="toggleSidebar()" title="Ciutkan sidebar" aria-label="Ciutkan sidebar">
+        <x-heroicon-o-chevron-double-left class="ic ic-svg ic-16" aria-hidden="true" />
+      </button>
+    </div>
+
+    <!-- Quick Jump / Global Search Trigger inside Sidebar -->
+    <div class="db-side__search">
+      <button type="button" class="db-cmd-trigger" onclick="openCommandPalette()" title="Cari cepat (Ctrl+K)" aria-label="Cari cepat atau lompat ke menu (Ctrl+K)">
+        <x-heroicon-o-magnifying-glass class="ic ic-svg ic-16" aria-hidden="true" />
+        <span class="db-cmd-trigger__text">Cari cepat...</span>
+        <span class="db-cmd-trigger__kbd">Ctrl K</span>
       </button>
     </div>
 
@@ -190,32 +273,7 @@ if (document.documentElement.dataset.theme === 'system') document.documentElemen
                   class="db-nav-item {{ $isActive ? 'is-active' : '' }}"
                   @if ($isActive) aria-current="page" @endif
                 >
-                  @switch($item['id'])
-                    @case('overview')
-                      <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
-                      @break
-                    @case('interns')
-                      <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-                      @break
-                    @case('mentors')
-                      <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>
-                      @break
-                    @case('users')
-                      <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
-                      @break
-                    @case('institutions')
-                      <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>
-                      @break
-                    @case('archives')
-                      <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
-                      @break
-                    @case('projects')
-                      <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
-                      @break
-                    @case('reviews')
-                      <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                      @break
-                  @endswitch
+                  @svg('heroicon-o-' . $item['icon'], 'ic ic-svg ic-16', ['aria-hidden' => 'true'])
                   <span class="db-nav-item__label">{{ $item['label'] }}</span>
                   @if ($badges->get($item['id']))
                     <span class="db-nav-item__badge" aria-label="{{ $badges[$item['id']] }} perlu ditindaklanjuti">{{ $badges[$item['id']] }}</span>
@@ -228,8 +286,12 @@ if (document.documentElement.dataset.theme === 'system') document.documentElemen
       @endforeach
     </nav>
 
-    <!-- Pinned Footer in Sidebar: Pengaturan tampilan (semua peran) -->
+    <!-- Pinned Footer in Sidebar: Panduan & Pengaturan -->
     <div class="db-side__foot">
+      <a href="{{ route('panduan') }}" class="db-nav-item" title="Panduan PRISMA">
+        <x-heroicon-o-question-mark-circle class="ic ic-svg ic-16" aria-hidden="true" />
+        <span class="db-nav-item__label">Panduan</span>
+      </a>
       <button
         type="button"
         data-nav-id="settings"
@@ -238,7 +300,7 @@ if (document.documentElement.dataset.theme === 'system') document.documentElemen
         title="Pengaturan"
         class="db-nav-item {{ $activeTab === 'settings' ? 'is-active' : '' }}"
       >
-        <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+        <x-heroicon-o-cog-6-tooth class="ic ic-svg ic-16" aria-hidden="true" />
         <span class="db-nav-item__label">Pengaturan</span>
       </button>
     </div>
@@ -247,18 +309,7 @@ if (document.documentElement.dataset.theme === 'system') document.documentElemen
   <!-- MAIN WORKSPACE -->
   <div class="db-main">
 @php
-  $tabTitles = [
-      'overview' => 'Ringkasan',
-      'interns' => 'Data Peserta',
-      'mentors' => 'Kelompok Bimbingan',
-      'projects' => 'Proyek Akhir',
-      'reviews' => 'Evaluasi',
-      'archives' => 'Arsip Surat',
-      'institutions' => 'Kampus & Jurusan',
-      'users' => 'Pengguna',
-      'profile' => 'Akun Saya',
-      'settings' => 'Pengaturan',
-  ];
+  $todoCount = $todos->count();
 @endphp
     <header class="db-top">
       <div class="db-top__left">
@@ -266,20 +317,49 @@ if (document.documentElement.dataset.theme === 'system') document.documentElemen
         <button type="button" class="db-mobile-open-btn" onclick="toggleSidebar()" aria-label="Buka menu">
           <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
         </button>
-        <div class="db-top__crumb" id="topBarCrumb" @if (isset($searchHints[$activeTab])) hidden @endif>
-          <span class="db-top__title" id="topBarTitle">{{ $tabTitles[$activeTab] ?? 'Dashboard' }}</span>
-          <span class="db-top__sep" aria-hidden="true">/</span>
-          <span class="db-top__role">{{ $roleLabel }}{{ $user->mentorProfile ? ' · Fungsi ' . $user->mentorProfile->bps_division : '' }}</span>
-        </div>
-        <label class="db-search-box" for="topSearchInput" @if (! isset($searchHints[$activeTab])) hidden @endif>
-          <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-          <input id="topSearchInput" type="search" placeholder="{{ $searchHints[$activeTab] ?? '' }}" aria-label="Cari di halaman ini" autocomplete="off">
-          <span class="ui-kbd">/</span>
-        </label>
       </div>
 
-      <!-- Account in Top Bar (No duplicate "Kelola Akun" link) -->
+      <!-- Calm, Restraint-First Topbar Right -->
       <div class="db-top__right">
+        @if ($todoCount > 0)
+          <div class="db-notif-wrap">
+            <button
+              type="button"
+              class="db-todo-pill"
+              id="notifMenuBtn"
+              onclick="toggleNotifMenu(event)"
+              aria-expanded="false"
+              aria-haspopup="menu"
+            >
+              <span class="db-todo-pill__dot" aria-hidden="true"></span>
+              <span>{{ $todoCount }} perlu ditindak</span>
+            </button>
+
+            <div class="db-notif-menu" id="notifMenu" role="menu">
+              <div class="db-notif-menu__head">
+                <span class="db-notif-menu__title">Perlu Ditindaklanjuti</span>
+                <span class="ui-chip ui-chip--orange">{{ $todoCount }} item</span>
+              </div>
+              <div class="db-notif-menu__list">
+                @foreach ($todos as $todo)
+                  <button
+                    type="button"
+                    class="db-notif-item"
+                    onclick="switchTab('{{ $todo['tab'] }}'); closeNotifMenu();"
+                  >
+                    <span class="db-notif-item__dot" aria-hidden="true"></span>
+                    <span class="db-notif-item__body">
+                      <span class="db-notif-item__text">{{ $todo['text'] }}</span>
+                      <span class="db-notif-item__tab">Buka {{ $todo['label'] }} →</span>
+                    </span>
+                  </button>
+                @endforeach
+              </div>
+            </div>
+          </div>
+          <span class="db-top__div" aria-hidden="true"></span>
+        @endif
+
         <button type="button" class="db-acct-btn" id="acctMenuBtn" onclick="toggleAccountMenu(event)" aria-expanded="false" aria-haspopup="menu">
           @if ($myPhoto)
             <img class="db-acct-photo" src="{{ $myPhoto }}" alt="">
@@ -725,6 +805,22 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
 </div>
 @endif
 
+<!-- GLOBAL COMMAND PALETTE (Ctrl+K / /) -->
+<div id="modalCommandPalette" class="db-cmd-modal" role="dialog" aria-modal="true" aria-label="Pencarian cepat PRISMA" onclick="if(event.target===this)closeCommandPalette()">
+  <div class="db-cmd-panel">
+    <div class="db-cmd-head">
+      <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <input id="cmdSearchInput" type="search" placeholder="Cari menu, peserta, pembimbing, proyek, atau surat..." autocomplete="off">
+      <span class="db-cmd-trigger__kbd">ESC</span>
+    </div>
+    <div id="cmdResults" class="db-cmd-results" role="listbox"></div>
+    <div class="db-cmd-foot">
+      <span><kbd class="db-cmd-trigger__kbd">↑↓</kbd> pilih <kbd class="db-cmd-trigger__kbd">Enter</kbd> buka</span>
+      <span>PRISMA Quick Jump</span>
+    </div>
+  </div>
+</div>
+
 <script type="module" src="{{ asset('assets/diagrams/mount.js') }}"></script>
 <script src="{{ asset('assets/ui/fields/fields.js') }}" defer></script>
 <script>
@@ -741,7 +837,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
       toggleSidebar();
       return;
     }
-    switchTab('overview', 'Ringkasan');
+    switchTab('overview');
   }
 
   function toggleSidebar() {
@@ -759,38 +855,88 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
 
   function toggleAccountMenu(event) {
     event.stopPropagation();
+    closeNotifMenu();
     const menu = document.getElementById('acctMenu');
-    if (menu) menu.classList.toggle('is-open');
+    const btn = document.getElementById('acctMenuBtn');
+    if (menu) {
+      const open = menu.classList.toggle('is-open');
+      if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
   }
 
   function closeAccountMenu() {
     const menu = document.getElementById('acctMenu');
+    const btn = document.getElementById('acctMenuBtn');
     if (menu) menu.classList.remove('is-open');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+
+  function toggleNotifMenu(event) {
+    event.stopPropagation();
+    closeAccountMenu();
+    const menu = document.getElementById('notifMenu');
+    const btn = document.getElementById('notifMenuBtn');
+    if (menu) {
+      const open = menu.classList.toggle('is-open');
+      if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+  }
+
+  function closeNotifMenu() {
+    const menu = document.getElementById('notifMenu');
+    const btn = document.getElementById('notifMenuBtn');
+    if (menu) menu.classList.remove('is-open');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+
+  function toggleQuickTheme() {
+    const root = document.documentElement;
+    const nextTheme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    root.dataset.theme = nextTheme;
+    const radio = document.querySelector('input[name="theme"][value="' + nextTheme + '"]');
+    if (radio) radio.checked = true;
+
+    const isLocked = @json($isLockedIntern);
+    if (!isLocked) {
+      const token = @json(csrf_token());
+      const fontScale = root.dataset.font || 'normal';
+      fetch(@json(route('dashboard.settings.update')), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-CSRF-TOKEN': token
+        },
+        body: JSON.stringify({ theme: nextTheme, font_scale: fontScale })
+      }).catch(function () {});
+    }
   }
 
   document.addEventListener('click', function (e) {
     const menu = document.getElementById('acctMenu');
     const btn = document.getElementById('acctMenuBtn');
     if (menu && menu.classList.contains('is-open') && !menu.contains(e.target) && (!btn || !btn.contains(e.target))) {
-      menu.classList.remove('is-open');
+      closeAccountMenu();
+    }
+    const notif = document.getElementById('notifMenu');
+    const notifBtn = document.getElementById('notifMenuBtn');
+    if (notif && notif.classList.contains('is-open') && !notif.contains(e.target) && (!notifBtn || !notifBtn.contains(e.target))) {
+      closeNotifMenu();
     }
   });
 
-  const searchInput = document.getElementById('topSearchInput');
-  const topBarCrumb = document.getElementById('topBarCrumb');
-  const topBarTitle = document.getElementById('topBarTitle');
-  const searchHints = @json($searchHints);
-  const tabTitles = @json($tabTitles);
+  const cmdItems = @json($cmdItems);
   let currentTab = @json($activeTab);
 
-  // Saring baris hanya di tab aktif, beri pesan saat kosong
-  function filterRows(q) {
-    const panel = document.querySelector('[data-tab-panel="' + currentTab + '"]');
+  // Saring baris lokal di tab tertentu
+  function filterTabRows(tabId, rawQuery) {
+    const q = String(rawQuery || '').trim().toLowerCase();
+    const panel = document.querySelector('[data-tab-panel="' + tabId + '"]');
     if (!panel) return;
     const rows = panel.querySelectorAll('[data-searchable-row]');
     let shown = 0;
     rows.forEach(row => {
-      const hit = !q || row.getAttribute('data-searchable-row').toLowerCase().includes(q);
+      const hit = !q || (row.getAttribute('data-searchable-row') || '').toLowerCase().includes(q);
       row.style.display = hit ? '' : 'none';
       if (hit) shown++;
     });
@@ -800,24 +946,25 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
       empty.className = 'db-search-empty';
       panel.appendChild(empty);
     }
-    empty.textContent = 'Tidak ada hasil untuk "' + q + '" di halaman ini.';
+    empty.textContent = 'Tidak ada hasil untuk "' + rawQuery.trim() + '" di halaman ini.';
     empty.hidden = !(q && rows.length && !shown);
   }
 
+  // Bind semua input pencarian lokal di tiap tab
+  document.querySelectorAll('[data-tab-search]').forEach(function (input) {
+    input.addEventListener('input', function () {
+      const targetTab = input.getAttribute('data-tab-search');
+      if (targetTab === 'projects' && typeof applyProjectFilters === 'function') {
+        applyProjectFilters();
+      } else if (targetTab === 'archives' && typeof applyArchiveFilters === 'function') {
+        applyArchiveFilters();
+      } else {
+        filterTabRows(targetTab, input.value);
+      }
+    });
+  });
+
   function showTab(tabId) {
-    const hasSearch = Boolean(searchHints[tabId]);
-    if (searchInput) {
-      searchInput.value = '';
-      filterRows('');
-      if (typeof applyProjectFilters === 'function') applyProjectFilters();
-      if (typeof applyArchiveFilters === 'function') applyArchiveFilters();
-      searchInput.placeholder = searchHints[tabId] || '';
-      searchInput.closest('label').hidden = !hasSearch;
-    }
-    if (topBarCrumb) {
-      topBarCrumb.hidden = hasSearch;
-      if (topBarTitle) topBarTitle.textContent = tabTitles[tabId] || 'Dashboard';
-    }
     currentTab = tabId;
 
     document.querySelectorAll('[data-tab-panel]').forEach(panel => {
@@ -840,6 +987,97 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     if (scroller) scroller.scrollTop = 0;
 
     closeMobileSidebar();
+  }
+
+  // Global Command Palette
+  const cmdModal = document.getElementById('modalCommandPalette');
+  const cmdInput = document.getElementById('cmdSearchInput');
+  const cmdResults = document.getElementById('cmdResults');
+  let cmdFiltered = [];
+  let cmdActiveIdx = 0;
+
+  function renderCommandResults(q) {
+    if (!cmdResults) return;
+    const term = String(q || '').trim().toLowerCase();
+    cmdFiltered = term
+      ? cmdItems.filter(it => it.search.includes(term)).slice(0, 14)
+      : cmdItems.filter(it => it.group === 'Navigasi');
+    cmdActiveIdx = 0;
+
+    if (!cmdFiltered.length) {
+      cmdResults.innerHTML = '<div class="db-notif-empty">Tidak ada hasil untuk "' + term.replace(/</g, '&lt;') + '".</div>';
+      return;
+    }
+
+    let html = '';
+    let lastGroup = '';
+    cmdFiltered.forEach(function (it, idx) {
+      if (it.group !== lastGroup) {
+        html += '<div class="db-cmd-group">' + it.group + '</div>';
+        lastGroup = it.group;
+      }
+      html += '<button type="button" class="db-cmd-item' + (idx === 0 ? ' is-selected' : '') + '" data-cmd-idx="' + idx + '" role="option">'
+        + '<span class="db-cmd-item__left"><span class="db-cmd-item__title">' + it.title.replace(/</g, '&lt;') + '</span></span>'
+        + '<span class="db-cmd-item__meta">' + (it.meta || '').replace(/</g, '&lt;') + '</span>'
+        + '</button>';
+    });
+    cmdResults.innerHTML = html;
+
+    cmdResults.querySelectorAll('[data-cmd-idx]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        executeCommandItem(cmdFiltered[Number(btn.getAttribute('data-cmd-idx'))]);
+      });
+    });
+  }
+
+  function executeCommandItem(item) {
+    if (!item) return;
+    closeCommandPalette();
+    switchTab(item.tab);
+    if (item.query) {
+      const localInput = document.querySelector('[data-tab-search="' + item.tab + '"]');
+      if (localInput) {
+        localInput.value = item.query;
+        localInput.dispatchEvent(new Event('input', { bubbles: true }));
+        localInput.focus();
+      }
+    }
+  }
+
+  function openCommandPalette() {
+    if (!cmdModal) return;
+    closeAccountMenu();
+    closeNotifMenu();
+    cmdModal.classList.add('is-open');
+    if (cmdInput) {
+      cmdInput.value = '';
+      renderCommandResults('');
+      setTimeout(function () { cmdInput.focus(); }, 20);
+    }
+  }
+
+  function closeCommandPalette() {
+    if (cmdModal) cmdModal.classList.remove('is-open');
+  }
+
+  if (cmdInput) {
+    cmdInput.addEventListener('input', function () {
+      renderCommandResults(cmdInput.value);
+    });
+    cmdInput.addEventListener('keydown', function (e) {
+      if (!cmdFiltered.length) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        cmdActiveIdx = (cmdActiveIdx + (e.key === 'ArrowDown' ? 1 : -1) + cmdFiltered.length) % cmdFiltered.length;
+        cmdResults.querySelectorAll('[data-cmd-idx]').forEach(function (btn, i) {
+          btn.classList.toggle('is-selected', i === cmdActiveIdx);
+          if (i === cmdActiveIdx) btn.scrollIntoView({ block: 'nearest' });
+        });
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        executeCommandItem(cmdFiltered[cmdActiveIdx]);
+      }
+    });
   }
 
   // Tombol Back browser kembali ke tab sebelumnya
@@ -1090,23 +1328,34 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
   }
 
   document.addEventListener('keydown', function (e) {
-    if (e.key === '/' && searchInput && !searchInput.closest('label').hidden && document.activeElement !== searchInput && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
-      searchInput.focus();
+      if (cmdModal && cmdModal.classList.contains('is-open')) {
+        closeCommandPalette();
+      } else {
+        openCommandPalette();
+      }
+      return;
+    }
+    if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+      const localSearch = document.querySelector('[data-tab-panel="' + currentTab + '"] [data-tab-search]');
+      e.preventDefault();
+      if (localSearch) {
+        localSearch.focus();
+      } else {
+        openCommandPalette();
+      }
+      return;
     }
     if (e.key === 'Escape') {
+      closeCommandPalette();
       closeAccountMenu();
+      closeNotifMenu();
       closePdfPreview();
       // modal kata sandi sementara hanya ditutup lewat tombolnya, supaya tidak hilang sebelum dicatat
       document.querySelectorAll('.db-modal.is-open:not(#modalCredential)').forEach(m => m.classList.remove('is-open'));
     }
   });
-
-  if (searchInput) {
-    searchInput.addEventListener('input', function (e) {
-      filterRows(e.target.value.trim().toLowerCase());
-    });
-  }
 </script>
 </body>
 </html>

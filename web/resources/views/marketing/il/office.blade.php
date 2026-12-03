@@ -57,8 +57,8 @@
       {{-- menara tengah: logo dan nama instansi --}}
       <rect x="650" y="138" width="140" height="192" fill="#fff"/><rect x="644" y="130" width="152" height="10" rx="2" fill="#005596"/>
       <image href="{{ asset('bps.avif') }}" x="696" y="150" width="48" height="48"/>
-      <text x="720" y="216" text-anchor="middle" font-family="'Plus Jakarta Sans',system-ui,sans-serif" font-size="9.5" font-weight="700" fill="#003366">BADAN PUSAT STATISTIK</text>
-      <text x="720" y="229" text-anchor="middle" font-family="'Plus Jakarta Sans',system-ui,sans-serif" font-size="8" font-weight="600" fill="#005596" letter-spacing=".6">KABUPATEN BANJAR</text>
+      <text x="720" y="216" text-anchor="middle" font-family="'IBM Plex Sans',system-ui,sans-serif" font-size="9.5" font-weight="700" fill="#003366">BADAN PUSAT STATISTIK</text>
+      <text x="720" y="229" text-anchor="middle" font-family="'IBM Plex Sans',system-ui,sans-serif" font-size="8" font-weight="600" fill="#005596" letter-spacing=".6">KABUPATEN BANJAR</text>
       {{-- pintu masuk --}}
       <rect x="682" y="272" width="76" height="58" fill="#003366"/><path d="M688 278h26v52h-26zM726 278h26v52h-26z" fill="#005596"/>
       <rect x="636" y="258" width="168" height="9" rx="2" fill="#005596"/><rect x="636" y="267" width="168" height="2.5" fill="#f7941e"/>
@@ -75,7 +75,7 @@
       <rect x="617" y="346" width="14" height="5" rx="1" fill="#475569"/><rect x="622.5" y="120" width="3" height="228" fill="#475569"/>
       <g class="fs-flag"><rect x="626" y="122" width="40" height="13" fill="#dc2626"/><rect x="626" y="135" width="40" height="13" fill="#fff" stroke="#e2e8f0" stroke-width=".6"/></g>
       <rect x="826" y="350" width="136" height="6" rx="1" fill="#003366"/><rect x="832" y="328" width="124" height="22" rx="2" fill="#fff" stroke="#e2e8f0"/>
-      <text x="894" y="342.5" text-anchor="middle" font-family="'Plus Jakarta Sans',system-ui,sans-serif" font-size="8" font-weight="700" fill="#003366">BPS KABUPATEN BANJAR</text>
+      <text x="894" y="342.5" text-anchor="middle" font-family="'IBM Plex Sans',system-ui,sans-serif" font-size="8" font-weight="700" fill="#003366">BPS KABUPATEN BANJAR</text>
       <use href="#fs-tree" transform="translate(236 352) scale(1.3)"/><use href="#fs-tree" transform="translate(1210 352) scale(1.35)"/>
     </g>
 

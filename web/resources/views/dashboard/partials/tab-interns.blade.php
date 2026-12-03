@@ -12,20 +12,27 @@
     @endif
   </div>
 
-  <!-- Aktif / Tidak aktif -->
-  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-    <nav aria-label="Kelompok peserta" class="db-seg-nav">
-      @foreach (['current' => 'Aktif & Calon', 'inactive' => 'Alumni & Dibatalkan', 'all' => 'Semua'] as $grp => $grpLabel)
-        <a
-          href="{{ route('dashboard', ['tab' => 'interns', 'filter_group' => $grp] + request()->only(['filter_institution', 'filter_track', 'filter_status'])) }}"
-          class="{{ $internGroup === $grp ? 'is-active' : '' }}"
-          @if ($internGroup === $grp && ! request('filter_stage')) aria-current="page" @endif
-        >{{ $grpLabel }}</a>
-      @endforeach
-    </nav>
-    @if (request('filter_stage') && isset(\App\Models\InternProfile::STAGES[request('filter_stage')]))
-      <a href="{{ route('dashboard', ['tab' => 'interns', 'filter_group' => $internGroup]) }}" class="db-btn db-btn--primary db-btn--sm" aria-current="page" title="Hapus filter tahap">Tahap: {{ \App\Models\InternProfile::STAGES[request('filter_stage')] }} ✕</a>
-    @endif
+  <!-- Aktif / Tidak aktif + Local Search -->
+  <div class="db-toolbar">
+    <div class="db-toolbar__group">
+      <nav aria-label="Kelompok peserta" class="db-seg-nav">
+        @foreach (['current' => 'Aktif & Calon', 'inactive' => 'Alumni & Dibatalkan', 'all' => 'Semua'] as $grp => $grpLabel)
+          <a
+            href="{{ route('dashboard', ['tab' => 'interns', 'filter_group' => $grp] + request()->only(['filter_institution', 'filter_track', 'filter_status'])) }}"
+            class="{{ $internGroup === $grp ? 'is-active' : '' }}"
+            @if ($internGroup === $grp && ! request('filter_stage')) aria-current="page" @endif
+          >{{ $grpLabel }}</a>
+        @endforeach
+      </nav>
+      @if (request('filter_stage') && isset(\App\Models\InternProfile::STAGES[request('filter_stage')]))
+        <a href="{{ route('dashboard', ['tab' => 'interns', 'filter_group' => $internGroup]) }}" class="db-btn db-btn--primary db-btn--sm" aria-current="page" title="Hapus filter tahap">Tahap: {{ \App\Models\InternProfile::STAGES[request('filter_stage')] }} ✕</a>
+      @endif
+    </div>
+
+    <label class="db-local-search" aria-label="Saring peserta magang">
+      <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <input type="search" data-tab-search="interns" placeholder="Saring peserta, kampus, NIM..." autocomplete="off">
+    </label>
   </div>
 
   <!-- Filter Bar -->

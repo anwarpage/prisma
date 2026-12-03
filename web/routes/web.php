@@ -17,7 +17,7 @@ Route::view('/panduan', 'marketing.panduan')->name('panduan');
 Route::view('/docs', 'marketing.docs')->name('docs');
 
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
-Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1')->name('login.submit');
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:30,1')->name('login.submit');
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 Route::middleware(['auth', 'active', 'workflow'])->group(function () {

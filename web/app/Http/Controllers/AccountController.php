@@ -126,12 +126,18 @@ class AccountController extends Controller
             ->with('status', 'Email dan kata sandi akun berhasil diperbarui.');
     }
 
-    public function updateSettings(Request $request): RedirectResponse
+    public function updateSettings(Request $request)
     {
-        Auth::user()->update($request->validate([
+        $data = $request->validate([
             'theme' => ['required', 'in:light,dark,system'],
             'font_scale' => ['required', 'in:normal,large,xlarge'],
-        ]));
+        ]);
+
+        Auth::user()->update($data);
+
+        if ($request->expectsJson()) {
+            return response()->json(['status' => 'ok', 'theme' => $data['theme'], 'font_scale' => $data['font_scale']]);
+        }
 
         return redirect()->route('dashboard', ['tab' => 'settings'])
             ->with('status', 'Pengaturan tampilan disimpan untuk akun Anda.');

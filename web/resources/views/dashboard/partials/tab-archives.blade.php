@@ -54,15 +54,22 @@
       @endif
     </div>
 
-    <div class="db-view-toggle" role="group" aria-label="Mode tampilan arsip surat" id="archiveViewToggle">
-      <button type="button" data-view="list" onclick="setArchiveView('list')" title="Tampilan Daftar">
-        <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/></svg>
-        <span>List</span>
-      </button>
-      <button type="button" data-view="grid" onclick="setArchiveView('grid')" title="Tampilan Grid Card">
-        <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
-        <span>Grid</span>
-      </button>
+    <div class="db-toolbar__group">
+      <label class="db-local-search" aria-label="Saring arsip surat">
+        <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="archiveLocalSearch" type="search" data-tab-search="archives" placeholder="Saring nomor atau jenis surat..." autocomplete="off">
+      </label>
+
+      <div class="db-view-toggle" role="group" aria-label="Mode tampilan arsip surat" id="archiveViewToggle">
+        <button type="button" data-view="list" onclick="setArchiveView('list')" title="Tampilan Daftar">
+          <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/></svg>
+          <span>List</span>
+        </button>
+        <button type="button" data-view="grid" onclick="setArchiveView('grid')" title="Tampilan Grid Card">
+          <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+          <span>Grid</span>
+        </button>
+      </div>
     </div>
   </div>
 
@@ -299,7 +306,7 @@
     window.applyArchiveFilters = function () {
       const inst = document.getElementById('archiveInstFilter')?.value || '';
       const yr = document.getElementById('archiveYearFilter')?.value || '';
-      const q = (document.getElementById('topSearchInput')?.value || '').trim().toLowerCase();
+      const q = (document.getElementById('archiveLocalSearch')?.value || '').trim().toLowerCase();
       const containerId = activeView === 'grid' ? 'archivesGridView' : 'archivesListView';
       const container = document.getElementById(containerId);
       if (!container) return;
@@ -322,14 +329,6 @@
 
     document.addEventListener('DOMContentLoaded', function () {
       setArchiveView(activeView);
-      const searchEl = document.getElementById('topSearchInput');
-      if (searchEl) {
-        searchEl.addEventListener('input', function () {
-          if (typeof currentTab !== 'undefined' && currentTab === 'archives') {
-            applyArchiveFilters();
-          }
-        });
-      }
     });
   })();
 </script>

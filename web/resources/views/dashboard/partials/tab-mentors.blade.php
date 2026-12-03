@@ -9,8 +9,12 @@
       <p>Tambahkan akun pembimbing fungsi BPS, kelola alokasi kuota, serta kelompokkan atau keluarkan mahasiswa magang per pembimbing.</p>
     </div>
 
-    @if ($user->isSuperAdmin())
-      <div style="display:flex;flex-wrap:wrap;gap:8px;">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+      <label class="db-local-search" aria-label="Saring pembimbing atau fungsi">
+        <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="search" data-tab-search="mentors" placeholder="Saring pembimbing atau fungsi..." autocomplete="off">
+      </label>
+      @if ($user->isSuperAdmin())
         <button type="button" onclick="openModal('modalAssignInterns')" class="db-btn">
           <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>
           <span>Kelompokkan Peserta</span>
@@ -19,8 +23,8 @@
           <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
           <span>Tambah Akun Mentor</span>
         </button>
-      </div>
-    @endif
+      @endif
+    </div>
   </div>
 
   @if ($unassignedInterns->count() > 0 && $user->isSuperAdmin())

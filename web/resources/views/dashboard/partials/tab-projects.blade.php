@@ -105,7 +105,13 @@
       @endif
     </div>
 
-    <div class="db-view-toggle" role="group" aria-label="Mode tampilan proyek" id="projectViewToggle">
+    <div class="db-toolbar__group">
+      <label class="db-local-search" aria-label="Saring proyek akhir">
+        <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="projectLocalSearch" type="search" data-tab-search="projects" placeholder="Saring proyek atau peserta..." autocomplete="off">
+      </label>
+
+      <div class="db-view-toggle" role="group" aria-label="Mode tampilan proyek" id="projectViewToggle">
       <button type="button" data-view="grid" onclick="setProjectView('grid')" title="Tampilan Grid Card">
         <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
         <span>Grid</span>
@@ -114,6 +120,7 @@
         <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/></svg>
         <span>List</span>
       </button>
+    </div>
     </div>
   </div>
 
@@ -445,7 +452,7 @@
     window.applyProjectFilters = function () {
       const cat = document.getElementById('projectCategoryFilter')?.value || '';
       const div = document.getElementById('projectDivisionFilter')?.value || '';
-      const q = (document.getElementById('topSearchInput')?.value || '').trim().toLowerCase();
+      const q = (document.getElementById('projectLocalSearch')?.value || '').trim().toLowerCase();
       const containerId = activeView === 'list' ? 'projectsListView' : 'projectsGridView';
       const container = document.getElementById(containerId);
       if (!container) return;
@@ -468,14 +475,6 @@
 
     document.addEventListener('DOMContentLoaded', function () {
       setProjectView(activeView);
-      const searchEl = document.getElementById('topSearchInput');
-      if (searchEl) {
-        searchEl.addEventListener('input', function () {
-          if (typeof currentTab !== 'undefined' && currentTab === 'projects') {
-            applyProjectFilters();
-          }
-        });
-      }
     });
   })();
 </script>
