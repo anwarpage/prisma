@@ -288,16 +288,48 @@ php artisan test
 ## Troubleshooting
 
 <details>
-<summary><strong>1. <code>composer install</code> fails: <code>symfony/* requires php >=8.4.1</code></strong></summary>
+<summary><strong>1. Warning: <code>Unable to load dynamic library 'pdo_pgsql' / 'pgsql' (tried: C:\php\ext\php_pdo_pgsql.dll)</code> &amp; <code>could not find driver</code></strong></summary>
 
-Your active PHP version is older than `8.4.1` (e.g., 8.2 or 8.3 from an older install, XAMPP, or Laragon).
-1. Install PHP 8.5: `winget install --id PHP.PHP.8.5`
+This is the **most common Windows setup error**. On Windows, `C:\php\ext` is PHP's hardcoded fallback when `extension_dir` is not enabled properly, or when `libpq.dll` cannot be loaded.
+
+**Fastest automatic fix (from the repository root):**
+```powershell
+git pull origin main
+powershell -ExecutionPolicy Bypass -File .\setup.ps1 -SkipDbCreate
+```
+
+**Manual diagnosis &amp; fix:**
+Run this in PowerShell to inspect your active PHP directory and `extension_dir`:
+```powershell
+php --ini
+php -r "echo 'PHP Dir: ' . dirname(PHP_BINARY) . PHP_EOL . 'ext_dir: ' . ini_get('extension_dir') . PHP_EOL;"
+```
+- **Case A — `ext_dir` shows `C:\php\ext` even though `PHP Dir` is NOT `C:\php` (e.g., WinGet folder):**
+  Open the `php.ini` file shown in `Loaded Configuration File`, uncomment `extension_dir = "ext"` (make sure `extension_dir = "./"` is **not** uncommented), save, and **close &amp; reopen PowerShell**.
+- **Case B — `PHP Dir` really is `C:\php`:**
+  1. Confirm both `C:\php\libpq.dll` and `C:\php\ext\php_pdo_pgsql.dll` exist.
+  2. Add `C:\php` to **Environment Variables &gt; Path**, then reopen PowerShell.
+  3. Install **Visual C++ Redistributable 2015–2022 (x64)** (required by `libpq.dll` and PHP DLLs):
+     ```powershell
+     winget install --id Microsoft.VCRedist.2015+.x64
+     ```
+- Verify with `php -m | Select-String pgsql` — both `pdo_pgsql` and `pgsql` must appear with **no warnings**.
+</details>
+
+<details>
+<summary><strong>2. <code>composer install</code> fails: <code>symfony/* requires php &gt;=8.4.1</code> (or XAMPP/Laragon PHP conflict)</strong></summary>
+
+Your active PHP version is older than `8.4.1` (for example PHP 8.2/8.3 from XAMPP, Laragon, or an older install).
+1. Install PHP 8.5:
+   ```powershell
+   winget install --id PHP.PHP.8.5
+   ```
 2. Close and reopen your terminal.
 3. Run `where.exe php` and `php -v`. If an older `php.exe` (such as `C:\xampp\php\php.exe`) appears first, remove it from System `PATH` or move `%LOCALAPPDATA%\Microsoft\WinGet\Links` above it.
 </details>
 
 <details>
-<summary><strong>2. PowerShell blocks <code>.\setup.ps1</code> (<code>running scripts is disabled on this system</code>)</strong></summary>
+<summary><strong>3. PowerShell blocks <code>.\setup.ps1</code> (<code>running scripts is disabled on this system</code>)</strong></summary>
 
 Run it with `-ExecutionPolicy Bypass`:
 ```powershell
@@ -307,30 +339,54 @@ powershell -ExecutionPolicy Bypass -File .\setup.ps1
 </details>
 
 <details>
-<summary><strong>3. Error: <code>could not find driver (Connection: pgsql)</code> or <code>Module already loaded</code></strong></summary>
+<summary><strong>4. Warning: <code>PHP Warning: Module 'pdo_pgsql' already loaded</code></strong></summary>
 
-1. Re-run `powershell -ExecutionPolicy Bypass -File .\setup.ps1 -SkipDbCreate` to auto-fix `php.ini` and remove duplicate extension lines.
-2. Confirm with `php --ini` and `php -m` that `pdo_pgsql` and `pgsql` appear with no warnings.
-3. Close and reopen all terminals.
+An `extension=` line appears more than once in `php.ini`.
+- Run `powershell -ExecutionPolicy Bypass -File .\setup.ps1 -SkipDbCreate` to automatically deduplicate `php.ini`, or open `php.ini` and remove duplicate `extension=` lines manually.
 </details>
 
 <details>
-<summary><strong>4. Vite fails with Node.js error or <code>Vite manifest not found</code></strong></summary>
+<summary><strong>5. Error: <code>Cannot find path '...\web\.env.example'</code> or <code>Could not open input file: artisan</code></strong></summary>
 
-- **Node version error:** Vite 7 requires Node `^20.19.0` or `>= 22.12.0`. Check `node -v` and upgrade via `winget install --id OpenJS.NodeJS.LTS`.
-- **Vite manifest not found:** Run `npm run build` inside `web/`, or start the app with `composer run dev`.
+- Make sure you are inside the `web/` subdirectory before running `php artisan`, `composer`, or `npm`:
+  ```powershell
+  cd web
+  ```
+- If `.env.example` is missing, restore it from Git:
+  ```powershell
+  git checkout -- web/.env.example
+  ```
 </details>
 
 <details>
-<summary><strong>5. Error: <code>SQLSTATE[08006] Connection refused</code> or <code>database "prisma_bps" does not exist</code></strong></summary>
+<summary><strong>6. Error: <code>SQLSTATE[08006] Connection refused</code>, <code>fe_sendauth: no password supplied</code>, or <code>database "prisma_bps" does not exist</code></strong></summary>
 
 - **Docker:** Run `docker compose up -d` from the repository root and check `docker ps`.
 - **Native Windows:** Open `services.msc` and ensure `postgresql-x64-*` is **Running**.
-- Verify `DB_PASSWORD` in `web/.env`, then run `php artisan config:clear`.
+- Verify `DB_HOST=127.0.0.1`, `DB_PORT=5432`, `DB_DATABASE=prisma_bps`, `DB_USERNAME=postgres`, and `DB_PASSWORD` in `web/.env`.
+- If `DB_PASSWORD` contains special characters (`@`, `#`, `$`, spaces), wrap it in double quotes: `DB_PASSWORD="my@password123"`.
+- Run `php artisan config:clear` after editing `web/.env`.
 </details>
 
 <details>
-<summary><strong>6. Error: <code>Port 8000 already in use</code> or <code>.env</code> changes are ignored</strong></summary>
+<summary><strong>7. Vite fails with Node.js version error, <code>Vite manifest not found</code>, or <code>esbuild</code> install-scripts warning</strong></summary>
+
+- **Node version error:** Vite 7 requires Node `^20.19.0` or `>= 22.12.0`. Check `node -v` and upgrade via `winget install --id OpenJS.NodeJS.LTS`.
+- **Vite manifest not found:** Run `npm run build` inside `web/`, or start the app with `composer run dev`.
+- **`npm warn install-scripts ... esbuild`:** If your global npm config blocks postinstall scripts, allow `esbuild` or run `npm rebuild esbuild` inside `web/`.
+</details>
+
+<details>
+<summary><strong>8. Error: <code>No application encryption key has been specified</code></strong></summary>
+
+`APP_KEY` in `web/.env` is empty. Run inside `web/`:
+```bash
+php artisan key:generate
+```
+</details>
+
+<details>
+<summary><strong>9. Error: <code>Port 8000 already in use</code> or <code>.env</code> changes are ignored</strong></summary>
 
 ```bash
 php artisan serve --port=8001

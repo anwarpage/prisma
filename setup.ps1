@@ -130,12 +130,15 @@ foreach ($line in (Get-Content $phpIni)) {
     $iniLines.Add($line)
 }
 
-# Ensure extension_dir = "ext" is enabled (and not "./")
+# Ensure extension_dir = "ext" is enabled (fix accidental "./" if present)
 $extDirActive = $false
 for ($i = 0; $i -lt $iniLines.Count; $i++) {
-    if ($iniLines[$i] -match '^\s*extension_dir\s*=\s*"?ext"?\s*$') {
+    if ($iniLines[$i] -match '^\s*extension_dir\s*=\s*"?\./"?\s*$') {
+        $iniLines[$i] = 'extension_dir = "ext"'
         $extDirActive = $true
-        break
+        Write-Warn 'Replaced extension_dir = "./" with extension_dir = "ext"'
+    } elseif ($iniLines[$i] -match '^\s*extension_dir\s*=\s*"?ext"?\s*$') {
+        $extDirActive = $true
     }
 }
 if (-not $extDirActive) {
@@ -200,7 +203,12 @@ foreach ($ext in $requiredExtensions) {
     }
 }
 if ($missing.Count -gt 0) {
-    Fail "Required PHP extensions still missing after php.ini update: $($missing -join ', '). Check $phpIni and $phpDir\ext."
+    $extraHint = ""
+    if (($missing -contains "pdo_pgsql") -or ($missing -contains "pgsql")) {
+        $hasLibPq = Test-Path (Join-Path $phpDir "libpq.dll")
+        $extraHint = "`n  Hint: Ensure '$phpDir' is in PATH, libpq.dll exists (found=$hasLibPq), and Visual C++ Redistributable x64 is installed (winget install --id Microsoft.VCRedist.2015+.x64)."
+    }
+    Fail "Required PHP extensions still missing after php.ini update: $($missing -join ', '). Check $phpIni and $phpDir\ext.$extraHint"
 }
 Write-Ok "All 8 required PHP extensions loaded cleanly"
 
