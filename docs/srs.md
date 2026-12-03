@@ -2,7 +2,7 @@
 **Nama Sistem:** PRISMA (*Pengelolaan Riwayat, Informasi, dan Sistem Manajemen Magang Adaptif*)  
 **Instansi:** Badan Pusat Statistik (BPS) Kabupaten Banjar  
 **Versi Dokumen:** 1.3 (Living Document — *Penyelarasan Ruang Lingkup AI: Fokus Tunggal Analisis Sentimen & Input Manual Berkas*)  
-**Arsitektur Utama:** PHP Laravel 11/12 (Frontend SaaS & Core Web Backend) + Python FastAPI (AI/ML Microservice) + PostgreSQL 16 (DBeaver) + Laragon 6 / Docker  
+**Arsitektur Utama:** PHP Laravel 11/12 (Frontend SaaS & Core Web Backend) + Python FastAPI (AI/ML Microservice) + PostgreSQL 16 (DBeaver) + PHP Standalone / Docker  
 
 ---
 
@@ -59,7 +59,7 @@ Kebutuhan fungsional dikelompokkan berdasarkan modul utama sistem:
 | **Performance** | **NFR-PERF-02** | Waktu pemrosesan *endpoint* AI (ekstraksi PDF CV & perhitungan skor rekomendasi) tidak boleh melebihi **5–8 detik** per dokumen pada eksekusi CPU. |
 | **Reliability** | **NFR-REL-01** | Apabila *microservice* AI (FastAPI) sedang tidak aktif/*down*, aplikasi utama (**PHP Laravel**) **harus tetap berjalan normal** (*graceful degradation*) sehingga staf tetap bisa menginput data secara manual. |
 | **Usability** | **NFR-USA-01** | Antarmuka pengguna (UI) harus responsif (nyaman diakses melalui PC Desktop maupun Laptop/Tablet pimpinan) dan menggunakan bahasa Indonesia yang jelas sesuai terminologi BPS. |
-| **Maintainability** | **NFR-MNT-01** | Sistem dikembangkan menggunakan **PHP Laravel** (standar ekosistem web di lingkungan BPS) dengan lingkungan lokal **Laragon 6 + PostgreSQL (DBeaver)**, serta dilengkapi konfigurasi **Docker Compose** agar mudah di-*deploy* dan dipelihara secara berkelanjutan oleh tim IPDS BPS Kabupaten Banjar setelah masa magang berakhir. |
+| **Maintainability** | **NFR-MNT-01** | Sistem dikembangkan menggunakan **PHP Laravel** (standar ekosistem web di lingkungan BPS) dengan lingkungan lokal **PHP & Composer Standalone + PostgreSQL (DBeaver)**, serta dilengkapi konfigurasi **Docker Compose** agar mudah di-*deploy* dan dipelihara secara berkelanjutan oleh tim IPDS BPS Kabupaten Banjar setelah masa magang berakhir. |
 
 ---
 

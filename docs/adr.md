@@ -16,7 +16,7 @@ Dokumen ini mencatat keputusan-keputusan arsitektur dan produk paling krusial (*
 | **ADR-003** | Arsitektur Hibrida: PHP Laravel (Fullstack Web) + Python FastAPI (AI/DS Microservice) | Accepted (Updated) | November 2026 |
 | **ADR-004** | Pemilihan Algoritma *Lightweight NLP/ML* Berbasis CPU dibanding *Heavy LLM* | Accepted | November 2026 |
 | **ADR-005** | Isolasi Privasi *Review* Dua Arah di Level Server (*Laravel Policies & Eloquent Scopes*) | Accepted (Updated) | November 2026 |
-| **ADR-006** | Strategi Infrastruktur Ganda: Laragon 6 (Local Dev) & Docker Compose (Server BPS) | Accepted (Updated) | November 2026 |
+| **ADR-006** | Strategi Infrastruktur Ganda: PHP & PostgreSQL Standalone (Local Dev) & Docker Compose (Server BPS) | Accepted (Updated) | November 2026 |
 | **ADR-007** | Migrasi *Core Web Stack* dari Next.js ke PHP Laravel (*Sustainability*, Keamanan RBAC, & Efisiensi) | Accepted | November 2026 |
 | **ADR-008** | Standarisasi Basis Data PostgreSQL + DBeaver (Kesiapan AI/ML & Portabilitas Eloquent ORM) | Accepted | November 2026 |
 | **ADR-009** | Penyederhanaan Pra-Implementasi (*Ponytail Audit*): Filament Dashboard + Blade Landing Page, Blind Review, & Deferral Modul AI | Accepted | November 2026 |
@@ -88,11 +88,11 @@ Dokumen ini mencatat keputusan-keputusan arsitektur dan produk paling krusial (*
 
 ---
 
-### ADR-006: Strategi Infrastruktur Ganda: Laragon 6 (Local Dev) & Docker Compose (Server BPS)
+### ADR-006: Strategi Infrastruktur Ganda: PHP & PostgreSQL Standalone (Local Dev) & Docker Compose (Server BPS)
 * **Konteks:** Sistem terdiri dari 3 komponen (Laravel Web App, FastAPI AI Service, dan PostgreSQL Database). Selama pengembangan di laptop Windows, penggunaan Docker Desktop (WSL2) secara terus-menerus memakan RAM besar, namun saat *deployment* ke server kantor BPS dibutuhkan kemudahan instalasi lintas lingkungan.
-* **Keputusan:** Menggunakan **Laragon 6 + Python `.venv` + PostgreSQL Native** saat pengembangan lokal (*Local Development*) di laptop, dan menyediakan **`docker-compose.yml`** (serta opsi *deployment native* PHP/Linux) untuk *deployment* produksi di server BPS Kabupaten Banjar.
+* **Keputusan:** Menggunakan **PHP & Composer Standalone (`php artisan serve`) + Python `.venv` + PostgreSQL Native** saat pengembangan lokal (*Local Development*) di laptop, dan menyediakan **`docker-compose.yml`** (serta opsi *deployment native* PHP/Linux) untuk *deployment* produksi di server BPS Kabupaten Banjar.
 * **Alasan & Konsekuensi:**
-  * (+) *Zero Container Overhead* saat ngoding di laptop: Laragon + FastAPI + PostgreSQL hanya memakan total ~200–400 MB RAM di Windows.
+  * (+) *Zero Container Overhead* saat ngoding di laptop: PHP standalone + FastAPI + PostgreSQL hanya memakan total ~200–400 MB RAM di Windows, tanpa perlu paket server tambahan (Apache/MySQL).
   * (+) Fleksibilitas penuh saat *deployment* ke server BPS: Tim IPDS BPS dapat menjalankan sistem dengan satu perintah (`docker compose up -d --build`) atau langsung memasangnya di *web server* PHP internal BPS.
 
 ---
@@ -114,15 +114,15 @@ Dokumen ini mencatat keputusan-keputusan arsitektur dan produk paling krusial (*
   4. **Kemampuan Membangun UI Bergaya *SaaS Modern* Tanpa Beban SPA React:**
      Tampilan visual modern ala SaaS ditentukan oleh sistem desain (**Tailwind CSS**), bukan oleh penggunaan React/Next.js. Baik *Public SaaS Landing Page* maupun *Dashboard* Multi-Role tetap memiliki estetika modern berstandar BPS dan perpindahan halaman instan tanpa *full-page reload*.
   5. **Efisiensi Ekstrem pada Penggunaan RAM & Kecepatan Kompilasi:**
-     Server pengembangan Next.js (`next dev` + TypeScript Server + Prisma) menghabiskan **1,5 GB – 3,2 GB RAM** dan membebani CPU saat kompilasi rute. Sebaliknya, **Laravel Murni (via Laragon 6) + Python FastAPI** hanya memakan total **~200 – 400 MB RAM** (5x–8x lebih ringan) dengan waktu respons halaman `< 50 ms` di lingkungan lokal.
+     Server pengembangan Next.js (`next dev` + TypeScript Server + Prisma) menghabiskan **1,5 GB – 3,2 GB RAM** dan membebani CPU saat kompilasi rute. Sebaliknya, **Laravel Murni (PHP Standalone) + Python FastAPI** hanya memakan total **~200 – 400 MB RAM** (5x–8x lebih ringan) dengan waktu respons halaman `< 50 ms` di lingkungan lokal.
 
 ---
 
 ### ADR-008: Standarisasi Basis Data PostgreSQL + DBeaver (Kesiapan AI/ML & Portabilitas Eloquent ORM)
-* **Konteks:** Dengan digunakannya Laragon 6 pada pengembangan lokal (yang secara bawaan menyertakan MySQL dan HeidiSQL/phpMyAdmin), muncul pertimbangan apakah basis data proyek harus diubah ke MySQL atau tetap mempertahankan **PostgreSQL** bersama aplikasi manajemen basis data **DBeaver**.
+* **Konteks:** Pada pengembangan aplikasi PHP/Laravel di Windows, pengembang umumnya terbiasa menggunakan MySQL + phpMyAdmin/HeidiSQL. Muncul pertimbangan apakah basis data proyek sebaiknya memakai MySQL atau menstandarisasi **PostgreSQL** bersama aplikasi manajemen basis data **DBeaver**.
 * **Opsi yang Dipertimbangkan:**
-  1. Beralih ke MySQL bawaan Laragon + HeidiSQL/phpMyAdmin.
-  2. Tetap menggunakan **PostgreSQL 16** sebagai mesin basis data utama dan **DBeaver** sebagai *Database GUI Manager*, berdampingan dengan Laragon 6 (yang hanya menjalankan PHP & Web Server).
+  1. Menggunakan MySQL + HeidiSQL/phpMyAdmin.
+  2. Menggunakan **PostgreSQL 16** sebagai mesin basis data utama dan **DBeaver** sebagai *Database GUI Manager*, berdampingan dengan PHP & Composer standalone.
 * **Keputusan:** Memilih **Opsi 2 (Tetap Menggunakan PostgreSQL + DBeaver)**.
 * **Alasan & Konsekuensi:**
   * (+) **Dukungan Optimal untuk Data Science, AI, & JSONB:** PostgreSQL memiliki tipe data `JSONB` berkinerja tinggi (digunakan untuk menyimpan `aliases` kampus/jurusan, `expertise_tags` mentor, `rubric_scores`, dan `ai_keywords`) serta sangat kompatibel dengan ekosistem Python (`SQLAlchemy`, `Pandas`, `psycopg2`, hingga ekstensi masa depan seperti `pgvector`).

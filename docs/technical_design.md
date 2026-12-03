@@ -3,13 +3,13 @@
 **Instansi:** Badan Pusat Statistik (BPS) Kabupaten Banjar  
 **Versi Dokumen:** 1.2 (Living Document — *Spesifikasi Endpoint Analisis Sentimen & Pembekuan Pipeline AI Non-Sentimen*)  
 
-Dokumen ini merinci arsitektur sistem secara teknis, struktur direktori *monorepo*, spesifikasi *pipeline Data Science / AI* di FastAPI, kontrak API (*API Specification*), mekanisme keamanan *Server-Side RBAC (Laravel Policy & Eloquent Scopes)*, serta konfigurasi lingkungan pengembangan lokal (**Laragon 6 + DBeaver**) dan *deployment* produksi (**Docker Compose**).
+Dokumen ini merinci arsitektur sistem secara teknis, struktur direktori *monorepo*, spesifikasi *pipeline Data Science / AI* di FastAPI, kontrak API (*API Specification*), mekanisme keamanan *Server-Side RBAC (Laravel Policy & Eloquent Scopes)*, serta konfigurasi lingkungan pengembangan lokal (**PHP Standalone + PostgreSQL + DBeaver**) dan *deployment* produksi (**Docker Compose**).
 
 ---
 
 ## 1. System Architecture Diagram
 
-PRISMA menggunakan pola **Hybrid Service Architecture (PHP Laravel + Python FastAPI)**. Saat pengembangan lokal di Windows, sistem berjalan ringan melalui **Laragon 6 + PostgreSQL (DBeaver)**, sedangkan pada server internal BPS Kabupaten Banjar seluruh komponen dapat dijalankan di dalam satu jaringan terisolasi (`prisma-net`) via Docker Compose maupun *native server*:
+PRISMA menggunakan pola **Hybrid Service Architecture (PHP Laravel + Python FastAPI)**. Saat pengembangan lokal, sistem berjalan ringan melalui **PHP Standalone (`php artisan serve`) + PostgreSQL (DBeaver)**, sedangkan pada server internal BPS Kabupaten Banjar seluruh komponen dapat dijalankan di dalam satu jaringan terisolasi (`prisma-net`) via Docker Compose maupun *native server*:
 
 ```mermaid
 flowchart LR
@@ -21,7 +21,7 @@ flowchart LR
         DBeaver["DBeaver GUI\n(Database Inspector & ERD)"]
     end
 
-    subgraph ServerHost ["Lingkungan Eksekusi (Laragon 6 Local Dev / Docker Server BPS)"]
+    subgraph ServerHost ["Lingkungan Eksekusi (PHP Standalone Local Dev / Docker Server BPS)"]
         direction TB
         LaravelApp["PHP Laravel 11/12 Fullstack App\n(Blade + Livewire/Filament + Policy RBAC)\nPort: 80 / 8000"]
         FastAPI["Python FastAPI Service\n(AI / NLP / Resume & Entity Engine)\nPort: 8001 (Internal)"]
@@ -52,7 +52,7 @@ Tabel ini adalah acuan terpusat untuk seluruh teknologi, *framework*, dan *perka
 | **Core Web Backend & Auth** | **Laravel Session Guard (Email Login)**, **Laravel Gates & Policies**, **Bcrypt / Argon2**, **CSRF Middleware** | Menangani operasi CRUD bisnis utama, autentikasi berbasis **Email**, serta *Server-Side RBAC & Blind Review Guard*. |
 | **Database, ORM, & DBMS** | **PostgreSQL 16**, **Laravel Eloquent ORM & Migrations** (`bigint id`), **DBeaver** | Penyimpanan relasional utama (menggunakan `id()` integer standar, bukan UUID; *Single Source of Truth* untuk master kampus/jurusan), serta **DBeaver** sebagai GUI pengelolaan. |
 | **AI & DS Microservice (Opsional / Deferred)** | **Python 3.11+**, **FastAPI**, **RapidFuzz**, **PyMuPDF**, **Scikit-Learn** | *(Fitur Opsional / Menunggu Persetujuan — TODO Audit #5)* Layanan tambahan untuk analitik/rekomendasi apabila disetujui untuk diimplementasikan pada tahap lanjut. |
-| **Local Dev & Deployment** | **Laragon 6** (Local Dev Windows), **Docker & Docker Compose** (Server BPS) | **Laragon 6** untuk menjalankan PHP/Apache secara ultra-ringan di laptop pengembang, dan **Docker Compose** untuk kemudahan *deployment* di server internal BPS. |
+| **Local Dev & Deployment** | **PHP & Composer Standalone** (Local Dev), **Docker & Docker Compose** (Server BPS) | **PHP Standalone (`php artisan serve`)** untuk pengembangan lokal yang ringan tanpa paket server tambahan, dan **Docker Compose** untuk kemudahan *deployment* di server internal BPS. |
 
 ---
 

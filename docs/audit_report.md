@@ -139,7 +139,7 @@ PRISMA adalah sistem internal BPS Kabupaten Banjar untuk mencatat peserta magang
 - **Jika dibiarkan:** Rekap "surat per kampus" salah untuk seluruh jalur Maganghub.
 
 **19. Cara deploy belum diputuskan, dan jadwal sudah lewat** (`docs/adr.md` ADR-006, `docs/implementation_plan.md:55-56`)
-- **Ini apa:** Rencananya Laragon untuk pengembangan, lalu Docker Compose atau instalasi langsung di server BPS.
+- **Ini apa:** Rencananya PHP standalone untuk pengembangan lokal, lalu Docker Compose atau instalasi langsung di server BPS.
 - **Masalah:** `docker-compose.yml` dan `Dockerfile` belum ada. Tidak ada yang tahu server BPS mendukung apa. Model DL butuh sekitar 1–2 GB disk dan 1 GB RAM. M-0 dan M-1 dijadwalkan awal November dan masih berstatus proses. Tersisa sekitar 10 minggu.
 - **Perbaikan:** Tanya IPDS minggu ini: server apa, ada Docker atau tidak, berapa RAM. Pilih satu cara deploy dan hapus yang lain dari dokumen. Coba deploy versi kosong sebelum Desember.
 - **Jika dibiarkan:** Masalah server baru ketahuan di minggu terakhir Januari.

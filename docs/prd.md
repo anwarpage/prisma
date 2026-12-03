@@ -144,7 +144,7 @@ Untuk rilis iterasi pertama (MVP) yang wajib siap diujicobakan bersama mentor BP
 ### 7.1 Constraints (Batasan)
 * **Batas Waktu (*Timeline*):** Pengembangan, pengujian, dan *deployment* harus selesai sebelum masa magang berakhir pada **29 Januari**.
 * **Sumber Daya Pengembang:** Dikerjakan secara berpasangan (*Pair Engineering*) oleh 2 mahasiswa magang (`M. Kaspul Anwar` & `Achmad Fauzil Adhiem`) sehingga arsitektur dibuat *modular* antara Backend/AI (Laravel Core & Python FastAPI) dan Frontend/UI (Laravel Blade, Livewire/Filament, & Tailwind CSS).
-* **Infrastruktur Pengembangan & Server:** Pengembangan lokal menggunakan **Laragon 6 + PostgreSQL + DBeaver** (agar ringan di perangkat pengembang), sedangkan *deployment* ke server internal BPS Kabupaten Banjar mendukung kontainerisasi **Docker Compose** maupun instalasi *native* PHP/PostgreSQL.
+* **Infrastruktur Pengembangan & Server:** Pengembangan lokal menggunakan **PHP & Composer Standalone + PostgreSQL + DBeaver** (agar ringan di perangkat pengembang), sedangkan *deployment* ke server internal BPS Kabupaten Banjar mendukung kontainerisasi **Docker Compose** maupun instalasi *native* PHP/PostgreSQL.
 
 ### 7.2 Assumptions (Asumsi)
 * Staf/Mentor BPS bersedia memberikan *feedback* berkala setiap 1–2 minggu sekali (*Agile Sprint Review*) untuk menyempurnakan detail form dan kriteria evaluasi.

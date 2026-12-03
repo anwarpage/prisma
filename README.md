@@ -1,13 +1,13 @@
 <div align="center">
 
-<img src="./bps.avif" alt="BPS Kabupaten Banjar Logo" height="88" />
+<img src="./bps.avif" alt="BPS-Statistics Banjar Regency Logo" height="88" />
 
-<h1>PRISMA | BPS Kabupaten Banjar</h1>
+<h1>PRISMA | BPS-Statistics Banjar Regency</h1>
 
 <p><strong>Adaptive Internship History, Information, and Management System</strong></p>
 
 <p>
-  An internal web management and analytics platform built for <strong>Statistics Indonesia (BPS) Kabupaten Banjar</strong>
+  An internal web management and analytics platform built for <strong>BPS-Statistics Banjar Regency</strong>
   to manage the complete intern lifecycle (Independent University/Vocational Track and Kemnaker MagangHub Track),
   protected application letter archives, institution normalization, final project workflows, and two way blind evaluations.
 </p>
@@ -22,7 +22,7 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/Organization-BPS%20Kab.%20Banjar-005596?style=flat-square&labelColor=0F172A" alt="BPS Kabupaten Banjar" />
+  <img src="https://img.shields.io/badge/Organization-BPS--Statistics%20Banjar%20Regency-005596?style=flat-square&labelColor=0F172A" alt="BPS-Statistics Banjar Regency" />
   <img src="https://img.shields.io/badge/Status-Active%20Development-6CBE45?style=flat-square&labelColor=0F172A" alt="Active Development" />
   <img src="https://img.shields.io/badge/AI%20Service-FastAPI%20Roadmap-475569?style=flat-square&labelColor=0F172A" alt="FastAPI Roadmap" />
   <a href="./LICENSE">
@@ -46,7 +46,7 @@
 
 ## About the Project
 
-**PRISMA** replaces fragmented spreadsheets and physical internship logs at **BPS Kabupaten Banjar** with a unified, role based web platform:
+**PRISMA** replaces fragmented spreadsheets and physical internship logs at **BPS-Statistics Banjar Regency** with a unified, role based web platform:
 
 1. **Dual Admission Tracks:** Enforces distinct business rules for **Independent Campus/SMK Interns** (final project required) and **MagangHub Kemnaker Interns** (no final project required).
 2. **Protected Document Archives:** Application letters, acceptance letters, and intern CVs are stored in Laravel private storage (`storage/app/private`) and served exclusively through authorized controllers.
@@ -119,8 +119,8 @@ Install the following tools before setting up the project on a new machine:
 | Software | Minimum Version | Notes and Download Link |
 | :--- | :--- | :--- |
 | **Git** | Latest | [git-scm.com](https://git-scm.com/) |
-| **Local PHP Stack** | PHP `>= 8.2` | **Laragon 6** ([laragon.org](https://laragon.org/)) or **XAMPP with PHP 8.2+** ([apachefriends.org](https://www.apachefriends.org/)) |
-| **Composer** | `>= 2.x` | Bundled with Laragon; XAMPP users must install separately from [getcomposer.org](https://getcomposer.org/) |
+| **PHP** | `>= 8.2` | Standalone PHP via `winget install --id PHP.PHP.8.5` (Windows), Homebrew (macOS), or OS package manager (Linux) |
+| **Composer** | `>= 2.x` | [getcomposer.org](https://getcomposer.org/) |
 | **Node.js and npm** | Node `>= 20 LTS` | [nodejs.org](https://nodejs.org/) |
 | **PostgreSQL** | `>= 15` (16 recommended) | [postgresql.org](https://www.postgresql.org/download/windows/) |
 | **DBeaver** (Optional) | Latest | [dbeaver.io](https://dbeaver.io/) for visual PostgreSQL database management |
@@ -129,108 +129,65 @@ Install the following tools before setting up the project on a new machine:
 
 ## Installation and First Time Setup
 
-Follow these steps in order when setting up the project for the first time on Windows (Laragon or XAMPP).
+Follow these steps in order when setting up the project for the first time. No all-in-one server bundle (Apache/MySQL) is required because Laravel includes its own dev server (`php artisan serve`) and PRISMA uses standalone PostgreSQL.
 
 ### Step 1: Install and Start PostgreSQL
 
-Neither Laragon (by default) nor XAMPP includes PostgreSQL, as both ship with MySQL/MariaDB.
-
-#### Option A: Standalone PostgreSQL Installer (Recommended for Both Laragon and XAMPP)
-
-This is the most reliable method on Windows because PostgreSQL runs automatically as a background Windows Service independent of Laragon or XAMPP.
-
-1. Download the PostgreSQL 16 Windows installer (EnterpriseDB) from [postgresql.org/download/windows](https://www.postgresql.org/download/windows/).
+1. Download the PostgreSQL Windows installer (EnterpriseDB) from [postgresql.org/download/windows](https://www.postgresql.org/download/windows/) (or install via Homebrew/apt on macOS/Linux).
 2. Run the installer:
    - Keep **PostgreSQL Server**, **pgAdmin 4**, and **Command Line Tools** checked.
    - Set a password for the `postgres` superuser (for example, `postgres` for local development) and **save it** for Step 5.
    - Keep the port at **`5432`**.
    - Keep the locale at *Default locale*.
-3. Once installed, PostgreSQL starts automatically as a Windows Service.
-4. *(Optional for using `psql` in terminal)* Add `C:\Program Files\PostgreSQL\16\bin` to **System Environment Variables > Path**, then reopen your terminal.
-
-#### Option B: Add PostgreSQL Directly Inside Laragon (Laragon Users Only)
-
-1. Open Laragon and go to **Tools > Quick add > postgresql** (or download the PostgreSQL 16 Windows ZIP archive and extract it into `C:\laragon\bin\postgresql\postgresql-16.x`).
-2. Open **Preferences > Services & Ports**.
-3. Check **PostgreSQL** and verify the port is set to **`5432`** (make sure no standalone PostgreSQL service is already occupying port `5432`).
-4. Click **Start All** in Laragon.
+3. Once installed, PostgreSQL starts automatically as a background service.
+4. *(Optional for using `psql` in terminal)* Add `C:\Program Files\PostgreSQL\16\bin` (or your installed version path) to **System Environment Variables > Path**, then reopen your terminal.
 
 ---
 
-### Step 2: Configure `php.ini` (Required for PostgreSQL and Laravel)
+### Step 2: Install PHP, Configure `php.ini`, and Install Composer
 
-Missing PHP extensions (especially `pdo_pgsql` and `pgsql`) are the most common cause of setup failure on Windows. Follow the guide matching your local stack below.
+Missing PHP extensions (especially `pdo_pgsql` and `pgsql`) are the most common cause of setup failure on Windows.
 
-#### If You Use Laragon
-
-1. Open **Laragon**.
-2. Right click the Laragon window (or click **Menu**), then select **PHP > php.ini**.
-3. Press `Ctrl + F`, find `extension_dir`, and make sure it is uncommented (no leading semicolon `;`):
-   ```ini
-   extension_dir = "ext"
+1. **Install PHP (Windows via `winget`):**
+   ```powershell
+   winget install --id PHP.PHP.8.5
    ```
-   *(On Windows, if `extension_dir = "ext"` stays commented out, PHP cannot locate `.dll` extension files inside the `ext/` directory.)*
-4. Find and uncomment all required extensions by removing the leading `;` on each line:
-   ```ini
-   extension=curl
-   extension=fileinfo
-   extension=mbstring
-   extension=openssl
-   extension=pdo_pgsql
-   extension=pgsql
-   extension=zip
+   *(Or download the official Windows Thread Safe ZIP from [windows.php.net](https://windows.php.net/download/), extract it, and add the folder to your `PATH`.)*
+2. **Create and edit `php.ini`:**
+   - Open your PHP installation folder (for `winget`, check `%LOCALAPPDATA%\Microsoft\WinGet\Packages\PHP.PHP.8.5*`), copy `php.ini-development` to `php.ini`, and open `php.ini`.
+   - Uncomment `extension_dir`:
+     ```ini
+     extension_dir = "ext"
+     ```
+   - Uncomment all required extensions by removing the leading `;` on each line (make sure none appear twice):
+     ```ini
+     extension=curl
+     extension=fileinfo
+     extension=gd
+     extension=mbstring
+     extension=openssl
+     extension=pdo_pgsql
+     extension=pgsql
+     extension=zip
+     ```
+   - Save `php.ini`, then close and reopen your terminal.
+3. **Install Composer:**
+   - Download and run the installer from [getcomposer.org](https://getcomposer.org/), or place `composer.phar` + a `composer.bat` wrapper in a folder on your `PATH`.
+4. **Verify your PHP and Composer setup:**
+   ```powershell
+   # Confirm which php.ini file the CLI is loading
+   php --ini
+
+   # Confirm PHP version is >= 8.2
+   php -v
+
+   # Confirm all required extensions are active
+   php -m | Select-String -Pattern "curl|fileinfo|gd|mbstring|openssl|pdo_pgsql|pgsql|zip"
+
+   # Confirm Composer is available
+   composer --version
    ```
-5. **Check for duplicates:** Make sure each `extension=...` line appears **only once** in the entire `php.ini` file. Duplicate entries (such as listing `pdo_pgsql`, `pgsql`, or `zip` twice) cause `PHP Warning: Module already loaded`.
-6. Save `php.ini` (`Ctrl + S`).
-7. Restart Laragon: click **Stop**, wait until all services stop, then click **Start All**.
-8. Close all open terminal windows (including the VS Code integrated terminal) and open a fresh terminal.
-
-#### If You Use XAMPP
-
-1. Verify your XAMPP includes **PHP 8.2 or higher** (Laravel 12 requires PHP `>= 8.2`). If your XAMPP has PHP 8.0 or 8.1, install XAMPP 8.2+ first.
-2. Open **XAMPP Control Panel**, click **Config** next to **Apache**, and select **`PHP (php.ini)`** (this opens `C:\xampp\php\php.ini`).
-3. Ensure `extension_dir` is uncommented:
-   ```ini
-   extension_dir = "C:\xampp\php\ext"
-   ```
-   *(Relative `extension_dir = "ext"` also works in newer XAMPP builds.)*
-4. Uncomment all required extensions by removing the leading `;`:
-   ```ini
-   extension=curl
-   extension=fileinfo
-   extension=mbstring
-   extension=openssl
-   extension=pdo_pgsql
-   extension=pgsql
-   extension=zip
-   ```
-5. **Check for duplicates:** Ensure none of the `extension=...` lines appear more than once.
-6. Save `php.ini` (`Ctrl + S`), then **Stop** and **Start** Apache in XAMPP Control Panel.
-7. **Add XAMPP PHP to Windows PATH** (if `php -v` is not recognized in PowerShell or VS Code):
-   - Open Windows Search > **Edit the system environment variables** > **Environment Variables**.
-   - Under **System variables**, select **Path** > **Edit** > **New**, and add `C:\xampp\php`.
-   - Click **OK** to save, then close and reopen all terminals.
-8. **Install Composer** (if not installed yet): download the Windows installer from [getcomposer.org](https://getcomposer.org/) and point it to `C:\xampp\php\php.exe` when prompted.
-
-#### Verify Your PHP Configuration (Both Laragon and XAMPP)
-
-Open a **new terminal** and run:
-
-```powershell
-# Confirm which php.ini file the CLI is actually loading
-php --ini
-
-# Confirm PHP version is >= 8.2
-php -v
-
-# Confirm all required extensions are active
-php -m | Select-String -Pattern "curl|fileinfo|mbstring|openssl|pdo_pgsql|pgsql|zip"
-```
-
-All seven extensions (`curl`, `fileinfo`, `mbstring`, `openssl`, `pdo_pgsql`, `pgsql`, `zip`) must appear in the output with no warnings at the top.
-
-> [!TIP]
-> If `php --ini` points to the wrong PHP installation (for example, an old XAMPP path while you are trying to use Laragon), either use Laragon's built in **Terminal** button or right click Laragon and choose **Tools > Path > Add Laragon to Path**, then reopen your terminal.
+   All eight extensions (`curl`, `fileinfo`, `gd`, `mbstring`, `openssl`, `pdo_pgsql`, `pgsql`, `zip`) must appear in the output with no warnings at the top.
 
 ---
 
@@ -267,7 +224,7 @@ CREATE DATABASE prisma_bps_test;
 
 ### Step 4: Clone the Repository and Install Dependencies
 
-Open a terminal in your workspace directory (for example, `C:\laragon\www`, `C:\xampp\htdocs`, or `D:\`) and run:
+Open a terminal in your workspace directory (for example, `D:\` or `~/projects`) and run:
 
 ```bash
 git clone https://github.com/mkaspulanwar/prisma.git
@@ -303,7 +260,7 @@ php artisan key:generate
 Open `web/.env` and update the application and PostgreSQL database values to match your local setup:
 
 ```dotenv
-APP_NAME="PRISMA BPS Kab. Banjar"
+APP_NAME="PRISMA BPS-Statistics Banjar Regency"
 APP_URL=http://127.0.0.1:8000
 
 DB_CONNECTION=pgsql
@@ -426,8 +383,7 @@ The PostgreSQL PHP driver is not enabled in the active `php.ini`, or the termina
    extension=pgsql
    ```
 3. Verify that `php_pdo_pgsql.dll` and `php_pgsql.dll` exist in your PHP `ext/` folder.
-4. Restart Laragon or XAMPP, then **close and reopen all terminals**.
-5. **XAMPP / Laragon Apache note:** If CLI works (`php artisan migrate` succeeds) but accessing the site through Apache still shows `could not find driver`, add `LoadFile "C:/xampp/php/libpq.dll"` (adjust path for Laragon if needed) to Apache's `httpd.conf` and restart Apache, or simply serve the app using `php artisan serve`.
+4. Close and reopen all terminals so the updated `php.ini` is loaded.
 </details>
 
 <details>
@@ -436,13 +392,13 @@ The PostgreSQL PHP driver is not enabled in the active `php.ini`, or the termina
 One or more `extension=` lines (such as `pdo_pgsql`, `pgsql`, or `zip`) appear more than once in `php.ini`.
 1. Open `php.ini` and search for the duplicate extension name with `Ctrl + F`.
 2. Remove any duplicate lines so each extension is declared only once.
-3. Save the file and restart Laragon/XAMPP and your terminal.
+3. Save `php.ini` and reopen your terminal.
 </details>
 
 <details>
 <summary><strong>3. Error: <code>SQLSTATE[08006] ... Connection refused</code> or <code>database "prisma_bps" does not exist</code></strong></summary>
 
-1. Confirm the PostgreSQL service is running (open Windows `services.msc` and verify `postgresql-x64-16` is Running, or verify PostgreSQL is started in Laragon).
+1. Confirm the PostgreSQL service is running (open Windows `services.msc` and verify `postgresql-x64-*` is Running).
 2. Confirm `prisma_bps` exists in PostgreSQL.
 3. Double check `DB_HOST`, `DB_PORT`, `DB_USERNAME`, and `DB_PASSWORD` in `web/.env`.
 4. Run `php artisan config:clear` after editing `.env`.
@@ -466,7 +422,7 @@ Frontend assets have not been compiled and Vite is not running.
 <summary><strong>6. Error: <code>composer install</code> fails due to missing <code>curl</code>, <code>zip</code>, or <code>fileinfo</code></strong></summary>
 
 Ensure all required extensions are uncommented in `php.ini`:
-`extension_dir = "ext"`, `extension=curl`, `extension=fileinfo`, `extension=mbstring`, `extension=openssl`, `extension=pdo_pgsql`, `extension=pgsql`, `extension=zip`.
+`extension_dir = "ext"`, `extension=curl`, `extension=fileinfo`, `extension=gd`, `extension=mbstring`, `extension=openssl`, `extension=pdo_pgsql`, `extension=pgsql`, `extension=zip`.
 </details>
 
 <details>
@@ -492,7 +448,7 @@ All software engineering and architecture specifications are maintained as *Docs
 | :-: | :--- | :--- |
 | 1 | [**Product Requirements Document (`prd.md`)**](./docs/prd.md) | Problem context, product goals, 3 role case studies, scope, and feature justifications. |
 | 2 | [**Software Requirements Specification (`srs.md`)**](./docs/srs.md) | Functional requirements (FR), non functional requirements (NFR), data structures, API contracts, RBAC security, and UAT verification matrix. |
-| 3 | [**Architecture Decision Records (`adr.md`)**](./docs/adr.md) | Key architectural decisions (pivot to PRISMA, hybrid Laravel + FastAPI architecture, PostgreSQL + DBeaver, Laragon 6). |
+| 3 | [**Architecture Decision Records (`adr.md`)**](./docs/adr.md) | Key architectural decisions (pivot to PRISMA, hybrid Laravel + FastAPI architecture, PostgreSQL + DBeaver, standalone local dev). |
 | 4 | [**Brand Guidelines & Design System (`brand_guidelines.md`)**](./docs/brand_guidelines.md) | Official BPS visual identity guide (Blue `#005596`, Green `#6CBE45`, Orange `#F7941E`), typography, logos, and asset structure. |
 | 5 | [**System Analysis & Design (`analysis_design.md`)**](./docs/analysis_design.md) | RBAC access matrix, user flows, two way Blind Review sequence diagrams, and Entity Relationship Diagram (ERD). |
 | 6 | [**Technical Design Document (`technical_design.md`)**](./docs/technical_design.md) | System architecture, monorepo structure (`web/` and `ai-service/`), Data Science/NLP design, JSON API contracts, and Laravel Policy patterns. |
@@ -529,4 +485,4 @@ All software engineering and architecture specifications are maintained as *Docs
 
 ## License
 
-This project is licensed under the [**MIT License**](./LICENSE). Copyright (c) 2026 **M. Kaspul Anwar** for **BPS Kabupaten Banjar**.
+This project is licensed under the [**MIT License**](./LICENSE). Copyright (c) 2026 **M. Kaspul Anwar** for **BPS-Statistics Banjar Regency**.

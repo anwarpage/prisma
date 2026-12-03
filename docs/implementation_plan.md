@@ -17,7 +17,7 @@ Proyek PRISMA dikerjakan secara berpasangan (*Pair Engineering*) oleh 2 mahasisw
 | **AFA** | **Achmad Fauzil Adhiem**<br>*(NIM: 230104040210)* | **Lead Frontend/UI Engineer & Core Web Feature Developer** | • Implementasi *Design System* & tema warna resmi BPS (`brand_guidelines.md`) di Laravel (Blade + Livewire 3 / FilamentPHP + Tailwind CSS).<br>• Pembangunan **Public SaaS Landing Page** (*Hero, About, Features, How to Use, FAQ*) sebelum halaman Login.<br>• Pengembangan antarmuka dan alur kerja **Manajemen Peserta, Brankas Arsip Surat PDF, Grouping Kampus/Jurusan, & UI Review 2 Arah**.<br>• Pembuatan visualisasi grafik pada *Executive Dashboard* Kepala BPS & pengujian *User Acceptance Testing (UAT)*. |
 | **ALL** | **Kolaborasi Bersama (MKA & AFA)** | **Product Alignment, Testing, & Deployment** | • Diskusi *feedback* berkala (*Sprint Review*) dengan Mentor BPS Kabupaten Banjar.<br>• Pengujian integrasi (*End-to-End Testing*), *deployment* ke server BPS, dan penyusunan dokumentasi laporan. |
 
-> **Catatan Fleksibilitas:** Pembagian di atas bersifat saling mendukung (*cross-functional*). Keduanya menggunakan lingkungan lokal **Laragon 6 + PostgreSQL + DBeaver** dan memahami alur *fullstack* Laravel maupun integrasi AI sehingga dapat saling mem-*backup* pada setiap fase.
+> **Catatan Fleksibilitas:** Pembagian di atas bersifat saling mendukung (*cross-functional*). Keduanya menggunakan lingkungan lokal **PHP & Composer Standalone + PostgreSQL + DBeaver** dan memahami alur *fullstack* Laravel maupun integrasi AI sehingga dapat saling mem-*backup* pada setiap fase.
 
 ---
 
@@ -35,7 +35,7 @@ flowchart LR
 ```
 
 1. **Phase 0 — Requirement Alignment & Architecture Design:** Penyusunan dokumen teknis (`prd.md`, `srs.md`, `adr.md`, `brand_guidelines.md`, `analysis_design.md`, `technical_design.md`, `implementation_plan.md`), setup GitHub, dan validasi awal dengan mentor BPS.
-2. **Phase 1 — Foundation, Database Schema, & Multi-Role Auth:** Inisialisasi *monorepo* PHP Laravel (via Laragon 6) & FastAPI, pembuatan migrasi PostgreSQL (diinspeksi via DBeaver), konfigurasi tema warna BPS di Tailwind, dan autentikasi 3 hirarki (`SUPER_ADMIN`, `MENTOR`, `INTERN`).
+2. **Phase 1 — Foundation, Database Schema, & Multi-Role Auth:** Inisialisasi *monorepo* PHP Laravel & FastAPI, pembuatan migrasi PostgreSQL (diinspeksi via DBeaver), konfigurasi tema warna BPS di Tailwind, dan autentikasi 3 hirarki (`SUPER_ADMIN`, `MENTOR`, `INTERN`).
 3. **Phase 2 — Core Internship Management, PDF Letter Archive, & Grouping:** Pembangunan fitur utama pencatatan biodata, proyek akhir, indikator kuota, unggah arsip surat pengajuan (PDF di *private storage* Laravel), serta pengelompokan berdasarkan universitas dan jurusan.
 4. **Phase 3 — Private Two-Way Review System:** Pembangunan modul evaluasi timbal balik antara Anak Magang dan Mentor dengan isolasi privasi ketat di sisi server (`ReviewPolicy` & Eloquent Scope) serta akses pantau penuh bagi Kepala BPS.
 5. **Phase 4 — AI Service & Review Sentiment Integration:** Pembangunan layanan Python FastAPI khusus untuk Analisis Sentimen *Review* Dua Arah (klasifikasi sentimen & ekstraksi kata kunci kepuasan/keluhan) serta integrasinya ke Laravel (`FastApiAiService`). *(Catatan: AI Normalisasi & CV Screening dibekukan/jangan dieksekusi).*
