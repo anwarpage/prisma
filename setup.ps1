@@ -76,8 +76,13 @@ if ($phpPaths.Count -gt 1) {
     Write-Warn "Active PHP is the first entry: $($phpPaths[0]). If it is from XAMPP/Laragon, move WinGet/PHP 8.5 above it in PATH."
 }
 
-$phpVersionStr = (& php -r "echo PHP_VERSION;").Trim()
-$phpVersion    = [version]($phpVersionStr -replace '-.*$', '')
+$phpVersionRaw = (@(& php -n -r "echo PHP_VERSION;" 2>$null) -join "`n").Trim()
+if ($phpVersionRaw -match '(\d+\.\d+\.\d+)') {
+    $phpVersionStr = $Matches[1]
+} else {
+    Fail "Could not determine PHP version from 'php -n -r \"echo PHP_VERSION;\"'. Output: $phpVersionRaw"
+}
+$phpVersion = [version]$phpVersionStr
 if ($phpVersion -lt [version]"8.4.1") {
     Fail "PHP $phpVersionStr is too old. PRISMA requires PHP >= 8.4.1 (locked by Symfony 8.2). Run: winget install --id PHP.PHP.8.5, then reopen your terminal."
 }
@@ -91,8 +96,13 @@ Write-Ok "Composer detected"
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
     Fail "Node.js is not found in PATH. Install Node 22 LTS from https://nodejs.org/ and reopen your terminal."
 }
-$nodeVersionRaw = (& node -v).Trim().TrimStart('v')
-$nodeVersion    = [version]($nodeVersionRaw -replace '-.*$', '')
+$nodeVersionOutput = (@(& node -v 2>$null) -join "`n").Trim()
+if ($nodeVersionOutput -match 'v?(\d+\.\d+\.\d+)') {
+    $nodeVersionRaw = $Matches[1]
+} else {
+    Fail "Could not determine Node.js version from 'node -v'. Output: $nodeVersionOutput"
+}
+$nodeVersion = [version]$nodeVersionRaw
 $nodeOk = ($nodeVersion.Major -eq 20 -and $nodeVersion -ge [version]"20.19.0") -or ($nodeVersion.Major -ge 22 -and $nodeVersion -ge [version]"22.12.0")
 if (-not $nodeOk) {
     Fail "Node.js v$nodeVersionRaw is not supported by Vite 7. Required: ^20.19.0 or >=22.12.0 (Node 22/24 LTS recommended)."
@@ -102,14 +112,18 @@ Write-Ok "Node.js v$nodeVersionRaw"
 if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
     Fail "npm is not found in PATH."
 }
-Write-Ok "npm $(& npm -v)"
+$npmVersion = (@(& npm -v 2>$null) | Where-Object { $_.Trim() -ne "" } | Select-Object -Last 1).ToString().Trim()
+Write-Ok "npm $npmVersion"
 
 # ------------------------------------------------------------------
 # 2. Auto-configure php.ini (no manual Notepad editing, no duplicates)
 # ------------------------------------------------------------------
 Write-Step "2/6 Configuring php.ini and verifying required PHP extensions"
 
-$phpDir = (& php -r "echo dirname(PHP_BINARY);").Trim()
+$phpDir = (@(& php -n -r "echo dirname(PHP_BINARY);" 2>$null) | Where-Object { $_.Trim() -ne "" } | Select-Object -Last 1).ToString().Trim()
+if ([string]::IsNullOrWhiteSpace($phpDir)) {
+    Fail "Could not determine PHP binary directory from 'php -n -r \"echo dirname(PHP_BINARY);\"'."
+}
 $phpIni = Join-Path $phpDir "php.ini"
 $phpIniDev = Join-Path $phpDir "php.ini-development"
 
@@ -137,7 +151,7 @@ for ($i = 0; $i -lt $iniLines.Count; $i++) {
         $iniLines[$i] = 'extension_dir = "ext"'
         $extDirActive = $true
         Write-Warn 'Replaced extension_dir = "./" with extension_dir = "ext"'
-    } elseif ($iniLines[$i] -match '^\s*extension_dir\s*=\s*"?ext"?\s*$') {
+    } elseif ($iniLines[$i] -match '^\s*extension_dir\s*=\s*.+$') {
         $extDirActive = $true
     }
 }
@@ -255,7 +269,7 @@ if ($UseDocker) {
 
     # Ensure both databases exist even if the Docker volume already existed
     foreach ($dbName in @("prisma_bps", "prisma_bps_test")) {
-        $exists = (& docker exec prisma-postgres psql -U postgres -tAc "SELECT 1 FROM pg_database WHERE datname='$dbName'").Trim()
+        $exists = (@(& docker exec prisma-postgres psql -U postgres -tAc "SELECT 1 FROM pg_database WHERE datname='$dbName'") -join "`n").Trim()
         if ($exists -ne "1") {
             & docker exec prisma-postgres psql -U postgres -c "CREATE DATABASE $dbName;" *> $null
             Assert-LastExitCode "Create database $dbName in Docker"
@@ -296,11 +310,11 @@ if ($UseDocker) {
             try {
                 $env:PGPASSWORD = $DbPassword
                 foreach ($dbName in @("prisma_bps", "prisma_bps_test")) {
-                    $exists = (& $psqlExe -U postgres -h 127.0.0.1 -p 5432 -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='$dbName'" 2>&1)
+                    $exists = (@(& $psqlExe -U postgres -h 127.0.0.1 -p 5432 -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='$dbName'" 2>&1) -join "`n").Trim()
                     if ($LASTEXITCODE -ne 0) {
                         Fail "Failed to connect to PostgreSQL on 127.0.0.1:5432. Check that the PostgreSQL service is running and your password is correct.`nDetails: $exists"
                     }
-                    if ($exists.Trim() -ne "1") {
+                    if ($exists -ne "1") {
                         & $psqlExe -U postgres -h 127.0.0.1 -p 5432 -d postgres -c "CREATE DATABASE $dbName;" *> $null
                         Assert-LastExitCode "Create database $dbName"
                         Write-Ok "Created database '$dbName'"
