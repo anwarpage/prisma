@@ -71,16 +71,17 @@ class ProjectController extends Controller
             'demo_url' => $data['demo_url'] ?? null,
         ];
 
-        if ($request->boolean('remove_document') && $project->document_path) {
-            self::deleteFileIfUnused($project->document_path, $project->id);
+        $oldPath = $project->document_path;
+        $shouldDeleteOld = false;
+
+        if ($request->boolean('remove_document') && $oldPath) {
             $updates['document_path'] = null;
+            $shouldDeleteOld = true;
         }
 
         if ($request->hasFile('document_file')) {
-            if ($project->document_path) {
-                self::deleteFileIfUnused($project->document_path, $project->id);
-            }
             $updates['document_path'] = $request->file('document_file')->store('private/pdfs', 'local');
+            $shouldDeleteOld = (bool) $oldPath;
         }
 
         // Perubahan dari peserta mengembalikan status ke Menunggu Review agar pembimbing meninjau versi terbaru
@@ -91,6 +92,9 @@ class ProjectController extends Controller
         }
 
         $project->update($updates);
+        if ($shouldDeleteOld && $oldPath) {
+            self::deleteFileIfUnused($oldPath, $project->id);
+        }
 
         $msg = $user->isIntern()
             ? 'Proyek "' . $project->title . '" diperbarui dan diajukan ulang ke pembimbing.'
@@ -106,10 +110,12 @@ class ProjectController extends Controller
         $this->authorizeManage($user, $project);
 
         $title = $project->title;
-        if ($project->document_path) {
-            self::deleteFileIfUnused($project->document_path, $project->id);
-        }
+        $projectId = $project->id;
+        $oldPath = $project->document_path;
         $project->delete();
+        if ($oldPath) {
+            self::deleteFileIfUnused($oldPath, $projectId);
+        }
 
         return redirect()->route('dashboard', ['tab' => 'projects'])
             ->with('status', 'Proyek "' . $title . '" berhasil dihapus.');

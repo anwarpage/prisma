@@ -6,6 +6,7 @@ use App\Models\AppSetting;
 use App\Models\Institution;
 use App\Models\InternProfile;
 use App\Models\Major;
+use App\Models\MentorProfile;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
@@ -13,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class InternController extends Controller
 {
@@ -45,12 +47,16 @@ class InternController extends Controller
     {
         abort_unless(Auth::user()->isSuperAdmin(), 403);
 
+        if (is_string($request->input('email'))) {
+            $request->merge(['email' => strtolower(trim($request->input('email')))]);
+        }
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
             'email' => ['required', 'email', 'unique:users,email'],
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after:start_date'],
-            'mentor_id' => ['nullable', 'exists:mentor_profiles,id'],
+            'mentor_id' => ['nullable', 'integer', MentorProfile::activeMentorRule()],
         ]);
 
         $willBeActive = Carbon::parse($data['end_date'])->gte(today());
@@ -91,7 +97,7 @@ class InternController extends Controller
         }
 
         return redirect()->route('dashboard', ['tab' => 'interns'])
-            ->with('status', 'Peserta "' . $data['name'] . '" berhasil didaftarkan (Aktif). Peserta wajib mengganti sandi dan melengkapi biodata saat pertama masuk.')
+            ->with('status', 'Peserta "' . $data['name'] . '" berhasil didaftarkan (' . ($willBeActive ? 'Aktif' : 'Alumni') . '). Peserta wajib mengganti sandi' . ($willBeActive ? ' dan melengkapi biodata' : '') . ' saat pertama masuk.')
             ->with('credential', ['name' => $data['name'], 'email' => $data['email'], 'password' => $defaultPassword]);
     }
 
@@ -171,7 +177,7 @@ class InternController extends Controller
 
         $data = $request->validate([
             'status' => ['required', 'in:ACTIVE,COMPLETED'],
-            'mentor_id' => ['nullable', 'exists:mentor_profiles,id'],
+            'mentor_id' => ['nullable', 'integer', MentorProfile::activeMentorRule()],
         ]);
 
         // Alumni yang tanggal selesainya sudah lewat tidak bisa diaktifkan lagi tanpa mengubah periode
@@ -229,6 +235,8 @@ class InternController extends Controller
         ]);
 
         // Hanya perbarui field yang benar-benar dikirim agar PATCH parsial tidak menimpa kolom lain menjadi null
+        $oldPhoto = $intern->photo_path;
+        $oldCv = $intern->cv_file_path;
         $updates = Arr::only($data, self::BIODATA_FIELDS);
         if ($request->hasFile('photo_file')) {
             $updates['photo_path'] = $request->file('photo_file')->store('private/photos', 'local');
@@ -238,6 +246,13 @@ class InternController extends Controller
         }
 
         $intern->update($updates);
+
+        if (isset($updates['photo_path']) && $oldPhoto && str_starts_with($oldPhoto, 'private/photos/') && $oldPhoto !== $updates['photo_path']) {
+            Storage::disk('local')->delete($oldPhoto);
+        }
+        if (isset($updates['cv_file_path']) && $oldCv && str_starts_with($oldCv, 'private/pdfs/') && $oldCv !== $updates['cv_file_path']) {
+            Storage::disk('local')->delete($oldCv);
+        }
 
         return redirect()->route('dashboard', ['tab' => $request->input('redirect_tab', 'interns')])
             ->with('status', 'Biodata & metadata peserta "' . $intern->user->name . '" berhasil diperbarui.');

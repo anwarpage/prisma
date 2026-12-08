@@ -53,7 +53,10 @@
     'calTitle' => 'Kalender Jadwal Magang',
 ])
 
-<!-- 3. Distribusi Peserta per Fungsi (Manual Plotting + Kuota Kantor) + Antrean Tindakan -->
+<!-- 3. Diagram Sebaran Institusi & Program Studi (Terpisah, Filter Periode, Ekspor PNG/JPG) -->
+@include('dashboard.partials.overview-distributions')
+
+<!-- 4. Distribusi Peserta per Fungsi (Manual Plotting + Kuota Kantor) + Antrean Tindakan -->
 <div class="db-bento-main">
   <div class="db-card">
     <div class="db-card__head">
@@ -133,17 +136,13 @@
   </div>
 </div>
 
-<!-- 4. Analitik Ringkas & Aktivitas (2 Kartu Seimbang dengan Switcher) -->
+<!-- 5. Komposisi Jalur & Evaluasi + Aktivitas Terbaru -->
 <div class="db-grid-2">
   <div class="db-card">
     <div class="db-card__head">
       <div>
-        <h2 class="db-card__title">Sebaran &amp; Jalur Magang</h2>
-        <div class="db-card__sub">{{ $summaryInterns->count() }} peserta tercatat</div>
-      </div>
-      <div class="db-card-tabs" role="tablist" aria-label="Pilih sebaran">
-        <button type="button" role="tab" aria-selected="true" class="is-active" data-admin-dist="institusi">Institusi</button>
-        <button type="button" role="tab" aria-selected="false" data-admin-dist="prodi">Program Studi</button>
+        <h2 class="db-card__title">Jalur Magang &amp; Skor Evaluasi</h2>
+        <div class="db-card__sub">{{ $summaryInterns->count() }} peserta tercatat · rubrik evaluasi terbuka</div>
       </div>
     </div>
 
@@ -159,49 +158,6 @@
         </div>
       </div>
 
-      @foreach (['institusi' => ['Asal Institusi', ''], 'prodi' => ['Program Studi', 'db-bar--sky']] as $distKey => [$distTitle, $barTone])
-        @php $distCounts = $distributions[$distTitle][1]; @endphp
-        <div data-admin-dist-panel="{{ $distKey }}" style="display:{{ $distKey === 'institusi' ? 'grid' : 'none' }};gap:11px;">
-          @forelse ($distCounts->take(6) as $distName => $distCount)
-            <div style="min-width:0;">
-              <div style="display:flex;align-items:baseline;justify-content:space-between;font-size:12.5px;margin-bottom:4px;gap:10px;min-width:0;">
-                <span style="min-width:0;flex:1;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="{{ $distName }}">{{ $distName }}</span>
-                <span style="font-family:var(--font-mono);color:var(--u-muted);flex-shrink:0;">{{ $distCount }} · {{ round($distCount / max(1, $summaryInterns->count()) * 100) }}%</span>
-              </div>
-              <div class="db-bar {{ $barTone }}"><span style="width:{{ round($distCount / max(1, $distCounts->max()) * 100) }}%;"></span></div>
-            </div>
-          @empty
-            <div style="font-size:13px;color:var(--u-muted);">Belum ada peserta.</div>
-          @endforelse
-        </div>
-      @endforeach
-    </div>
-  </div>
-
-  <div class="db-card">
-    <div class="db-card__head">
-      <div>
-        <h2 class="db-card__title">Aktivitas &amp; Evaluasi</h2>
-        <div class="db-card__sub">Jejak terbaru &amp; skor rubrik terbuka</div>
-      </div>
-      <div class="db-card-tabs" role="tablist" aria-label="Pilih aktivitas atau evaluasi">
-        <button type="button" role="tab" aria-selected="true" class="is-active" data-admin-feed="aktivitas">Aktivitas</button>
-        <button type="button" role="tab" aria-selected="false" data-admin-feed="evaluasi">Skor Evaluasi</button>
-      </div>
-    </div>
-
-    <div data-admin-feed-panel="aktivitas">
-      @forelse ($feed->take(7) as [$feedAt, $feedText])
-        <div class="db-feed__row">
-          <span>{{ $feedText }}</span>
-          <time datetime="{{ $feedAt->toIso8601String() }}" title="{{ $feedAt->format('d M Y H:i') }}" class="db-feed__time">{{ $feedAt->diffForHumans() }}</time>
-        </div>
-      @empty
-        <div style="padding:20px;font-size:13px;color:var(--u-muted);">Belum ada aktivitas.</div>
-      @endforelse
-    </div>
-
-    <div data-admin-feed-panel="evaluasi" class="db-card__body" style="display:none;gap:14px;">
       @foreach ($scores as $group)
         <div style="display:grid;gap:7px;">
           <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:600;">
@@ -223,26 +179,24 @@
       @endforeach
     </div>
   </div>
-</div>
 
-<script>
-  (function () {
-    function bindCardTabs(btnAttr, panelAttr, displayVal) {
-      document.querySelectorAll('[' + btnAttr + ']').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          const key = btn.getAttribute(btnAttr);
-          document.querySelectorAll('[' + btnAttr + ']').forEach(function (b) {
-            const active = b.getAttribute(btnAttr) === key;
-            b.classList.toggle('is-active', active);
-            b.setAttribute('aria-selected', active ? 'true' : 'false');
-          });
-          document.querySelectorAll('[' + panelAttr + ']').forEach(function (p) {
-            p.style.display = p.getAttribute(panelAttr) === key ? displayVal : 'none';
-          });
-        });
-      });
-    }
-    bindCardTabs('data-admin-dist', 'data-admin-dist-panel', 'grid');
-    bindCardTabs('data-admin-feed', 'data-admin-feed-panel', 'grid');
-  })();
-</script>
+  <div class="db-card">
+    <div class="db-card__head">
+      <div>
+        <h2 class="db-card__title">Aktivitas Terbaru</h2>
+        <div class="db-card__sub">Jejak pendaftaran, evaluasi, dan arsip surat</div>
+      </div>
+    </div>
+
+    <div>
+      @forelse ($feed->take(7) as [$feedAt, $feedText])
+        <div class="db-feed__row">
+          <span>{{ $feedText }}</span>
+          <time datetime="{{ $feedAt->toIso8601String() }}" title="{{ $feedAt->format('d M Y H:i') }}" class="db-feed__time">{{ $feedAt->diffForHumans() }}</time>
+        </div>
+      @empty
+        <div style="padding:20px;font-size:13px;color:var(--u-muted);">Belum ada aktivitas.</div>
+      @endforelse
+    </div>
+  </div>
+</div>

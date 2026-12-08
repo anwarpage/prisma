@@ -41,6 +41,19 @@ class MentorProfile extends Model
         return $this->hasMany(Review::class, 'mentor_id');
     }
 
+    /** Validasi bahwa mentor_id merujuk ke akun pembimbing aktif (bukan Super Admin promosi atau nonaktif). */
+    public static function activeMentorRule(): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail): void {
+            $ok = self::whereKey($value)
+                ->whereHas('user', fn ($q) => $q->where('role', 'MENTOR')->where('is_active', true))
+                ->exists();
+            if (! $ok) {
+                $fail('Pembimbing yang dipilih tidak aktif atau tidak berstatus pembimbing.');
+            }
+        };
+    }
+
     /** Data profil pembimbing yang aman ditampilkan ke peserta & staf (tanpa data privat). */
     public function detailPayload(): array
     {

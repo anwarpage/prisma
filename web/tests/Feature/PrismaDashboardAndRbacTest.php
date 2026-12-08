@@ -442,4 +442,39 @@ class PrismaDashboardAndRbacTest extends TestCase
             }
         }
     }
+
+    public function test_super_admin_overview_renders_separate_institution_and_major_charts_below_calendar(): void
+    {
+        $admin = User::where('email', 'kepala.banjar@bps.go.id')->firstOrFail();
+        $mentor = User::where('email', 'andi.ipds@bps.go.id')->firstOrFail();
+        $intern = User::where('email', 'kaspul.anwar@mhs.ulm.ac.id')->firstOrFail();
+
+        $res = $this->actingAs($admin)->get('/dashboard')->assertOk();
+        $html = $res->getContent();
+
+        $res->assertSee('id="distAnalyticsSection"', false)
+            ->assertSee('id="distCardInst"', false)
+            ->assertSee('id="distCardMajor"', false)
+            ->assertDontSee('dist-toolbar', false)
+            ->assertSee('data-dist-pop-trigger="filter"', false)
+            ->assertSee('data-dist-pop-trigger="export"', false)
+            ->assertSee('data-dist-pop="filter" data-dist-for="institution"', false)
+            ->assertSee('data-dist-pop="filter" data-dist-for="major"', false)
+            ->assertSee('data-dist-export="institution" data-dist-fmt="png"', false)
+            ->assertSee('data-dist-export="institution" data-dist-fmt="jpg"', false)
+            ->assertSee('data-dist-export="major" data-dist-fmt="png"', false)
+            ->assertSee('data-dist-export="major" data-dist-fmt="jpg"', false)
+            ->assertDontSee('data-admin-dist="institusi"', false);
+
+        // Pastikan blok diagram berada di bawah kalender timeline
+        $calPos = strpos($html, 'id="calScroll"');
+        $distPos = strpos($html, 'id="distAnalyticsSection"');
+        $this->assertNotFalse($calPos);
+        $this->assertNotFalse($distPos);
+        $this->assertGreaterThan($calPos, $distPos);
+
+        // Pembimbing & peserta tidak melihat blok analitik kantor tersebut
+        $this->actingAs($mentor)->get('/dashboard')->assertOk()->assertDontSee('id="distAnalyticsSection"', false);
+        $this->actingAs($intern)->get('/dashboard')->assertOk()->assertDontSee('id="distAnalyticsSection"', false);
+    }
 }

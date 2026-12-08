@@ -68,9 +68,14 @@ class DashboardController extends Controller
         $mentors = $mentorsQuery->get();
 
         // Peserta magang hanya pernah memuat datanya sendiri; relasi berat hanya dimuat pada tab yang memakainya
-        $internRelations = ['user', 'institution', 'major', 'mentor.user', 'reviews'];
+        // shortcut: memuat semua intern_profiles untuk badge todo & command palette; pecah ke query agregat jika total alumni > ~1.000
+        $internRelations = ['user:id,name,email,photo_path', 'institution:id,canonical_name', 'reviews:id,intern_id,direction'];
+        if (in_array($activeTab, ['overview', 'mentors'], true)) {
+            $internRelations[] = 'major:id,canonical_name';
+            $internRelations[] = 'mentor.user:id,name,email,photo_path,phone';
+        }
         if (in_array($activeTab, ['overview', 'projects'], true) || $user->isMentor() || $user->isIntern()) {
-            $internRelations[] = 'projects:id,intern_id,status';
+            $internRelations[] = 'projects:id,intern_id,status,reviewed_at';
         }
         if ($activeTab === 'overview') {
             $internRelations[] = 'letters';

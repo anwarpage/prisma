@@ -10,6 +10,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 class MentorController extends Controller
@@ -17,6 +18,10 @@ class MentorController extends Controller
     public function storeMentor(Request $request): RedirectResponse
     {
         abort_unless(Auth::user()->isSuperAdmin(), 403);
+
+        if (is_string($request->input('email'))) {
+            $request->merge(['email' => strtolower(trim($request->input('email')))]);
+        }
 
         // Super Admin cukup nama + email; data dinas dilengkapi sendiri oleh pembimbing saat pertama masuk
         $data = $request->validate([
@@ -66,6 +71,7 @@ class MentorController extends Controller
         ]);
 
         $tags = array_values(array_filter(array_map('trim', explode(',', (string) ($data['expertise_raw'] ?? '')))));
+        $oldPhoto = $user->photo_path;
         $photo = $request->hasFile('photo_file')
             ? ['photo_path' => $request->file('photo_file')->store('private/photos', 'local')]
             : [];
@@ -82,6 +88,10 @@ class MentorController extends Controller
             ]);
         });
 
+        if ($photo !== [] && $oldPhoto && str_starts_with($oldPhoto, 'private/photos/') && $oldPhoto !== $photo['photo_path']) {
+            Storage::disk('local')->delete($oldPhoto);
+        }
+
         return redirect()->route('dashboard', ['tab' => 'overview'])
             ->with('status', 'Data pembimbing berhasil disimpan. Seluruh menu bimbingan kini dapat digunakan.');
     }
@@ -91,7 +101,7 @@ class MentorController extends Controller
         abort_unless(Auth::user()->isSuperAdmin(), 403);
 
         $data = $request->validate([
-            'mentor_id' => ['required', 'exists:mentor_profiles,id'],
+            'mentor_id' => ['required', 'integer', MentorProfile::activeMentorRule()],
             'intern_ids' => ['required', 'array', 'min:1'],
             'intern_ids.*' => ['required', 'exists:intern_profiles,id'],
         ]);

@@ -70,7 +70,8 @@ class ArchiveController extends Controller
             $data['intern_ids'] = [$own->id];
         }
 
-        DB::transaction(function () use ($request, $letter, $data) {
+        $oldPathToDelete = null;
+        DB::transaction(function () use ($request, $letter, $data, &$oldPathToDelete) {
             $updates = [
                 'letter_number' => $data['letter_number'],
                 'type' => $data['type'],
@@ -80,15 +81,16 @@ class ArchiveController extends Controller
             ];
 
             if ($request->hasFile('pdf_file')) {
-                $oldPath = $letter->file_path;
+                $oldPathToDelete = $letter->file_path;
                 $updates['file_path'] = $request->file('pdf_file')->store('private/pdfs', 'local');
                 $updates['uploaded_at'] = now();
-                self::deleteLetterFileIfUnused($oldPath, $letter->id);
             }
 
             $letter->update($updates);
             $letter->interns()->sync($data['intern_ids'] ?? []);
         });
+
+        self::deleteLetterFileIfUnused($oldPathToDelete, $letter->id);
 
         return redirect()->route('dashboard', ['tab' => 'archives'])
             ->with('status', 'Arsip surat ' . $data['letter_number'] . ' berhasil diperbarui.');
@@ -101,12 +103,13 @@ class ArchiveController extends Controller
         $this->authorizeLetterManage($user, $letter);
 
         $number = $letter->letter_number;
+        $letterId = $letter->id;
+        $oldPath = $letter->file_path;
         DB::transaction(function () use ($letter) {
-            $oldPath = $letter->file_path;
             $letter->interns()->detach();
             $letter->delete();
-            self::deleteLetterFileIfUnused($oldPath, $letter->id);
         });
+        self::deleteLetterFileIfUnused($oldPath, $letterId);
 
         return redirect()->route('dashboard', ['tab' => 'archives'])
             ->with('status', 'Arsip surat ' . $number . ' berhasil dihapus.');

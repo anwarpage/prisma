@@ -12,6 +12,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 class AccountController extends Controller
@@ -73,6 +74,7 @@ class AccountController extends Controller
         }
 
         $data = $request->validate($rules);
+        $oldPhoto = ($user->isIntern() && $user->internProfile) ? $user->internProfile->photo_path : $user->photo_path;
         $photo = $request->hasFile('photo_file')
             ? ['photo_path' => $request->file('photo_file')->store('private/photos', 'local')]
             : [];
@@ -94,6 +96,10 @@ class AccountController extends Controller
             }
         });
 
+        if ($photo !== [] && $oldPhoto && str_starts_with($oldPhoto, 'private/photos/') && $oldPhoto !== $photo['photo_path']) {
+            Storage::disk('local')->delete($oldPhoto);
+        }
+
         return redirect()->route('dashboard', ['tab' => 'profile'])
             ->with('status', 'Data diri berhasil diperbarui.');
     }
@@ -102,6 +108,10 @@ class AccountController extends Controller
     {
         /** @var User $user */
         $user = Auth::user();
+
+        if (is_string($request->input('email'))) {
+            $request->merge(['email' => strtolower(trim($request->input('email')))]);
+        }
 
         $data = $request->validate([
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],

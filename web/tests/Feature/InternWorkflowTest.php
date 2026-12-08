@@ -377,4 +377,77 @@ class InternWorkflowTest extends TestCase
                 ->assertSee($expected . ', ' . $admin->name);
         }
     }
+
+    public function test_audit_regressions_alumni_reset_email_case_mentor_guard_file_cleanup_and_feed(): void
+    {
+        $admin = $this->u('kepala.banjar@bps.go.id');
+
+        // 1. Email huruf kapital disimpan huruf kecil dan bisa login; alumni lama mendapat pesan status Alumni
+        $this->actingAs($admin)->post(route('dashboard.interns.store'), [
+            'name' => 'Alumni Lama',
+            'email' => '  Alumni.Lama@Kampus.AC.ID ',
+            'start_date' => today()->subMonths(3)->toDateString(),
+            'end_date' => today()->subMonth()->toDateString(),
+        ])->assertSessionHasNoErrors()->assertSessionHas('status', fn ($s) => str_contains($s, '(Alumni)'));
+
+        $alumni = $this->u('alumni.lama@kampus.ac.id');
+        $this->assertTrue($alumni->isLockedIntern());
+        $this->assertTrue($alumni->must_change_password);
+
+        // 2. Alumni yang wajib ganti sandi tetap bisa ganti sandi, lalu kembali terkunci read-only
+        $this->actingAs($alumni)->post(route('dashboard.credentials.update'), [
+            'email' => '  ALUMNI.LAMA@KAMPUS.AC.ID ',
+            'current_password' => User::DEFAULT_PASSWORD,
+            'new_password' => 'SandiAlumniBaru123',
+            'new_password_confirmation' => 'SandiAlumniBaru123',
+        ])->assertSessionHasNoErrors();
+
+        $alumni->refresh();
+        $this->assertFalse($alumni->must_change_password);
+        $this->assertSame('alumni.lama@kampus.ac.id', $alumni->email);
+        $this->actingAs($alumni)->post(route('dashboard.credentials.update'), [
+            'email' => $alumni->email,
+            'current_password' => 'SandiAlumniBaru123',
+            'new_password' => 'SandiAlumniLain123',
+            'new_password_confirmation' => 'SandiAlumniLain123',
+        ])->assertForbidden();
+
+        // 3. Tidak bisa menugaskan peserta ke mentor yang sudah dipromosikan menjadi Super Admin atau dinonaktifkan
+        $freeMentor = $this->u('dewi.distribusi@bps.go.id');
+        $this->actingAs($admin)->patch(route('dashboard.accounts.update', $freeMentor), ['action' => 'promote'])
+            ->assertSessionHasNoErrors();
+        $activeIntern = InternProfile::activeNow()->firstOrFail();
+        $this->actingAs($admin)->post(route('dashboard.mentors.assign'), [
+            'mentor_id' => $freeMentor->mentorProfile->id,
+            'intern_ids' => [$activeIntern->id],
+        ])->assertSessionHasErrors('mentor_id');
+
+        // 4. Mengganti foto privat peserta menghapus file foto lama dari disk
+        $this->actingAs($admin)->patch(route('dashboard.interns.metadata', $activeIntern), [
+            'photo_file' => UploadedFile::fake()->image('foto1.jpg', 80, 80),
+        ])->assertSessionHasNoErrors();
+        $firstPhoto = $activeIntern->fresh()->photo_path;
+        Storage::disk('local')->assertExists($firstPhoto);
+
+        $this->actingAs($admin)->patch(route('dashboard.interns.metadata', $activeIntern), [
+            'photo_file' => UploadedFile::fake()->image('foto2.jpg', 80, 80),
+        ])->assertSessionHasNoErrors();
+        Storage::disk('local')->assertMissing($firstPhoto);
+        Storage::disk('local')->assertExists($activeIntern->fresh()->photo_path);
+
+        // 5. Persetujuan proyek akhir muncul di feed Aktivitas Terbaru pada Ringkasan
+        $kaspul = $this->u('kaspul.anwar@mhs.ulm.ac.id');
+        $mentor = $this->u('andi.ipds@bps.go.id');
+        $project = $kaspul->internProfile->projects()->create([
+            'title' => 'Sistem Uji Feed',
+            'category' => 'APLIKASI_WEB',
+            'description' => 'Deskripsi uji feed aktivitas',
+            'status' => 'SUBMITTED',
+        ]);
+        $this->actingAs($mentor)->patch(route('dashboard.projects.review', $project), [
+            'status' => 'APPROVED',
+        ])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->get('/dashboard')->assertOk()
+            ->assertSee('Proyek akhir ' . $kaspul->name . ' disetujui');
+    }
 }

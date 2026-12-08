@@ -72,7 +72,7 @@
 
   $feed = collect()
       ->merge($summaryInterns->filter(fn ($i) => $i->submitted_at)->map(fn ($i) => [$i->submitted_at, $i->user->name . ' melengkapi data pendaftaran']))
-      ->merge($summaryInterns->filter(fn ($i) => $i->project_approved_at)->map(fn ($i) => [$i->project_approved_at, 'Proyek akhir ' . $i->user->name . ' disetujui']))
+      ->merge($summaryInterns->flatMap(fn ($i) => $i->projects->where('status', 'APPROVED')->filter(fn ($p) => $p->reviewed_at)->map(fn ($p) => [$p->reviewed_at, 'Proyek akhir ' . $i->user->name . ' disetujui'])))
       ->merge($visibleReviews->map(fn ($r) => [$r->created_at, $r->direction === 'MENTOR_TO_INTERN'
           ? ($r->mentor?->user?->name ?? 'Pembimbing') . ' mengevaluasi ' . $r->intern?->user?->name
           : $r->intern?->user?->name . ' mengevaluasi pembimbingnya']))
@@ -85,10 +85,18 @@
   $kampusPct = round(($kampusCount / $trackTotal) * 100);
   $kemnakerPct = $summaryInterns->count() ? 100 - $kampusPct : 0;
 
-  $distributions = [
-      'Asal Institusi' => ['institusi', $summaryInterns->countBy(fn ($i) => $i->institution?->canonical_name ?? '-')->sortDesc()],
-      'Program Studi' => ['program studi', $summaryInterns->countBy(fn ($i) => $i->major?->canonical_name ?? '-')->sortDesc()],
-  ];
+  $distributionChartData = $user->isSuperAdmin()
+      ? [
+          'today' => $today->toDateString(),
+          'interns' => $summaryInterns->map(fn ($i) => [
+              'institution' => $i->institution?->canonical_name ?: 'Belum diisi',
+              'major' => $i->major?->canonical_name ?: 'Belum diisi',
+              'start' => $i->start_date?->toDateString(),
+              'end' => $i->end_date?->toDateString(),
+              'active' => (bool) $i->is_current,
+          ])->values()->all(),
+      ]
+      : null;
 
   $nowWita = now();
   $hour = $nowWita->hour;
