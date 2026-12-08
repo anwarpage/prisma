@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AppSetting;
 use App\Models\Institution;
 use App\Models\InternProfile;
 use App\Models\InternProject;
@@ -43,110 +44,188 @@ class DashboardController extends Controller
             $activeTab = 'overview';
         }
 
-        // Date intersection filter for FR-DATA-03 quota calculation; tanggal tidak valid kembali ke bulan ini
-        $quotaDate = fn (string $key, $fallback) => rescue(fn () => $request->date($key), null, false)?->toDateString() ?? $fallback->toDateString();
-        $quotaStart = $quotaDate('quota_start', now()->startOfMonth());
-        $quotaEnd = $quotaDate('quota_end', now()->endOfMonth());
+        $officeQuota = AppSetting::officeQuota();
+        $officeActiveCount = InternProfile::activeNow()->count();
+        $showMentorAlumni = $request->boolean('show_alumni');
 
-        $mentors = MentorProfile::with(['user', 'interns.user', 'interns.institution', 'interns.major', 'interns.letters', 'interns.mentor.user'])
+        // Muat daftar anak bimbingan per mentor hanya saat tab Kelompok Bimbingan dibuka (default hanya aktif)
+        $mentorsQuery = MentorProfile::with('user')
             ->whereHas('user', fn ($q) => $q->where('role', 'MENTOR'))
             ->withCount([
-                'interns as active_interns_count' => fn ($q) => $q->overlappingQuota($quotaStart, $quotaEnd),
+                'interns as active_interns_count' => fn ($q) => $q->activeNow(),
                 'interns as total_interns_count',
             ])
-            ->orderBy('bps_division')
-            ->get();
+            ->orderBy('bps_division');
 
-        $totalMaxQuota = (int) $mentors->sum('max_quota');
-        $overlappingActiveCount = InternProfile::overlappingQuota($quotaStart, $quotaEnd)->count();
+        if ($activeTab === 'mentors') {
+            $mentorsQuery->with([
+                'interns' => fn ($q) => $q
+                    ->when(! $showMentorAlumni, fn ($iq) => $iq->activeNow())
+                    ->with(['user', 'institution', 'major', 'letters', 'mentor.user'])
+                    ->orderByDesc('start_date'),
+            ]);
+        }
+        $mentors = $mentorsQuery->get();
 
-        // Peserta magang hanya pernah memuat datanya sendiri
-        $internsQuery = InternProfile::with(['user', 'institution', 'major', 'letters', 'mentor.user', 'reviews', 'projects.reviewer'])
+        // Peserta magang hanya pernah memuat datanya sendiri; relasi berat hanya dimuat pada tab yang memakainya
+        $internRelations = ['user', 'institution', 'major', 'mentor.user', 'reviews'];
+        if (in_array($activeTab, ['overview', 'projects'], true) || $user->isMentor() || $user->isIntern()) {
+            $internRelations[] = 'projects:id,intern_id,status';
+        }
+        if ($activeTab === 'overview') {
+            $internRelations[] = 'letters';
+        }
+
+        $allInterns = InternProfile::with($internRelations)
             ->when($user->isIntern(), fn ($q) => $q->where('user_id', $user->id))
-            ->orderByDesc('start_date');
-
-        $allInterns = (clone $internsQuery)->get();
+            ->orderByDesc('start_date')
+            ->get();
 
         // Ringkasan: Super Admin seluruh kantor, pembimbing hanya anak bimbingannya, peserta dirinya sendiri
         $summaryInterns = $user->isMentor()
             ? $allInterns->where('mentor_id', $user->mentorProfile?->id)->values()
             : $allInterns;
 
-        if ($request->filled('filter_institution')) {
-            $internsQuery->where('institution_id', $request->integer('filter_institution'));
+        // Tab Data Peserta: filter di SQL + paginasi hanya saat tab interns aktif
+        $internGroup = in_array($request->query('filter_group'), ['alumni', 'all'], true) ? $request->query('filter_group') : 'active';
+        $interns = collect();
+        if ($activeTab === 'interns') {
+            $internsQuery = InternProfile::with(['user', 'institution', 'major', 'letters', 'mentor.user', 'reviews', 'projects:id,intern_id,status'])
+                ->when($user->isIntern(), fn ($q) => $q->where('user_id', $user->id))
+                ->orderByDesc('start_date');
+
+            if ($request->filled('filter_institution')) {
+                $internsQuery->where('institution_id', $request->integer('filter_institution'));
+            }
+            if ($request->filled('filter_major')) {
+                $internsQuery->where('major_id', $request->integer('filter_major'));
+            }
+            if ($request->filled('filter_track')) {
+                $internsQuery->where('admission_track', $request->string('filter_track'));
+            }
+            if ($request->filled('filter_mentor')) {
+                $internsQuery->where('mentor_id', $request->integer('filter_mentor'));
+            }
+            if ($internGroup === 'active') {
+                $internsQuery->activeNow();
+            } elseif ($internGroup === 'alumni') {
+                $internsQuery->where(fn ($q) => $q->where('status', '!=', 'ACTIVE')->orWhereDate('end_date', '<', today()));
+            }
+
+            $interns = $internsQuery->paginate(10)->withQueryString();
         }
-        if ($request->filled('filter_major')) {
-            $internsQuery->where('major_id', $request->integer('filter_major'));
+
+        $needsMasterData = in_array($activeTab, ['interns', 'institutions', 'archives'], true) || $user->needsOnboarding();
+        $institutions = $needsMasterData
+            ? Institution::withCount([
+                'interns',
+                'interns as active_interns_count' => fn ($q) => $q->activeNow(),
+            ])->orderByDesc('interns_count')->get()
+            : collect();
+
+        $majors = ($activeTab === 'institutions' || $user->needsOnboarding())
+            ? Major::withCount([
+                'interns',
+                'interns as active_interns_count' => fn ($q) => $q->activeNow(),
+            ])->orderByDesc('interns_count')->get()
+            : collect();
+
+        // Arsip Surat: di Ringkasan hanya butuh 8 surat terbaru untuk feed aktivitas; di tab Arsip dipaginasi
+        $letters = collect();
+        $letterTypeCounts = collect();
+        $letterYears = collect();
+        $letterTotalCount = 0;
+        if (in_array($activeTab, ['overview', 'archives'], true)) {
+            $lettersBase = InternshipLetter::query()
+                ->when($user->isIntern(), fn ($q) => $q->whereHas('interns', fn ($iq) => $iq->where('user_id', $user->id)));
+
+            if ($activeTab === 'overview') {
+                $letters = (clone $lettersBase)->latest('uploaded_at')->latest('created_at')->take(8)->get();
+            } else {
+                $letterTypeCounts = (clone $lettersBase)->selectRaw('type, COUNT(*) as c')->groupBy('type')->pluck('c', 'type');
+                $letterTotalCount = (int) $letterTypeCounts->sum();
+                $letterYears = (clone $lettersBase)->whereNotNull('letter_date')->pluck('letter_date')
+                    ->map(fn ($d) => \Carbon\Carbon::parse($d)->format('Y'))->unique()->sortDesc()->values();
+
+                $letters = (clone $lettersBase)->with([
+                    'institution',
+                    'interns' => fn ($q) => $q->when($user->isIntern(), fn ($q) => $q->where('user_id', $user->id))->with('user'),
+                ])->withCount('interns')->orderByDesc('letter_date')->paginate(12)->withQueryString();
+            }
         }
-        if ($request->filled('filter_track')) {
-            $internsQuery->where('admission_track', $request->string('filter_track'));
+
+        // Proyek Akhir: hanya dimuat saat tab projects aktif + dipaginasi
+        $projects = collect();
+        $projectStats = ['total' => 0, 'submitted' => 0, 'approved' => 0, 'revision' => 0];
+        if ($showProjects && $activeTab === 'projects') {
+            $projectsBase = InternProject::query()
+                ->when($user->isIntern(), fn ($q) => $q->where('intern_id', $user->internProfile?->id ?? 0))
+                ->when($user->isMentor(), fn ($q) => $q->whereHas('intern', fn ($iq) => $iq->where('mentor_id', $user->mentorProfile?->id ?? 0)));
+
+            $byStatus = (clone $projectsBase)->selectRaw('status, COUNT(*) as c')->groupBy('status')->pluck('c', 'status');
+            $projectStats = [
+                'total' => (int) $byStatus->sum(),
+                'submitted' => (int) ($byStatus['SUBMITTED'] ?? 0),
+                'approved' => (int) ($byStatus['APPROVED'] ?? 0),
+                'revision' => (int) ($byStatus['REVISION'] ?? 0),
+            ];
+
+            $projects = (clone $projectsBase)
+                ->with(['intern.user', 'intern.institution', 'intern.mentor.user', 'reviewer'])
+                ->latest('updated_at')
+                ->paginate(12)
+                ->withQueryString();
         }
-        if ($request->filled('filter_status')) {
-            $internsQuery->where('status', $request->string('filter_status'));
+
+        // Evaluasi: hanya dimuat saat tab overview (untuk KPI skor) atau tab reviews
+        $visibleReviews = collect();
+        $pairCounts = collect();
+        $unlockedReviews = collect();
+        if (in_array($activeTab, ['overview', 'reviews'], true)) {
+            $pairCounts = Review::query()
+                ->selectRaw('intern_id, COUNT(*) as aggregate_count')
+                ->groupBy('intern_id')
+                ->pluck('aggregate_count', 'intern_id');
+
+            if ($activeTab === 'overview') {
+                $visibleReviews = Review::visibleTo($user)->get();
+                $unlockedReviews = $visibleReviews
+                    ->filter(fn (Review $r) => $r->isUnlockedFor($user, (int) ($pairCounts[$r->intern_id] ?? 0)))
+                    ->values();
+            } else {
+                $visibleReviews = Review::visibleTo($user)->paginate(10)->withQueryString();
+            }
         }
-        if ($request->filled('filter_mentor')) {
-            $internsQuery->where('mentor_id', $request->integer('filter_mentor'));
-        }
-
-        // Tab Data Peserta: default hanya yang masih aktif; alumni dan semua lewat ?filter_group
-        $internGroup = in_array($request->query('filter_group'), ['inactive', 'all'], true) ? $request->query('filter_group') : 'current';
-        $interns = $internsQuery->get()
-            ->when($internGroup !== 'all', fn ($c) => $c->where('is_current', $internGroup === 'current')->values())
-            ->when(array_key_exists((string) $request->query('filter_stage'), InternProfile::STAGES), fn ($c) => $c->where('stage', $request->query('filter_stage'))->values());
-
-        $institutions = Institution::withCount([
-            'interns',
-            'interns as active_interns_count' => fn ($q) => $q->whereIn('status', ['PENDING', 'ACTIVE']),
-        ])->orderByDesc('interns_count')->get();
-
-        $majors = Major::withCount([
-            'interns',
-            'interns as active_interns_count' => fn ($q) => $q->whereIn('status', ['PENDING', 'ACTIVE']),
-        ])->orderByDesc('interns_count')->get();
-
-        // Di surat gabungan, peserta hanya melihat namanya sendiri, bukan peserta lain di surat itu
-        $lettersQuery = InternshipLetter::with([
-            'institution',
-            'interns' => fn ($q) => $q->when($user->isIntern(), fn ($q) => $q->where('user_id', $user->id))->with('user'),
-        ])->withCount('interns')->orderByDesc('letter_date');
-        if ($user->isIntern()) {
-            $lettersQuery->whereHas('interns', fn ($q) => $q->where('user_id', $user->id));
-        }
-        $letters = $lettersQuery->get();
-
-        $projects = InternProject::with(['intern.user', 'intern.institution', 'intern.mentor.user', 'reviewer'])
-            ->when($user->isIntern(), fn ($q) => $q->where('intern_id', $user->internProfile?->id ?? 0))
-            ->when($user->isMentor(), fn ($q) => $q->whereHas('intern', fn ($iq) => $iq->where('mentor_id', $user->mentorProfile?->id ?? 0)))
-            ->latest('updated_at')
-            ->get();
-
-        $visibleReviews = $scopedReviews = Review::visibleTo($user)->get();
-
-        $pairCounts = Review::query()
-            ->selectRaw('intern_id, COUNT(*) as aggregate_count')
-            ->groupBy('intern_id')
-            ->pluck('aggregate_count', 'intern_id');
-
-        // Statistik hanya dari ulasan yang sudah boleh dibaca akun ini, agar tidak membocorkan isi Blind Review
-        $unlockedReviews = $scopedReviews
-            ->filter(fn (Review $r) => $r->isUnlockedFor($user, (int) ($pairCounts[$r->intern_id] ?? 0)))
-            ->values();
 
         $mySupervisedInterns = $user->isMentor() ? $summaryInterns : collect();
 
-        $accounts = $user->isSuperAdmin()
-            ? User::with(['mentorProfile', 'internProfile.institution'])->orderBy('role')->orderBy('name')->get()
-            : collect();
+        // Manajemen Pengguna: hanya dimuat saat Super Admin membuka tab users + dipaginasi
+        $accounts = collect();
+        $accountStats = ['super_admin' => 0, 'mentor' => 0, 'intern' => 0, 'inactive' => 0];
+        if ($user->isSuperAdmin() && $activeTab === 'users') {
+            $roleCounts = User::query()->selectRaw('role, COUNT(*) as c')->groupBy('role')->pluck('c', 'role');
+            $accountStats = [
+                'super_admin' => (int) ($roleCounts['SUPER_ADMIN'] ?? 0),
+                'mentor' => (int) ($roleCounts['MENTOR'] ?? 0),
+                'intern' => (int) ($roleCounts['INTERN'] ?? 0),
+                'inactive' => User::where('is_active', false)->count(),
+            ];
+            $accounts = User::with(['mentorProfile', 'internProfile.institution'])
+                ->orderBy('role')
+                ->orderBy('name')
+                ->paginate(15)
+                ->withQueryString();
+        }
 
         return view('dashboard.index', compact(
             'user',
             'accounts',
+            'accountStats',
             'activeTab',
-            'quotaStart',
-            'quotaEnd',
+            'officeQuota',
+            'officeActiveCount',
+            'showMentorAlumni',
             'mentors',
-            'totalMaxQuota',
-            'overlappingActiveCount',
             'interns',
             'allInterns',
             'summaryInterns',
@@ -156,7 +235,11 @@ class DashboardController extends Controller
             'institutions',
             'majors',
             'letters',
+            'letterTypeCounts',
+            'letterYears',
+            'letterTotalCount',
             'projects',
+            'projectStats',
             'visibleReviews',
             'pairCounts',
             'mySupervisedInterns'

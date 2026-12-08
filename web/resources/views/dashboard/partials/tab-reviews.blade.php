@@ -1,6 +1,6 @@
 @php
   // Evaluasi hanya setelah magang dimulai, dan satu kali per arah
-  $started = fn ($i) => in_array($i->stage, ['running', 'alumni'], true);
+  $started = fn ($i) => $i->start_date?->lte(today()) ?? false;
   $reviewable = $mySupervisedInterns->filter(fn ($i) => $started($i) && ! $i->reviews->contains('direction', 'MENTOR_TO_INTERN'))->values();
   $meIntern = $user->internProfile;
   [$canReview, $reviewBlocked] = match (true) {
@@ -14,10 +14,7 @@
 @endphp
 <div style="display:grid;gap:20px;">
   <div class="db-page-head">
-    <div>
-      <h1>Evaluasi Dua Arah (Blind Review)</h1>
-      <p>Ulasan antara peserta dan pembimbing baru terbuka setelah kedua belah pihak mengirimkan penilaian.</p>
-    </div>
+    <h1>Evaluasi Dua Arah (Blind Review)</h1>
     <label class="db-local-search" aria-label="Saring evaluasi">
       <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
       <input type="search" data-tab-search="reviews" placeholder="Saring nama peserta atau pembimbing..." autocomplete="off">
@@ -87,6 +84,11 @@
           </div>
         </div>
       @endforelse
+      @if ($visibleReviews instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator && $visibleReviews->total() > 0)
+        <div class="db-card" style="overflow:hidden;">
+          @include('dashboard.partials.pager', ['paginator' => $visibleReviews])
+        </div>
+      @endif
     </div>
 
     <!-- Right: Submit Review Form (for Intern or Mentor) -->

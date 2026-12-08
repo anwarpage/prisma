@@ -4,38 +4,58 @@
   @include('dashboard.partials.mentor-onboarding-form')
 @endif
 
-<!-- 1. Unified 4-Column Metric Strip -->
-<section class="db-stat-strip" aria-label="Ringkasan pembimbingan">
-  <div class="db-stat">
-    <div class="db-stat__label">Bimbingan Aktif</div>
-    <div class="db-stat__val">{{ $activeNow->count() }}</div>
-    <div class="db-stat__meta">{{ $upcomingCount }} akan datang · {{ $inactiveCount }} alumni</div>
-  </div>
-
-  <div class="db-stat">
-    <div class="db-stat__label">
-      <span>Sisa Kuota Saya</span>
-      <span class="ui-chip {{ $quotaLeft > 0 ? 'ui-chip--green' : 'ui-chip--orange' }}">{{ $quotaLeft > 0 ? 'Tersedia' : 'Penuh' }}</span>
+<!-- 1. 4 Metric Cards (Separate Surface Cards + Info Popovers) -->
+<section class="db-metrics" aria-label="Ringkasan pembimbingan">
+  <div class="db-metric">
+    <div class="db-metric__label">
+      <span>Bimbingan Aktif</span>
+      <button type="button" class="db-info-tip" aria-label="Info Bimbingan Aktif" data-tip="Jumlah peserta yang sedang aktif Anda bimbing hari ini.">
+        <svg class="ic ic-svg ic-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+      </button>
     </div>
-    <div class="db-stat__val">{{ $quotaLeft }} <small>/ {{ $quotaMax }} kursi</small></div>
-    <div class="db-bar {{ $quotaLeft === 0 ? 'db-bar--orange' : 'db-bar--green' }}" aria-hidden="true"><span style="width:{{ $quotaPct }}%;"></span></div>
-    <div class="db-stat__meta">{{ $current->count() }} terisi ({{ $quotaPct }}%)</div>
+    <div class="db-metric__val">{{ $activeNow->count() }}</div>
   </div>
 
-  <div class="db-stat">
-    <div class="db-stat__label">Perlu Tindakan</div>
-    <div class="db-stat__val" @if ($todos->isNotEmpty()) style="color:var(--db-orange-ink);" @endif>{{ $todos->count() }}</div>
-    <div class="db-stat__meta">{{ $todos->isEmpty() ? 'Semua evaluasi & proyek beres' : 'Evaluasi / persetujuan proyek' }}</div>
+  <div class="db-metric">
+    <div class="db-metric__label">
+      <span>Total Bimbingan</span>
+      <button type="button" class="db-info-tip" aria-label="Info Total Bimbingan" data-tip="Gabungan {{ $activeNow->count() }} bimbingan aktif dan {{ $alumniCount }} alumni.">
+        <svg class="ic ic-svg ic-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+      </button>
+    </div>
+    <div class="db-metric__val">{{ $summaryInterns->count() }}</div>
   </div>
 
-  <div class="db-stat">
-    <div class="db-stat__label">Skor Bimbingan Saya</div>
-    <div class="db-stat__val">{{ $fmtScore($scores['INTERN_TO_MENTOR']['avg']) }} <small>/ 10</small></div>
-    <div class="db-stat__meta">Skor peserta {{ $fmtScore($scores['MENTOR_TO_INTERN']['avg']) }} · {{ $unlockedReviews->count() }} ulasan</div>
+  <div class="db-metric">
+    <div class="db-metric__label">
+      <span>Skor Peserta</span>
+      <button type="button" class="db-info-tip" aria-label="Info Skor Peserta" data-tip="Rata-rata penilaian Anda ke peserta bimbingan ({{ $scores['MENTOR_TO_INTERN']['n'] }} ulasan terbuka, skala 1–10).">
+        <svg class="ic ic-svg ic-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+      </button>
+    </div>
+    <div class="db-metric__val">{{ $fmtScore($scores['MENTOR_TO_INTERN']['avg']) }} <small>/ 10</small></div>
+    <div class="db-bar db-metric__bar {{ $scoreTone($scores['MENTOR_TO_INTERN']['avg']) }}" aria-hidden="true"><span style="width:{{ $scorePct($scores['MENTOR_TO_INTERN']['avg']) }}%;"></span></div>
+  </div>
+
+  <div class="db-metric">
+    <div class="db-metric__label">
+      <span>Skor Pembimbing</span>
+      <button type="button" class="db-info-tip" aria-label="Info Skor Pembimbing" data-tip="Rata-rata penilaian peserta terhadap pembimbingan Anda ({{ $scores['INTERN_TO_MENTOR']['n'] }} ulasan terbuka, skala 1–10).">
+        <svg class="ic ic-svg ic-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+      </button>
+    </div>
+    <div class="db-metric__val">{{ $fmtScore($scores['INTERN_TO_MENTOR']['avg']) }} <small>/ 10</small></div>
+    <div class="db-bar db-metric__bar {{ $scoreTone($scores['INTERN_TO_MENTOR']['avg']) }}" aria-hidden="true"><span style="width:{{ $scorePct($scores['INTERN_TO_MENTOR']['avg']) }}%;"></span></div>
   </div>
 </section>
 
-<!-- 2. Daftar Peserta Bimbingan + Perlu Ditindaklanjuti -->
+<!-- 2. Kalender Jadwal Bimbingan -->
+@include('dashboard.partials.overview-calendar', [
+    'calTitle' => 'Kalender Jadwal Bimbingan',
+    'calIsMentor' => true,
+])
+
+<!-- 3. Daftar Peserta Bimbingan + Perlu Ditindaklanjuti -->
 <div class="db-bento-main">
   <div class="db-card">
     <div class="db-card__head">
@@ -63,14 +83,10 @@
               @php
                 $miTotal = ($mi->start_date && $mi->end_date) ? max(1, $days($mi->start_date, $mi->end_date) + 1) : 1;
                 $miDone = ($mi->start_date && $mi->end_date) ? max(0, min($miTotal, $days($mi->start_date, $today) + 1)) : 0;
-                $miPct = $mi->stage === 'alumni' ? 100 : ($mi->stage === 'running' ? round(($miDone / $miTotal) * 100) : 0);
-                $miTone = match ($mi->stage) {
-                    'running' => 'ui-chip--green',
-                    'alumni' => 'ui-chip--sky',
-                    default => 'ui-chip--orange',
-                };
+                $miPct = $mi->stage === 'alumni' ? 100 : round(($miDone / $miTotal) * 100);
+                $miTone = $mi->stage === 'active' ? 'ui-chip--green' : 'ui-chip--sky';
                 $miInitials = collect(explode(' ', $mi->user->name))->map(fn ($w) => mb_substr($w, 0, 1))->take(2)->implode('');
-                $needsMentorReview = in_array($mi->stage, ['running', 'alumni'], true) && ! $mi->reviews->contains('direction', 'MENTOR_TO_INTERN');
+                $needsMentorReview = ! $mi->reviews->contains('direction', 'MENTOR_TO_INTERN');
               @endphp
               <tr>
                 <td>
@@ -88,7 +104,7 @@
                 </td>
                 <td style="width:96px;">
                   <div style="font-size:11.5px;font-family:var(--font-mono);color:var(--u-muted);margin-bottom:4px;">{{ $miPct }}%</div>
-                  <div class="db-bar {{ $mi->stage === 'running' ? 'db-bar--ok' : '' }}"><span style="width:{{ $miPct }}%;"></span></div>
+                  <div class="db-bar {{ $mi->stage === 'active' ? 'db-bar--ok' : '' }}"><span style="width:{{ $miPct }}%;"></span></div>
                 </td>
                 <td>
                   <span class="ui-chip {{ $miTone }}">{{ \App\Models\InternProfile::STAGES[$mi->stage] ?? $mi->status }}</span>
@@ -132,12 +148,6 @@
     </div>
   </div>
 </div>
-
-<!-- 3. Kalender Jadwal Bimbingan -->
-@include('dashboard.partials.overview-calendar', [
-    'calTitle' => 'Kalender Jadwal Bimbingan',
-    'calSub' => 'Jadwal peserta di bawah pembimbingan Anda.',
-])
 
 <!-- 4. Ringkasan Evaluasi & Aktivitas Bimbingan -->
 <div class="db-grid-2">

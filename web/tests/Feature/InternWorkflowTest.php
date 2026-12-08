@@ -32,7 +32,7 @@ class InternWorkflowTest extends TestCase
     {
         $admin = $this->u('kepala.banjar@bps.go.id');
 
-        // 1. Admin mengisi nama, email, dan lama magang (start_date + end_date); akun dapat sandi default + wajib ganti sandi
+        // 1. Admin mengisi nama, email, dan lama magang (start_date + end_date); peserta langsung ACTIVE dengan sandi default + wajib ganti sandi
         $start = today()->subDay()->toDateString();
         $end = today()->addMonths(2)->toDateString();
         $res = $this->actingAs($admin)->post(route('dashboard.interns.store'), [
@@ -44,7 +44,8 @@ class InternWorkflowTest extends TestCase
         $res->assertSessionHasNoErrors();
         $defaultPw = session('credential')['password'];
         $intern = $this->u('baru@kampus.ac.id');
-        $this->assertSame('invited', $intern->internProfile->stage);
+        $this->assertSame('ACTIVE', $intern->internProfile->status);
+        $this->assertSame('active', $intern->internProfile->stage);
         $this->assertTrue($intern->must_change_password);
         $this->assertTrue(\Hash::check($defaultPw, $intern->password));
         $this->assertSame((int) today()->subDay()->diffInDays(today()->addMonths(2)) + 1, $intern->internProfile->duration_days);
@@ -79,8 +80,8 @@ class InternWorkflowTest extends TestCase
             'letter_file' => UploadedFile::fake()->create('surat.pdf', 10, 'application/pdf'),
         ])->assertSessionHasNoErrors();
         $p = $intern->internProfile->fresh();
-        $this->assertSame('verifying', $p->stage);
-        $this->actingAs($admin)->get('/dashboard')->assertSee('menunggu verifikasi Anda')->assertSee('db-nav-item__badge', false);
+        $this->assertSame('active', $p->stage);
+        $this->assertNotNull($p->submitted_at);
         $this->assertSame('Universitas Lambung Mangkurat', $p->institution->canonical_name);
         $this->assertSame('LAINNYA', $p->major->category);
         $this->assertSame(1, $p->letters()->count());
@@ -89,13 +90,14 @@ class InternWorkflowTest extends TestCase
         $this->assertSame('Dosen Pembimbing', $p->supervisor_name);
         $this->assertNotNull($p->cv_file_path);
 
-        // Pembimbing tidak bisa memverifikasi; admin bisa, dengan kuota dicek
+        // Admin menetapkan pembimbing secara manual (peserta sudah langsung aktif tanpa tahap verifikasi)
         $mentor = $this->u('andi.ipds@bps.go.id');
-        $verify = ['start_date' => $start, 'end_date' => $end, 'mentor_id' => $mentor->mentorProfile->id];
-        $this->actingAs($mentor)->patch(route('dashboard.interns.verify', $p), $verify)->assertForbidden();
-        $this->actingAs($admin)->patch(route('dashboard.interns.verify', $p), $verify)->assertSessionHasNoErrors();
+        $this->actingAs($admin)->get('/dashboard')->assertSee('belum punya pembimbing')->assertSee('db-nav-item__badge', false);
+        $this->actingAs($mentor)->patch(route('dashboard.interns.status', $p), ['status' => 'ACTIVE', 'mentor_id' => $mentor->mentorProfile->id])->assertForbidden();
+        $this->actingAs($admin)->patch(route('dashboard.interns.status', $p), ['status' => 'ACTIVE', 'mentor_id' => $mentor->mentorProfile->id])->assertSessionHasNoErrors();
         $p->refresh();
-        $this->assertSame('running', $p->stage);
+        $this->assertSame($mentor->mentorProfile->id, $p->mentor_id);
+        $this->assertSame('active', $p->stage);
         $this->assertSame((int) today()->subDay()->diffInDays(today()->addMonths(2)) + 1, $p->duration_days);
         $intern->refresh();
         $this->actingAs($intern)->post(route('dashboard.onboarding'), [])->assertForbidden();
@@ -176,9 +178,9 @@ class InternWorkflowTest extends TestCase
         $this->actingAs($intern)->post(route('dashboard.credentials.update'), ['email' => 'baru2@kampus.ac.id', 'current_password' => 'SandiPesertaBaru123'])->assertForbidden();
         $this->actingAs($intern)->post(route('dashboard.settings.update'), ['theme' => 'dark', 'font_scale' => 'large'])->assertForbidden();
 
-        // Admin juga tidak bisa memverifikasi ulang peserta yang sudah COMPLETED
-        $p->update(['status' => 'COMPLETED']);
-        $this->actingAs($admin)->patch(route('dashboard.interns.verify', $p), $verify)->assertStatus(422);
+        // Status selain ACTIVE/COMPLETED (mis. CANCELLED/PENDING) ditolak
+        $this->actingAs($admin)->patch(route('dashboard.interns.status', $p), ['status' => 'CANCELLED'])->assertSessionHasErrors('status');
+        $this->actingAs($admin)->patch(route('dashboard.interns.status', $p), ['status' => 'PENDING'])->assertSessionHasErrors('status');
     }
 
     public function test_intern_uploads_own_letter_only_for_self(): void
@@ -218,19 +220,49 @@ class InternWorkflowTest extends TestCase
     {
         $m = $this->u('andi.ipds@bps.go.id');
         $i = InternProfile::where(fn ($q) => $q->where('mentor_id', '!=', $m->mentorProfile->id)->orWhereNull('mentor_id'))->firstOrFail();
-        $this->actingAs($m)->patch(route('dashboard.interns.status', $i), ['status' => 'CANCELLED'])->assertForbidden();
+        $this->actingAs($m)->patch(route('dashboard.interns.status', $i), ['status' => 'COMPLETED'])->assertForbidden();
         $this->actingAs($m)->patch(route('dashboard.interns.metadata', $i), ['phone' => '0800'])->assertForbidden();
         $this->actingAs($m)->patch(route('dashboard.interns.project', $i))->assertForbidden();
         $this->actingAs($m)->post(route('dashboard.interns.store'), ['name' => 'x', 'email' => 'x@x.id'])->assertForbidden();
     }
 
-    public function test_quota_enforced_and_mentor_with_reviews_not_deleted(): void
+    public function test_office_quota_is_global_mentor_assignment_is_manual_and_reviewed_mentor_not_deleted(): void
     {
         $admin = $this->u('kepala.banjar@bps.go.id');
+        $mentor = $this->u('andi.ipds@bps.go.id');
         $mp = MentorProfile::firstOrFail();
-        $mp->update(['max_quota' => 1]);
-        $ids = InternProfile::whereIn('status', ['PENDING', 'ACTIVE'])->pluck('id')->all();
-        $this->actingAs($admin)->post(route('dashboard.mentors.assign'), ['mentor_id' => $mp->id, 'intern_ids' => $ids])->assertSessionHasErrors('mentor');
+
+        // Hanya Super Admin yang bisa mengubah kuota kantor global
+        $this->actingAs($mentor)->patch(route('dashboard.office-quota.update'), ['office_quota' => 30])->assertForbidden();
+        $this->actingAs($admin)->patch(route('dashboard.office-quota.update'), ['office_quota' => 5])->assertSessionHasNoErrors();
+        $this->assertSame(5, \App\Models\AppSetting::officeQuota());
+
+        // Seeded ada 5 peserta aktif -> pendaftaran peserta baru tertolak saat kuota kantor penuh
+        $this->actingAs($admin)->post(route('dashboard.interns.store'), [
+            'name' => 'Peserta Penuh',
+            'email' => 'penuh@kampus.ac.id',
+            'start_date' => today()->toDateString(),
+            'end_date' => today()->addMonth()->toDateString(),
+        ])->assertSessionHasErrors('quota');
+
+        // Alumni yang tanggal selesainya sudah lewat ditolak saat dicoba diaktifkan kembali (DB tidak berubah jadi ACTIVE)
+        $expiredAlumni = InternProfile::where('status', 'COMPLETED')->whereDate('end_date', '<', today())->firstOrFail();
+        $this->actingAs($admin)->patch(route('dashboard.interns.status', $expiredAlumni), ['status' => 'ACTIVE'])
+            ->assertSessionHasErrors('status');
+        $this->assertSame('COMPLETED', $expiredAlumni->fresh()->status);
+
+        // Mengaktifkan kembali peserta yang masih dalam periode tetap dicek kuota kantor
+        $activeTarget = InternProfile::activeNow()->firstOrFail();
+        $this->actingAs($admin)->patch(route('dashboard.interns.status', $activeTarget), ['status' => 'COMPLETED'])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->patch(route('dashboard.office-quota.update'), ['office_quota' => 4])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->patch(route('dashboard.interns.status', $activeTarget), ['status' => 'ACTIVE'])->assertSessionHasErrors('quota');
+        $this->actingAs($admin)->patch(route('dashboard.office-quota.update'), ['office_quota' => 20])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->patch(route('dashboard.interns.status', $activeTarget), ['status' => 'ACTIVE'])->assertSessionHasNoErrors();
+        $this->assertSame('ACTIVE', $activeTarget->fresh()->status);
+
+        // Pengelompokan ke mentor tidak dibatasi kuota per mentor (bebas diatur manual oleh admin)
+        $ids = InternProfile::activeNow()->pluck('id')->all();
+        $this->actingAs($admin)->post(route('dashboard.mentors.assign'), ['mentor_id' => $mp->id, 'intern_ids' => $ids])->assertSessionHasNoErrors();
 
         $reviewed = Review::firstOrFail()->mentor;
         $before = Review::where('mentor_id', $reviewed->id)->count();

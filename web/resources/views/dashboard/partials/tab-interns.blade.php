@@ -1,9 +1,6 @@
 <div style="display:grid;gap:20px;">
   <div class="db-page-head">
-    <div>
-      <h1>Data Peserta Magang</h1>
-      <p>Alur: admin mendaftarkan nama + email → peserta melengkapi data & dokumen → admin memverifikasi periode dan pembimbing → magang → otomatis jadi alumni saat tanggal selesai lewat.</p>
-    </div>
+    <h1>Data Peserta Magang</h1>
     @if ($user->isSuperAdmin())
     <button type="button" onclick="openModal('modalAddIntern')" class="db-btn db-btn--primary">
       <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
@@ -12,21 +9,18 @@
     @endif
   </div>
 
-  <!-- Aktif / Tidak aktif + Local Search -->
+  <!-- Aktif / Alumni / Semua + Local Search -->
   <div class="db-toolbar">
     <div class="db-toolbar__group">
       <nav aria-label="Kelompok peserta" class="db-seg-nav">
-        @foreach (['current' => 'Aktif & Calon', 'inactive' => 'Alumni & Dibatalkan', 'all' => 'Semua'] as $grp => $grpLabel)
+        @foreach (['active' => 'Aktif', 'alumni' => 'Alumni', 'all' => 'Semua'] as $grp => $grpLabel)
           <a
-            href="{{ route('dashboard', ['tab' => 'interns', 'filter_group' => $grp] + request()->only(['filter_institution', 'filter_track', 'filter_status'])) }}"
+            href="{{ route('dashboard', ['tab' => 'interns', 'filter_group' => $grp] + request()->only(['filter_institution', 'filter_track'])) }}"
             class="{{ $internGroup === $grp ? 'is-active' : '' }}"
-            @if ($internGroup === $grp && ! request('filter_stage')) aria-current="page" @endif
+            @if ($internGroup === $grp) aria-current="page" @endif
           >{{ $grpLabel }}</a>
         @endforeach
       </nav>
-      @if (request('filter_stage') && isset(\App\Models\InternProfile::STAGES[request('filter_stage')]))
-        <a href="{{ route('dashboard', ['tab' => 'interns', 'filter_group' => $internGroup]) }}" class="db-btn db-btn--primary db-btn--sm" aria-current="page" title="Hapus filter tahap">Tahap: {{ \App\Models\InternProfile::STAGES[request('filter_stage')] }} ✕</a>
-      @endif
     </div>
 
     <label class="db-local-search" aria-label="Saring peserta magang">
@@ -56,16 +50,6 @@
           <option value="">Semua Program</option>
           @foreach (\App\Models\InternProfile::TRACKS as $trackKey => $trackLabel)
             <option value="{{ $trackKey }}" {{ request('filter_track') === $trackKey ? 'selected' : '' }}>{{ $trackLabel }}</option>
-          @endforeach
-        </select>
-      </div>
-
-      <div class="db-field" style="flex:1;min-width:140px;">
-        <label class="db-label">Status</label>
-        <select name="filter_status" class="db-select">
-          <option value="">Semua Status</option>
-          @foreach (['ACTIVE' => 'Aktif', 'COMPLETED' => 'Selesai', 'PENDING' => 'Menunggu', 'CANCELLED' => 'Dibatalkan'] as $st => $stLabel)
-            <option value="{{ $st }}" {{ request('filter_status') === $st ? 'selected' : '' }}>{{ $stLabel }}</option>
           @endforeach
         </select>
       </div>
@@ -153,9 +137,9 @@
               <td style="font-variant-numeric:tabular-nums;white-space:nowrap;">
                 @if ($intern->start_date)
                   <div>{{ $intern->start_date->format('d M Y') }} – {{ $intern->end_date->format('d M Y') }}</div>
-                  <div style="font-size:12px;color:var(--u-muted);">{{ $intern->duration_days }} hari{{ $intern->stage === 'verifying' ? ' · usulan peserta' : '' }}</div>
+                  <div style="font-size:12px;color:var(--u-muted);">{{ $intern->duration_days }} hari</div>
                 @else
-                  <span style="font-size:12px;color:var(--u-muted);">Belum diisi peserta</span>
+                  <span style="font-size:12px;color:var(--u-muted);">Belum ditetapkan</span>
                 @endif
               </td>
               <td>
@@ -194,38 +178,30 @@
               </td>
               <td>
                 @php
-                  $stageTone = ['running' => 'ui-chip--green', 'alumni' => 'ui-chip--sky', 'verifying' => 'ui-chip--orange', 'invited' => 'ui-chip--orange'][$intern->stage] ?? '';
+                  $stageTone = $intern->stage === 'active' ? 'ui-chip--green' : 'ui-chip--sky';
                   $mentorReview = $intern->reviews->firstWhere('direction', 'MENTOR_TO_INTERN');
                 @endphp
                 <div style="display:grid;gap:6px;justify-items:start;">
                   <span class="ui-chip {{ $stageTone }}"><span class="ui-dot"></span>{{ \App\Models\InternProfile::STAGES[$intern->stage] }}</span>
+                  @if (! $intern->submitted_at && $intern->is_current)
+                    <span style="font-size:11.5px;color:var(--db-orange-ink);">Belum lengkapi biodata</span>
+                  @endif
                   @if ($intern->stage === 'alumni')
                     <span style="font-size:11.5px;color:var(--u-muted);line-height:1.4;">
                       Nilai {{ $mentorReview && $user->isSuperAdmin() ? $mentorReview->score_overall . '/10' : '–' }} · Evaluasi {{ $intern->reviews->count() }}/2
-                      @if ($intern->has_project)<br>Proyek {{ $intern->project_approved_at ? 'disetujui' : ($intern->project_title ? 'belum disetujui' : 'tidak diisi') }}@endif
+                      @if ($intern->has_project)<br>Proyek {{ $intern->projects->contains('status', 'APPROVED') ? 'disetujui' : ($intern->projects->isNotEmpty() ? 'belum disetujui' : 'tidak diisi') }}@endif
                     </span>
                   @endif
-                  @if ($user->isSuperAdmin())
-                    @if ($intern->stage === 'verifying')
-                      <button type="button" class="db-btn db-btn--primary db-btn--sm" onclick="openVerifyModal({{ Js::from([
-                        'url' => route('dashboard.interns.verify', $intern),
-                        'name' => $intern->user->name,
-                        'start' => $intern->start_date?->toDateString(),
-                        'end' => $intern->end_date?->toDateString(),
-                        'mentor' => $intern->mentor_id,
-                      ]) }})">Verifikasi</button>
-                    @endif
-                    @if ($intern->stage !== 'invited' && $intern->stage !== 'verifying')
-                      <form action="{{ route('dashboard.interns.status', $intern) }}" method="POST">
-                        @csrf
-                        @method('PATCH')
-                        <select aria-label="Ubah status {{ $intern->user->name }}" name="status" onchange="this.form.submit()" class="db-select" style="height:28px;font-size:12px;width:132px;">
-                          @foreach (['ACTIVE' => 'Aktif', 'COMPLETED' => 'Selesai', 'CANCELLED' => 'Dibatalkan'] as $st => $stLabel)
-                            <option value="{{ $st }}" @selected($intern->status === $st)>{{ $stLabel }}</option>
-                          @endforeach
-                        </select>
-                      </form>
-                    @endif
+                  @if ($user->isSuperAdmin() && (! $intern->end_date || $intern->end_date->gte(today())))
+                    <form action="{{ route('dashboard.interns.status', $intern) }}" method="POST">
+                      @csrf
+                      @method('PATCH')
+                      <select aria-label="Ubah status {{ $intern->user->name }}" name="status" onchange="this.form.submit()" class="db-select" style="height:28px;font-size:12px;width:124px;">
+                        @foreach (['ACTIVE' => 'Aktif', 'COMPLETED' => 'Alumni'] as $st => $stLabel)
+                          <option value="{{ $st }}" @selected(($intern->is_current ? 'ACTIVE' : 'COMPLETED') === $st)>{{ $stLabel }}</option>
+                        @endforeach
+                      </select>
+                    </form>
                   @endif
                 </div>
               </td>
@@ -238,5 +214,6 @@
         </tbody>
       </table>
     </div>
+    @include('dashboard.partials.pager', ['paginator' => $interns])
   </div>
 </div>

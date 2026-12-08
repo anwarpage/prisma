@@ -1,15 +1,16 @@
 @php
-  $unassignedInterns = $allInterns->where('is_current', true)->whereNull('mentor_id')->where('stage', '!=', 'invited');
+  $unassignedInterns = $allInterns->where('is_current', true)->whereNull('mentor_id');
 @endphp
 
 <div style="display:grid;gap:20px;">
   <div class="db-page-head">
-    <div>
-      <h1>Kelompok Bimbingan</h1>
-      <p>Tambahkan akun pembimbing fungsi BPS, kelola alokasi kuota, serta kelompokkan atau keluarkan mahasiswa magang per pembimbing.</p>
-    </div>
+    <h1>Kelompok Bimbingan</h1>
 
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+      <nav aria-label="Cakupan anggota bimbingan" class="db-seg-nav">
+        <a href="{{ route('dashboard', ['tab' => 'mentors']) }}" class="{{ ! $showMentorAlumni ? 'is-active' : '' }}">Aktif</a>
+        <a href="{{ route('dashboard', ['tab' => 'mentors', 'show_alumni' => 1]) }}" class="{{ $showMentorAlumni ? 'is-active' : '' }}">Termasuk Alumni</a>
+      </nav>
       <label class="db-local-search" aria-label="Saring pembimbing atau fungsi">
         <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
         <input type="search" data-tab-search="mentors" placeholder="Saring pembimbing atau fungsi..." autocomplete="off">
@@ -88,8 +89,6 @@
   <div class="db-grid-2">
     @foreach ($mentors as $m)
       @php
-        $pct = $m->max_quota > 0 ? min(100, round(($m->active_interns_count / $m->max_quota) * 100)) : 0;
-        $sisa = max(0, $m->max_quota - $m->active_interns_count);
         $mInitials = collect(explode(' ', $m->user->name))->map(fn ($w) => mb_substr($w, 0, 1))->take(2)->implode('');
       @endphp
       <div class="db-card" data-searchable-row="{{ $m->user->name }} {{ $m->nip }} {{ $m->bps_division }} {{ $m->position }} {{ $m->last_education }}">
@@ -117,11 +116,7 @@
           </div>
 
           <div style="display:flex;align-items:center;gap:6px;">
-            @if ($sisa > 0)
-              <span class="ui-chip ui-chip--green"><span class="ui-dot"></span>Sisa {{ $sisa }} kursi</span>
-            @else
-              <span class="ui-chip ui-chip--orange"><span class="ui-dot"></span>Penuh</span>
-            @endif
+            <span class="ui-chip {{ $m->active_interns_count > 0 ? 'ui-chip--green' : '' }}">{{ $m->active_interns_count }} aktif</span>
 
             @if ($user->isSuperAdmin())
               <form action="{{ route('dashboard.mentors.destroy', $m) }}" method="POST" onsubmit="return openConfirmModal(this, 'Hapus akun pembimbing ini? Peserta di bawahnya akan otomatis dilepas tanpa menghapus data peserta.', true)">
@@ -135,15 +130,6 @@
         </div>
 
         <div class="db-card__body" style="display:grid;gap:14px;">
-          <!-- Quota Progress -->
-          <div>
-            <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px;font-variant-numeric:tabular-nums;">
-              <span style="color:var(--u-muted);">Kapasitas Bimbingan Aktif</span>
-              <span style="font-weight:500;">{{ $m->active_interns_count }} / {{ $m->max_quota }} peserta ({{ $pct }}%)</span>
-            </div>
-            <div class="db-bar"><span style="width:{{ $pct }}%"></span></div>
-          </div>
-
           @if (! empty($m->expertise_tags))
             <div style="display:flex;flex-wrap:wrap;gap:5px;">
               @foreach ($m->expertise_tags as $tag)
@@ -156,7 +142,7 @@
           <div style="border-top:1px solid var(--u-line);padding-top:12px;">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
               <span style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;color:var(--u-muted);">
-                Anggota Kelompok Bimbingan ({{ $m->interns->count() }})
+                {{ $showMentorAlumni ? 'Seluruh Anggota Bimbingan' : 'Anggota Aktif' }} ({{ $m->interns->count() }})@if (! $showMentorAlumni && $m->total_interns_count > $m->interns->count()) · {{ $m->total_interns_count }} total @endif
               </span>
               @if ($user->isSuperAdmin())
                 <button type="button" onclick="openAssignModalForMentor('{{ $m->id }}')" class="db-btn db-btn--sm">
@@ -171,13 +157,7 @@
                   @php
                     $memInitials = collect(explode(' ', $member->user->name))->map(fn ($w) => mb_substr($w, 0, 1))->take(2)->implode('');
                     $memPayload = $member->detailPayload('mentors', $user->isSuperAdmin() || $member->mentor_id === $user->mentorProfile?->id);
-                    [$memStatusLabel, $memStatusTone] = match ($member->status) {
-                        'ACTIVE' => ['Aktif', 'ui-chip--ok'],
-                        'COMPLETED' => ['Selesai', 'ui-chip--accent'],
-                        'PENDING' => ['Menunggu', 'ui-chip--warn'],
-                        'CANCELLED' => ['Dibatalkan', ''],
-                        default => [$member->status, ''],
-                    };
+                    [$memStatusLabel, $memStatusTone] = $member->is_current ? ['Aktif', 'ui-chip--green'] : ['Alumni', 'ui-chip--sky'];
                   @endphp
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;border:1px solid var(--u-line-soft);background:var(--u-fill);">
                     <div style="display:flex;align-items:center;gap:9px;min-width:0;">

@@ -95,9 +95,9 @@ class PrismaDashboardAndRbacTest extends TestCase
         $dash->assertDontSee('db-acct-btn__name', false);
         $dash->assertDontSee('Selamat datang kembali');
         $dash->assertSee('notifMenuBtn', false);
-        $dash->assertSee('data-tab-search="interns"', false);
         $dash->assertDontSee('db-nav-group__chev', false);
         $dash->assertSee('bps.avif', false);
+        $this->get('/dashboard?tab=interns')->assertOk()->assertSee('data-tab-search="interns"', false);
     }
 
     public function test_mentor_review_isolation_and_blind_review_guard(): void
@@ -347,15 +347,27 @@ class PrismaDashboardAndRbacTest extends TestCase
         $internDash = $this->actingAs($kaspul)->get('/dashboard')->assertOk()->assertDontSee('Nadia Putri Azzahra');
         $this->assertSame(['M. Kaspul Anwar'], $names($internDash, 'allInterns'));
 
-        // Kalender: Pemagangan Nasional dikelompokkan per batch untuk staf; peserta melihat kartu progres personal tanpa membocorkan peserta lain
+        // Kalender: hanya aktif & mendatang (alumni tidak masuk), nomor batch konsisten untuk Admin & Pembimbing; peserta melihat kartu progres personal
         $this->travelTo('2026-11-16');
-        $this->actingAs($admin)->get('/dashboard')->assertSee('Program Pemagangan Nasional')->assertSee('Batch 2 · 2026')->assertSee('id="calScroll"', false);
+        $this->actingAs($admin)->get('/dashboard')
+            ->assertSee('Program Pemagangan Nasional')
+            ->assertSee('Batch 2 · 2026')
+            ->assertDontSee('Batch 1 · 2026')
+            ->assertSee('Kategori')
+            ->assertDontSee('Rombongan')
+            ->assertSee('id="calScroll"', false);
+        // Pembimbing Rina (hanya membimbing Nadia di Batch 2, bukan Batch 1) tetap melihat Batch 2 · 2026
+        $rina = User::where('email', 'rina.sosial@bps.go.id')->firstOrFail();
+        $this->actingAs($rina)->get('/dashboard')->assertOk()->assertSee('Batch 2 · 2026')->assertDontSee('Batch 1 · 2026');
+        // Peserta yang belum mulai (Ahmad Fikri, mulai 20 Nov) tidak ditagih todo evaluasi sebelum hari pertama
+        $fikri = User::where('email', 'fikri.haikal@smkn1mtp.sch.id')->firstOrFail();
+        $this->actingAs($fikri)->get('/dashboard')->assertOk()->assertDontSee('Anda belum mengevaluasi pembimbing Anda');
         $this->actingAs($kaspul)->get('/dashboard')->assertSee('id="internJourneyCard"', false)->assertDontSee('id="calScroll"', false)->assertDontSee('Nadia Putri Azzahra');
 
-        // Aktif vs tidak aktif: tanggal selesai yang lewat mengalahkan status ACTIVE
+        // Aktif vs alumni: tanggal selesai yang lewat mengalahkan status ACTIVE
         $kaspul->internProfile->update(['end_date' => now()->subDay()]);
         $this->assertNotContains('M. Kaspul Anwar', $names($this->actingAs($admin)->get('/dashboard?tab=interns'), 'interns'));
-        $this->assertContains('M. Kaspul Anwar', $names($this->actingAs($admin)->get('/dashboard?tab=interns&filter_group=inactive'), 'interns'));
+        $this->assertContains('M. Kaspul Anwar', $names($this->actingAs($admin)->get('/dashboard?tab=interns&filter_group=alumni'), 'interns'));
 
         // Surat gabungan bertipe, dan peserta bisa punya pengajuan + penerimaan
         \Illuminate\Support\Facades\Storage::fake('local');

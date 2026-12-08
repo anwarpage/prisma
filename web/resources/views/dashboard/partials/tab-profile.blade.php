@@ -1,9 +1,6 @@
 <div style="display:grid;gap:20px;max-width:720px;">
   <div class="db-page-head">
-    <div>
-      <h1>Akun Saya</h1>
-      <p>Lengkapi data diri, kontak, serta email dan kata sandi untuk masuk.</p>
-    </div>
+    <h1>Akun Saya</h1>
   </div>
 
   <div class="db-card">

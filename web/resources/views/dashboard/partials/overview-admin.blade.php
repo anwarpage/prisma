@@ -1,79 +1,94 @@
-{{-- Super Admin (Kepala BPS) — Executive Oversight, Zero Redundancy --}}
+{{-- Super Admin (Kepala BPS) — Executive Oversight, Kuota Kantor Global, 2 Status (Aktif & Alumni) --}}
 @php
-  $keyStages = [
-      'verifying' => ['label' => 'Verifikasi', 'hot' => true],
-      'invited' => ['label' => 'Belum Lengkap', 'hot' => true],
-      'running' => ['label' => 'Aktif', 'hot' => false],
-      'alumni' => ['label' => 'Alumni', 'hot' => false],
-  ];
+  $maxMentorActive = max(1, (int) $mentors->max('active_interns_count'));
 @endphp
 
-<!-- 1. Unified 4-Column Metric Strip -->
-<section class="db-stat-strip" aria-label="Ringkasan angka utama">
-  <div class="db-stat">
-    <div class="db-stat__label">Peserta Aktif</div>
-    <div class="db-stat__val">{{ $activeNow->count() }}</div>
-    <div class="db-stat__meta">{{ $upcomingCount }} akan datang / verifikasi</div>
-  </div>
-
-  <div class="db-stat">
-    <div class="db-stat__label">Total Pernah Magang</div>
-    <div class="db-stat__val">{{ $summaryInterns->count() }}</div>
-    <div class="db-stat__meta">{{ $inactiveCount }} alumni &amp; tidak aktif</div>
-  </div>
-
-  <div class="db-stat">
-    <div class="db-stat__label">
-      <span>Sisa Kuota Kantor</span>
-      <span class="ui-chip {{ $quotaLeft > 0 ? 'ui-chip--green' : 'ui-chip--orange' }}">{{ $quotaLeft > 0 ? 'Tersedia' : 'Penuh' }}</span>
+<!-- 1. 4 Metric Cards (Separate Surface Cards + Info Popovers) -->
+<section class="db-metrics" aria-label="Ringkasan angka utama">
+  <div class="db-metric">
+    <div class="db-metric__label">
+      <span>Peserta Aktif</span>
+      <button type="button" class="db-info-tip" aria-label="Info Peserta Aktif" data-tip="Jumlah peserta yang sedang aktif menjalani magang hari ini.">
+        <svg class="ic ic-svg ic-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+      </button>
     </div>
-    <div class="db-stat__val">{{ $quotaLeft }} <small>/ {{ $quotaMax }} kursi</small></div>
-    <div class="db-bar {{ $quotaLeft === 0 ? 'db-bar--orange' : 'db-bar--green' }}" aria-hidden="true"><span style="width:{{ $quotaPct }}%;"></span></div>
-    <div class="db-stat__meta">{{ $current->count() }} terisi ({{ $quotaPct }}%)</div>
+    <div class="db-metric__val">{{ $activeNow->count() }}</div>
   </div>
 
-  <div class="db-stat">
-    <div class="db-stat__label">Rata-rata Evaluasi</div>
-    <div class="db-stat__val">{{ $fmtScore($scores['MENTOR_TO_INTERN']['avg']) }} <small>/ 10</small></div>
-    <div class="db-stat__meta">Pembimbing {{ $fmtScore($scores['INTERN_TO_MENTOR']['avg']) }} · {{ $unlockedReviews->count() }} ulasan</div>
+  <div class="db-metric">
+    <div class="db-metric__label">
+      <span>Total Peserta</span>
+      <button type="button" class="db-info-tip" aria-label="Info Total Peserta" data-tip="Gabungan {{ $activeNow->count() }} peserta aktif dan {{ $alumniCount }} alumni.">
+        <svg class="ic ic-svg ic-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+      </button>
+    </div>
+    <div class="db-metric__val">{{ $summaryInterns->count() }}</div>
+  </div>
+
+  <div class="db-metric">
+    <div class="db-metric__label">
+      <span>Skor Peserta</span>
+      <button type="button" class="db-info-tip" aria-label="Info Skor Peserta" data-tip="Rata-rata penilaian dari pembimbing ke peserta ({{ $scores['MENTOR_TO_INTERN']['n'] }} ulasan terbuka, skala 1–10).">
+        <svg class="ic ic-svg ic-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+      </button>
+    </div>
+    <div class="db-metric__val">{{ $fmtScore($scores['MENTOR_TO_INTERN']['avg']) }} <small>/ 10</small></div>
+    <div class="db-bar db-metric__bar {{ $scoreTone($scores['MENTOR_TO_INTERN']['avg']) }}" aria-hidden="true"><span style="width:{{ $scorePct($scores['MENTOR_TO_INTERN']['avg']) }}%;"></span></div>
+  </div>
+
+  <div class="db-metric">
+    <div class="db-metric__label">
+      <span>Skor Pembimbing</span>
+      <button type="button" class="db-info-tip" aria-label="Info Skor Pembimbing" data-tip="Rata-rata penilaian dari peserta ke pembimbing ({{ $scores['INTERN_TO_MENTOR']['n'] }} ulasan terbuka, skala 1–10).">
+        <svg class="ic ic-svg ic-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+      </button>
+    </div>
+    <div class="db-metric__val">{{ $fmtScore($scores['INTERN_TO_MENTOR']['avg']) }} <small>/ 10</small></div>
+    <div class="db-bar db-metric__bar {{ $scoreTone($scores['INTERN_TO_MENTOR']['avg']) }}" aria-hidden="true"><span style="width:{{ $scorePct($scores['INTERN_TO_MENTOR']['avg']) }}%;"></span></div>
   </div>
 </section>
 
-<!-- 2. Okupansi per Fungsi + Antrean Tindakan & Ringkasan Tahap -->
+<!-- 2. Kalender Jadwal Magang -->
+@include('dashboard.partials.overview-calendar', [
+    'calTitle' => 'Kalender Jadwal Magang',
+])
+
+<!-- 3. Distribusi Peserta per Fungsi (Manual Plotting + Kuota Kantor) + Antrean Tindakan -->
 <div class="db-bento-main">
   <div class="db-card">
     <div class="db-card__head">
       <div>
-        <h2 class="db-card__title">Okupansi Kuota per Fungsi</h2>
-        <div class="db-card__sub">{{ $overlappingActiveCount }} dari {{ $totalMaxQuota }} kursi terisi pada rentang terpilih</div>
+        <h2 class="db-card__title">Distribusi Peserta per Fungsi</h2>
+        <div class="db-card__sub">{{ $officeActiveCount }} peserta aktif tersebar pada pembimbing BPS (penempatan diatur manual)</div>
       </div>
+      <button type="button" class="db-btn db-btn--sm" onclick="switchTab('mentors', 'Kelompok Bimbingan')">Atur Pembimbing</button>
     </div>
 
-    <form action="{{ route('dashboard') }}" method="GET" class="db-occ-toolbar">
-      <input type="hidden" name="tab" value="overview">
-      <span>Periode cek kuota</span>
-      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
-        <input type="date" name="quota_start" value="{{ $quotaStart }}" class="db-input" style="width:130px;height:28px;font-size:12px;" aria-label="Tanggal mulai kuota">
-        <span style="color:var(--u-faint);">–</span>
-        <input type="date" name="quota_end" value="{{ $quotaEnd }}" class="db-input" style="width:130px;height:28px;font-size:12px;" aria-label="Tanggal selesai kuota">
-        <button type="submit" class="db-btn db-btn--sm">Hitung</button>
+    <div class="db-occ-toolbar">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+        <span>Sisa Kuota Kantor</span>
+        <strong style="color:var(--p-heading);font-variant-numeric:tabular-nums;">{{ $quotaLeft }} / {{ $officeQuota }} kursi</strong>
+        <span>· {{ $officeActiveCount }} terisi ({{ $quotaPct }}%)</span>
       </div>
-    </form>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div class="db-bar {{ $quotaLeft === 0 ? 'db-bar--orange' : 'db-bar--green' }}" style="width:96px;" aria-hidden="true"><span style="width:{{ $quotaPct }}%;"></span></div>
+        <button type="button" class="db-btn db-btn--sm" style="height:26px;padding:0 10px;font-size:11.5px;" onclick="openModal('modalOfficeQuota')">Atur Kuota</button>
+      </div>
+    </div>
 
     <div>
       @foreach ($mentors as $m)
         @php
-          $pct = $m->max_quota > 0 ? min(100, round(($m->active_interns_count / $m->max_quota) * 100)) : 0;
-          $isFull = $m->active_interns_count >= $m->max_quota;
+          $barPct = $m->active_interns_count > 0 ? round(($m->active_interns_count / $maxMentorActive) * 100) : 0;
         @endphp
         <div class="db-occ-row">
           <div class="db-occ-row__who">
             <span class="db-occ-row__div">{{ $m->bps_division }}</span>
             <span class="db-occ-row__mentor" title="{{ $m->user->name }}">{{ $m->user->name }}</span>
           </div>
-          <span class="db-occ-row__num" @if ($isFull) style="color:var(--db-orange-ink);" @endif>{{ $m->active_interns_count }}/{{ $m->max_quota }} · {{ $pct }}%</span>
+          <span class="db-occ-row__num">{{ $m->active_interns_count }} aktif <span style="color:var(--u-faint);font-weight:400;">· {{ $m->total_interns_count }} total</span></span>
           <div class="db-occ-row__bar">
-            <div class="db-bar {{ $isFull ? 'db-bar--orange' : '' }}"><span style="width:{{ $pct }}%;"></span></div>
+            <div class="db-bar"><span style="width:{{ $barPct }}%;"></span></div>
           </div>
         </div>
       @endforeach
@@ -84,24 +99,20 @@
     <div class="db-card__head">
       <div>
         <h2 class="db-card__title">Perlu Ditindaklanjuti</h2>
-        <div class="db-card__sub">Antrean operasional &amp; status tahap peserta</div>
+        <div class="db-card__sub">Antrean operasional kantor</div>
       </div>
       <span class="ui-chip {{ $todos->isEmpty() ? 'ui-chip--ok' : 'ui-chip--warn' }}">{{ $todos->isEmpty() ? 'Beres' : $todos->count() . ' hal' }}</span>
     </div>
 
-    <nav class="db-stage-row" aria-label="Ringkasan tahap peserta">
-      @foreach ($keyStages as $stageKey => $meta)
-        @php $stageCount = $pipeline[$stageKey]['count'] ?? 0; @endphp
-        <a
-          href="{{ route('dashboard', ['tab' => 'interns', 'filter_group' => 'all', 'filter_stage' => $stageKey]) }}"
-          class="db-stage-pill"
-          data-stage="{{ $stageKey }}"
-          @if ($stageCount && $meta['hot']) data-hot @endif
-        >
-          <span>{{ $meta['label'] }}</span>
-          <b>{{ $stageCount }}</b>
-        </a>
-      @endforeach
+    <nav class="db-stage-row" style="grid-template-columns:repeat(2,minmax(0,1fr));" aria-label="Ringkasan status peserta">
+      <a href="{{ route('dashboard', ['tab' => 'interns', 'filter_group' => 'active']) }}" class="db-stage-pill" data-stage="running">
+        <span>Peserta Aktif</span>
+        <b>{{ $activeNow->count() }}</b>
+      </a>
+      <a href="{{ route('dashboard', ['tab' => 'interns', 'filter_group' => 'alumni']) }}" class="db-stage-pill" data-stage="alumni">
+        <span>Alumni</span>
+        <b>{{ $alumniCount }}</b>
+      </a>
     </nav>
 
     <div>
@@ -122,12 +133,6 @@
   </div>
 </div>
 
-<!-- 3. Kalender Jadwal Magang -->
-@include('dashboard.partials.overview-calendar', [
-    'calTitle' => 'Kalender Jadwal Magang',
-    'calSub' => 'Seret linimasa untuk menggeser waktu, klik nama peserta untuk rincian.',
-])
-
 <!-- 4. Analitik Ringkas & Aktivitas (2 Kartu Seimbang dengan Switcher) -->
 <div class="db-grid-2">
   <div class="db-card">
@@ -143,7 +148,6 @@
     </div>
 
     <div class="db-card__body" style="display:grid;gap:16px;">
-      <!-- Komposisi Jalur ringkas -->
       <div style="display:grid;gap:7px;padding-bottom:14px;border-bottom:1px solid var(--u-line-soft);">
         <div style="display:flex;height:8px;border-radius:999px;overflow:hidden;background:var(--u-fill-2);" role="img" aria-label="Magang Mandiri {{ $kampusPct }}%, Program Pemagangan Nasional {{ $kemnakerPct }}%">
           <div style="width:{{ $kampusPct }}%;background:var(--bps-green);"></div>

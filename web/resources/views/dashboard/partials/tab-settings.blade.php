@@ -1,9 +1,6 @@
 <div style="display:grid;gap:20px;max-width:720px;">
   <div class="db-page-head">
-    <div>
-      <h1>Pengaturan</h1>
-      <p>Atur tampilan PRISMA. Pilihan ini tersimpan di akun Anda dan ikut ke perangkat mana pun Anda masuk.</p>
-    </div>
+    <h1>Pengaturan</h1>
   </div>
 
   <form action="{{ route('dashboard.settings.update') }}" method="POST" class="db-card">

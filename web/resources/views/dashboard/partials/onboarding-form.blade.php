@@ -1,18 +1,14 @@
-{{-- Peserta melengkapi pendaftaran sendiri; bisa diubah sampai admin memverifikasi --}}
+{{-- Peserta melengkapi biodata & berkas saat pertama masuk --}}
 @php $hasLetter = $me->letters->isNotEmpty(); @endphp
 <div class="db-card">
   <div class="db-card__head">
     <div>
-      <h2 class="db-card__title">{{ $me->submitted_at ? 'Data pendaftaran terkirim, menunggu verifikasi' : 'Lengkapi pendaftaran magang Anda' }}</h2>
+      <h2 class="db-card__title">Lengkapi pendaftaran magang Anda</h2>
       <div class="db-card__sub">
-        @if ($me->submitted_at)
-          Dikirim {{ $me->submitted_at->diffForHumans() }}. Kepala BPS / Bagian Umum akan menetapkan periode final dan pembimbing. Anda masih bisa memperbaiki data di bawah sampai diverifikasi.
-        @else
-          Isi sesuai surat pengajuan dari kampus/sekolah. Periode yang Anda isi adalah usulan; periode final ditetapkan BPS saat verifikasi.
-        @endif
+        Isi biodata diri, data kampus/sekolah, CV, dan surat pengajuan agar seluruh menu magang dapat digunakan.
       </div>
     </div>
-    <span class="ui-chip {{ $me->submitted_at ? 'ui-chip--accent' : 'ui-chip--warn' }}"><span class="ui-dot"></span>{{ \App\Models\InternProfile::STAGES[$me->stage] }}</span>
+    <span class="ui-chip ui-chip--warn"><span class="ui-dot"></span>Wajib dilengkapi</span>
   </div>
 
   <form action="{{ route('dashboard.onboarding') }}" method="POST" enctype="multipart/form-data" class="db-card__body" style="display:grid;gap:14px;">
@@ -154,7 +150,7 @@
     @endunless
 
     <div style="display:flex;justify-content:flex-end;">
-      <button type="submit" class="db-btn db-btn--primary">{{ $me->submitted_at ? 'Simpan perubahan' : 'Kirim untuk diverifikasi' }}</button>
+      <button type="submit" class="db-btn db-btn--primary">Simpan &amp; Lanjutkan</button>
     </div>
   </form>
 </div>

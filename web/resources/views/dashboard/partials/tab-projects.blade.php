@@ -1,12 +1,13 @@
 @php
   $me = $user->internProfile;
-  $canWrite = $user->isIntern() && $me?->has_project && $me->status === 'ACTIVE' && ! $me->is_locked;
+  $canWrite = $user->isIntern() && $me?->has_project && $me->is_current && ! $user->needsOnboarding();
   $canAddProject = $user->isSuperAdmin() || $canWrite;
 
-  $eligibleInterns = $summaryInterns->filter(fn ($i) => in_array($i->stage, ['running', 'upcoming', 'alumni'], true))->values();
-  $submittedCount = $projects->where('status', 'SUBMITTED')->count();
-  $approvedCount = $projects->where('status', 'APPROVED')->count();
-  $revisionCount = $projects->where('status', 'REVISION')->count();
+  $eligibleInterns = $summaryInterns->where('is_current', true)->values();
+  $submittedCount = $projectStats['submitted'] ?? $projects->where('status', 'SUBMITTED')->count();
+  $approvedCount = $projectStats['approved'] ?? $projects->where('status', 'APPROVED')->count();
+  $revisionCount = $projectStats['revision'] ?? $projects->where('status', 'REVISION')->count();
+  $totalProjectsCount = $projectStats['total'] ?? $projects->count();
   $missingInternsCount = $eligibleInterns->filter(fn ($i) => $i->has_project && $i->projects->isEmpty())->count();
 
   $divisions = $mentors->pluck('bps_division')->filter()->unique()->sort()->values();
@@ -14,18 +15,7 @@
 
 <div style="display:grid;gap:20px;">
   <div class="db-page-head">
-    <div>
-      <h1>Proyek Akhir</h1>
-      <p>
-        @if ($user->isIntern())
-          Kelola portofolio proyek akhir Anda. Anda dapat menambahkan lebih dari satu proyek, melampirkan laporan PDF, serta mengubah atau menghapusnya selama masa magang aktif.
-        @elseif ($user->isMentor())
-          Tinjau, setujui, atau berikan catatan revisi pada proyek akhir peserta bimbingan Anda.
-        @else
-          Kelola seluruh proyek akhir peserta magang, pantau status review pembimbing, dan atur kewajiban proyek per peserta.
-        @endif
-      </p>
-    </div>
+    <h1>Proyek Akhir</h1>
     @if ($canAddProject)
       <button type="button" onclick="openProjectFormModal(null)" class="db-btn db-btn--primary">
         <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
@@ -39,8 +29,8 @@
       <span>
         {{ ! $me?->has_project
             ? 'Program Anda tidak mewajibkan proyek akhir.'
-            : ($me->status === 'PENDING'
-                ? 'Proyek akhir dapat ditambahkan setelah pendaftaran Anda diverifikasi oleh admin.'
+            : ($user->needsOnboarding()
+                ? 'Lengkapi biodata pendaftaran Anda terlebih dahulu sebelum menambahkan proyek akhir.'
                 : 'Masa magang Anda telah selesai; daftar proyek akhir tersimpan dalam mode baca (arsip).') }}
       </span>
     </div>
@@ -50,7 +40,7 @@
   <section class="db-stat-strip" aria-label="Ringkasan proyek akhir">
     <div class="db-stat">
       <div class="db-stat__label">Total Proyek</div>
-      <div class="db-stat__val">{{ $projects->count() }}</div>
+      <div class="db-stat__val">{{ $totalProjectsCount }}</div>
       <div class="db-stat__meta">{{ $user->isIntern() ? 'Portofolio proyek Anda' : 'Terkumpul di sistem' }}</div>
     </div>
     <div class="db-stat">
@@ -347,6 +337,12 @@
       <span>Coba ubah filter status, kategori, atau kata kunci pencarian.</span>
     </div>
   </div>
+
+  @if ($projects instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator && $projects->total() > 0)
+    <div class="db-card" style="overflow:hidden;">
+      @include('dashboard.partials.pager', ['paginator' => $projects])
+    </div>
+  @endif
 
   <!-- MANAJEMEN KEWAJIBAN PROYEK PER PESERTA (Admin & Pembimbing) -->
   @unless ($user->isIntern())

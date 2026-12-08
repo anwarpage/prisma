@@ -4,14 +4,11 @@
   $staff = ! $user->isIntern();
   $days = fn ($a, $b) => (int) $a->diffInDays($b, false);
 
-  $current = $summaryInterns->where('is_current', true);
-  $activeNow = $current->filter(fn ($i) => $i->stage === 'running');
-  $upcomingCount = $current->count() - $activeNow->count();
-  $inactiveCount = $summaryInterns->count() - $current->count();
+  $activeNow = $summaryInterns->where('is_current', true)->values();
+  $alumniCount = $summaryInterns->where('is_current', false)->count();
 
-  $quotaMax = $user->isMentor() ? (int) $user->mentorProfile?->max_quota : $totalMaxQuota;
-  $quotaLeft = max(0, $quotaMax - $current->count());
-  $quotaPct = $quotaMax > 0 ? min(100, round(($current->count() / $quotaMax) * 100)) : 0;
+  $quotaLeft = max(0, $officeQuota - $officeActiveCount);
+  $quotaPct = $officeQuota > 0 ? min(100, round(($officeActiveCount / $officeQuota) * 100)) : 0;
 
   $scores = collect([
       'MENTOR_TO_INTERN' => 'Skor peserta (dinilai pembimbing)',
@@ -27,43 +24,48 @@
       ];
   });
   $fmtScore = fn ($v) => $v === null ? '–' : number_format($v, 1);
+  $scorePct = fn ($v) => $v === null ? 0 : min(100, max(0, (int) round(($v / 10) * 100)));
+  $scoreTone = fn ($v) => $v === null ? '' : ($v >= 8 ? 'db-bar--green' : ($v < 6 ? 'db-bar--orange' : ''));
 
-  $calInterns = $summaryInterns->where('status', '!=', 'CANCELLED')->filter(fn ($i) => $i->start_date && $i->end_date)
+  $calOfficeDated = $allInterns->filter(fn ($i) => $i->start_date && $i->end_date)
       ->sortBy(fn ($i) => $i->start_date->toDateString() . $i->end_date->toDateString())->values();
   $periodKey = fn ($i) => $i->start_date->toDateString() . '|' . $i->end_date->toDateString();
   $batchSeq = [];
-  $batchLabels = $calInterns->where('admission_track', 'MAGANGHUB_KEMNAKER')->groupBy($periodKey)->map(function ($group) use (&$batchSeq) {
+  // Hitung nomor batch dari seluruh data kantor agar nomor batch sama persis untuk Super Admin & Pembimbing
+  $batchLabels = $calOfficeDated->where('admission_track', 'MAGANGHUB_KEMNAKER')->groupBy($periodKey)->map(function ($group) use (&$batchSeq) {
       $year = $group->first()->start_date->year;
       return 'Batch ' . ($batchSeq[$year] = ($batchSeq[$year] ?? 0) + 1) . ' · ' . $year;
   });
+  // Kalender hanya menampilkan jadwal yang sedang aktif dan yang akan datang (tanpa alumni)
+  $calInterns = $summaryInterns->filter(fn ($i) => $i->start_date && $i->end_date && $i->is_current)
+      ->sortBy(fn ($i) => $i->start_date->toDateString() . $i->end_date->toDateString())->values();
   $calendar = [
       'today' => $today->toDateString(),
       'interns' => $calInterns->map(fn ($i) => [
           'name' => $i->user->name,
+          'photo_url' => $i->photo_url,
           'track' => $i->admission_track,
           'track_label' => $i->track_label,
-          'batch' => $i->admission_track === 'MAGANGHUB_KEMNAKER' ? $batchLabels[$periodKey($i)] : null,
+          'batch' => $i->admission_track === 'MAGANGHUB_KEMNAKER' ? ($batchLabels[$periodKey($i)] ?? null) : null,
           'start' => $i->start_date->toDateString(),
           'end' => $i->end_date->toDateString(),
-          'state' => ! $i->is_current ? 'done' : (($i->start_date->gt($today) || $i->status === 'PENDING') ? 'upcoming' : 'running'),
+          'state' => $i->start_date->gt($today) ? 'upcoming' : 'active',
           'mentor' => $i->mentor?->user?->name,
           'division' => $i->mentor?->bps_division,
-          'institution' => $i->institution?->canonical_name ?? '-',
+          'institution' => $i->institution?->canonical_name ?? 'Institusi belum diisi',
           'major' => $i->major?->canonical_name ?? '-',
           'detail' => $staff ? $i->detailPayload('overview', $user->isSuperAdmin() || $i->mentor_id === $user->mentorProfile?->id) : null,
       ])->all(),
   ];
 
   if ($me) {
-      $started = in_array($me->stage, ['running', 'alumni'], true);
       $state = fn (bool $done, bool $now) => $done ? 'done' : ($now ? 'current' : 'todo');
       $steps = array_values(array_filter([
           ['Akun dibuat', 'Oleh pengelola BPS', 'done'],
-          ['Data & dokumen', 'Kampus, periode, CV, surat', $state((bool) $me->submitted_at, true)],
-          ['Verifikasi', 'Periode & pembimbing', $state($me->status !== 'PENDING', (bool) $me->submitted_at)],
-          ['Magang berjalan', $me->start_date ? $me->start_date->format('d M') . ' – ' . $me->end_date->format('d M Y') : 'Menunggu verifikasi', $state($me->stage === 'alumni', $me->stage === 'running')],
-          $me->has_project ? ['Proyek akhir', $me->project_approved_at ? 'Disetujui' : ($me->project_title ? 'Menunggu persetujuan' : 'Belum diisi'), $state((bool) $me->project_approved_at, $started)] : null,
-          ['Evaluasi', $me->reviews->count() . ' dari 2 terkirim', $state($me->reviews->count() >= 2, $started)],
+          ['Data & dokumen', 'Biodata, CV, surat', $state((bool) $me->submitted_at, true)],
+          ['Magang aktif', $me->start_date ? $me->start_date->format('d M') . ' – ' . $me->end_date->format('d M Y') : 'Periode berjalan', $state($me->stage === 'alumni', (bool) $me->submitted_at)],
+          $me->has_project ? ['Proyek akhir', $me->projects->contains('status', 'APPROVED') ? 'Disetujui' : ($me->projects->isNotEmpty() ? 'Menunggu review' : 'Belum diisi'), $state($me->projects->contains('status', 'APPROVED'), (bool) $me->submitted_at)] : null,
+          ['Evaluasi', $me->reviews->count() . ' dari 2 terkirim', $state($me->reviews->count() >= 2, (bool) $me->submitted_at)],
           ['Alumni', 'Mode arsip', $state($me->stage === 'alumni', false)],
       ]));
   }
@@ -76,9 +78,6 @@
           : $r->intern?->user?->name . ' mengevaluasi pembimbingnya']))
       ->merge($letters->map(fn ($l) => [$l->uploaded_at ?? $l->created_at, (\App\Models\InternshipLetter::TYPES[$l->type] ?? 'Surat') . ' ' . $l->letter_number . ' diarsipkan']))
       ->filter(fn ($e) => $e[0])->sortByDesc(fn ($e) => $e[0]->timestamp)->take(8)->values();
-
-  $pipeline = collect(\App\Models\InternProfile::STAGES)->except('cancelled')
-      ->map(fn ($label, $key) => ['label' => $label, 'count' => $summaryInterns->where('stage', $key)->count()]);
 
   $trackTotal = max(1, $summaryInterns->count());
   $kampusCount = $summaryInterns->where('admission_track', 'KAMPUS_MANDIRI')->count();
@@ -105,44 +104,12 @@
 <div style="display:grid;gap:24px;">
   <!-- Direct-on-canvas Page Header (tanpa kotak gradien & tanpa teks redundan) -->
   <header class="db-head">
-    <div>
-      <h1>{{ $greetText }}, {{ $user->name }}</h1>
-      <div class="db-head__meta">
-        <span>{{ $todayLabel }}</span>
-        <span aria-hidden="true">·</span>
-        <span class="db-head__clock" id="welcomeClock">{{ $nowWita->format('H:i') }} WITA</span>
-      </div>
-    </div>
-
-    <div class="db-head__actions">
-      @if ($user->isSuperAdmin())
-        <button type="button" class="db-btn db-btn--primary" onclick="openModal('modalAddIntern')">Daftarkan Peserta</button>
-      @elseif ($user->isMentor())
-        <button type="button" class="db-btn db-btn--primary" onclick="switchTab('reviews', 'Evaluasi')">Buka Evaluasi</button>
-        @if ($showProjects)
-          <button type="button" class="db-btn" onclick="switchTab('projects', 'Proyek Akhir')">Proyek Akhir</button>
-        @endif
-      @elseif ($me && $me->status !== 'PENDING' && ! $me->is_locked)
-        @if ($showProjects)
-          <button type="button" class="db-btn db-btn--primary" onclick="switchTab('projects', 'Proyek Akhir')">Proyek Akhir</button>
-        @endif
-        <button type="button" class="db-btn" onclick="switchTab('reviews', 'Evaluasi')">Evaluasi</button>
-      @endif
+    <h1>{{ $greetText }}, {{ $user->name }}</h1>
+    <div class="db-head__meta">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg>
+      <span>{{ $todayLabel }}</span>
     </div>
   </header>
-
-  <script>
-    (function () {
-      const el = document.getElementById('welcomeClock');
-      if (!el) return;
-      const tick = () => {
-        const t = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Makassar', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
-        el.textContent = t.replace('.', ':') + ' WITA';
-      };
-      tick();
-      setInterval(tick, 30000);
-    })();
-  </script>
 
   @if ($user->isSuperAdmin())
     @include('dashboard.partials.overview-admin')

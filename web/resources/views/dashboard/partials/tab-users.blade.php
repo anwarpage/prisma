@@ -1,9 +1,6 @@
 <div style="display:grid;gap:20px;">
   <div class="db-page-head">
-    <div>
-      <h1>Manajemen Pengguna</h1>
-      <p>Daftarkan akun, atur peran dan hak akses, serta kendalikan siapa yang boleh masuk ke PRISMA.</p>
-    </div>
+    <h1>Manajemen Pengguna</h1>
     <div style="display:flex;flex-wrap:wrap;gap:8px;">
       <button type="button" onclick="openModal('modalAddIntern')" class="db-btn">Daftarkan Peserta Magang</button>
       <button type="button" onclick="openModal('modalAddMentor')" class="db-btn db-btn--primary">Daftarkan Pembimbing</button>
@@ -13,19 +10,19 @@
   <div class="db-metrics">
     <div class="db-metric">
       <div class="db-metric__label">Super Admin</div>
-      <div class="db-metric__val">{{ $accounts->where('role', 'SUPER_ADMIN')->count() }}</div>
+      <div class="db-metric__val">{{ $accountStats['super_admin'] }}</div>
     </div>
     <div class="db-metric">
       <div class="db-metric__label">Pembimbing</div>
-      <div class="db-metric__val">{{ $accounts->where('role', 'MENTOR')->count() }}</div>
+      <div class="db-metric__val">{{ $accountStats['mentor'] }}</div>
     </div>
     <div class="db-metric">
       <div class="db-metric__label">Peserta Magang</div>
-      <div class="db-metric__val">{{ $accounts->where('role', 'INTERN')->count() }}</div>
+      <div class="db-metric__val">{{ $accountStats['intern'] }}</div>
     </div>
     <div class="db-metric">
       <div class="db-metric__label">Akun Nonaktif</div>
-      <div class="db-metric__val">{{ $accounts->where('is_active', false)->count() }}</div>
+      <div class="db-metric__val">{{ $accountStats['inactive'] }}</div>
     </div>
   </div>
 
@@ -112,5 +109,6 @@
         </tbody>
       </table>
     </div>
+    @include('dashboard.partials.pager', ['paginator' => $accounts])
   </div>
 </div>

@@ -49,11 +49,7 @@
       </div>
     </div>
 
-    <div class="db-grid-3">
-      <div class="db-field">
-        <label class="db-label" for="mobQuota">Kuota Maksimal Bimbingan</label>
-        <input id="mobQuota" type="number" name="max_quota" min="1" max="20" value="{{ old('max_quota', $mp?->max_quota ?? 4) }}" class="db-input">
-      </div>
+    <div class="db-grid-2">
       <div class="db-field">
         <label class="db-label" for="mobTags">Bidang Keahlian (pisahkan koma)</label>
         <input id="mobTags" type="text" name="expertise_raw" maxlength="255" value="{{ old('expertise_raw', implode(', ', $mp?->expertise_tags ?? [])) }}" placeholder="Statistika, Laravel" class="db-input">

@@ -871,7 +871,7 @@ body.is-collapsed .db-side__foot { padding: 10px 10px 12px; }
 .db-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 12px 20px;
 }
@@ -884,25 +884,15 @@ body.is-collapsed .db-side__foot { padding: 10px 10px 12px; }
   margin: 0;
 }
 
-.db-page-head p,
-.db-head p {
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: var(--u-muted);
-  margin: 5px 0 0;
-  max-width: 70ch;
-}
-
 .db-head__meta {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   font-size: 13px;
   color: var(--u-muted);
-  margin-top: 5px;
+  white-space: nowrap;
 }
-.db-head__clock { font-family: var(--font-mono); font-size: 12px; color: var(--u-muted); font-variant-numeric: tabular-nums; }
-.db-head__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.db-head__meta svg { width: 15px; height: 15px; color: var(--u-faint); flex-shrink: 0; }
 
 /* ================================================================ Clean White Surface Panels on Slate-50 Canvas */
 .db-card {
@@ -1162,24 +1152,70 @@ body.is-collapsed .db-side__foot { padding: 10px 10px 12px; }
 .db-journey__step[data-state="done"] .db-journey__step-dot { background: var(--bps-green); color: #ffffff; }
 .db-journey__step[data-state="current"] .db-journey__step-dot { background: var(--p-surface); color: var(--p-accent); box-shadow: inset 0 0 0 1.5px var(--p-accent); }
 
-/* Legacy .db-metrics (used in other tabs) — aligned to surface system */
+/* Metric Cards Grid (Overview & Tab KPIs) */
 .db-metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: 14px;
 }
 .db-metric {
   background: var(--p-surface);
   border: 1px solid var(--u-line);
-  border-radius: 10px;
+  border-radius: 12px;
   box-shadow: var(--db-card-shadow);
-  padding: 15px 18px;
+  padding: 18px 20px;
   display: grid;
-  gap: 6px;
+  align-content: start;
+  gap: 8px;
 }
 .db-metric__label { font-size: 12.5px; font-weight: 500; color: var(--u-muted); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.db-metric__val { font: 700 26px/1.1 var(--font-text); letter-spacing: -0.025em; color: var(--p-heading); font-variant-numeric: tabular-nums; }
+.db-metric__val { font: 700 28px/1.1 var(--font-text); letter-spacing: -0.025em; color: var(--p-heading); font-variant-numeric: tabular-nums; }
+.db-metric__val small { font-size: 13.5px; font-weight: 400; color: var(--u-muted); letter-spacing: 0; }
 .db-metric__meta { font-size: 12px; color: var(--u-faint); }
+.db-metric__bar { height: 4px; margin-top: 2px; }
+
+.db-info-tip {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--u-faint);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 120ms var(--ease), background-color 120ms var(--ease);
+}
+.db-info-tip svg { width: 14px; height: 14px; display: block; }
+.db-info-tip:hover,
+.db-info-tip:focus-visible { color: var(--u-ink); background: var(--u-fill-2); outline: none; }
+.db-info-tip::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: max-content;
+  max-width: 220px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #0f172a;
+  color: #f8fafc;
+  font: 400 12px/1.45 var(--font-text);
+  letter-spacing: 0;
+  text-align: left;
+  box-shadow: 0 10px 24px -6px rgb(15 23 42 / 0.28);
+  opacity: 0;
+  transform: translateY(-3px);
+  pointer-events: none;
+  z-index: 30;
+  transition: opacity 140ms var(--ease), transform 140ms var(--ease);
+}
+.db-info-tip:hover::after,
+.db-info-tip:focus-visible::after { opacity: 1; transform: translateY(0); }
+html[data-theme="dark"] .db-info-tip::after { background: #1e293b; border: 1px solid var(--u-line); }
 
 /* ================================================================ Grids */
 .db-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }

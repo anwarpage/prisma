@@ -1,7 +1,7 @@
 {{-- Peserta Magang (Intern) — Focused Personal Workspace --}}
 
 @if ($me)
-  @if ($me->status === 'PENDING')
+  @if ($user->needsOnboarding())
     <div class="db-journey">
       <ol class="db-journey__steps" aria-label="Alur magang Anda" style="border-top:0;">
         @foreach ($steps as $n => [$stepTitle, $stepNote, $stepState])
@@ -30,7 +30,7 @@
       <div class="db-journey__hero">
         <div style="min-width:0;">
           <div class="db-journey__title-row">
-            <span class="ui-chip {{ $me->stage === 'running' ? 'ui-chip--green' : ($me->stage === 'alumni' ? 'ui-chip--sky' : 'ui-chip--orange') }}">
+            <span class="ui-chip {{ $me->stage === 'active' ? 'ui-chip--green' : 'ui-chip--sky' }}">
               <span class="ui-dot"></span>{{ \App\Models\InternProfile::STAGES[$me->stage] }}
             </span>
             <span class="ui-chip {{ $me->admission_track === 'MAGANGHUB_KEMNAKER' ? 'ui-chip--orange' : 'ui-chip--green' }}">

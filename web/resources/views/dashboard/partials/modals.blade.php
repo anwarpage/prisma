@@ -1,11 +1,11 @@
-@if ($user->isSuperAdmin())
-<!-- MODAL: DAFTARKAN PESERTA (cukup nama + email, sisanya diisi peserta) -->
+@if ($user->isSuperAdmin() && in_array($activeTab, ['interns', 'users'], true))
+<!-- MODAL: DAFTARKAN PESERTA (langsung Aktif; pembimbing opsional, bisa diatur manual nanti) -->
 <div id="modalAddIntern" class="db-modal" onclick="if(event.target===this)closeModal('modalAddIntern')">
   <div class="db-modal__panel">
     <div class="db-card__head">
       <div>
         <h3 class="db-card__title">Daftarkan Peserta Magang</h3>
-        <div class="db-card__sub">Peserta melengkapi data akademik, periode, CV, dan surat pengajuannya sendiri setelah masuk.</div>
+        <div class="db-card__sub">Peserta langsung berstatus Aktif, lalu melengkapi biodata, CV, dan surat saat pertama masuk.</div>
       </div>
       <button type="button" class="db-icon-btn" onclick="closeModal('modalAddIntern')" aria-label="Tutup">
         <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
@@ -32,59 +32,58 @@
           <input id="addInternEnd" type="date" name="end_date" required value="{{ now()->addMonths(3)->toDateString() }}" class="db-input">
         </div>
       </div>
-      <p style="margin:0;font-size:12px;color:var(--u-muted);">Akun dibuat dengan kata sandi default. Peserta wajib mengganti kata sandi dan melengkapi biodata saat pertama kali masuk.</p>
-      <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:6px;">
-        <button type="button" class="db-btn" onclick="closeModal('modalAddIntern')">Batal</button>
-        <button type="submit" class="db-btn db-btn--primary">Buat Akun Peserta</button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<!-- MODAL: VERIFIKASI PESERTA (periode final + pembimbing) -->
-<div id="modalVerifyIntern" class="db-modal" onclick="if(event.target===this)closeModal('modalVerifyIntern')">
-  <div class="db-modal__panel">
-    <div class="db-card__head">
-      <div>
-        <h3 class="db-card__title" id="verifyTitle">Verifikasi Peserta</h3>
-        <div class="db-card__sub">Periode diisi dari usulan peserta. Sesuaikan dengan surat penerimaan BPS, lalu tetapkan pembimbing.</div>
-      </div>
-      <button type="button" class="db-icon-btn" onclick="closeModal('modalVerifyIntern')" aria-label="Tutup">
-        <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-      </button>
-    </div>
-    <form id="verifyForm" action="#" method="POST" class="db-card__body" style="display:grid;gap:14px;">
-      @csrf
-      @method('PATCH')
-      <input type="hidden" name="redirect_tab" value="interns">
-      <div class="db-grid-2">
-        <div class="db-field">
-          <label class="db-label" for="verifyStart">Tanggal mulai</label>
-          <input id="verifyStart" type="date" name="start_date" required class="db-input">
-        </div>
-        <div class="db-field">
-          <label class="db-label" for="verifyEnd">Tanggal selesai</label>
-          <input id="verifyEnd" type="date" name="end_date" required class="db-input">
-        </div>
-      </div>
       <div class="db-field">
-        <label class="db-label" for="verifyMentor">Pembimbing</label>
-        <select id="verifyMentor" name="mentor_id" required class="db-select">
-          <option value="">-- Pilih pembimbing --</option>
+        <label class="db-label" for="addInternMentor">Pembimbing BPS (opsional, bisa diatur nanti)</label>
+        <select id="addInternMentor" name="mentor_id" class="db-select">
+          <option value="">-- Tentukan nanti --</option>
           @foreach ($mentors as $m)
-            <option value="{{ $m->id }}" @disabled($m->active_interns_count >= $m->max_quota)>Fungsi {{ $m->bps_division }} — {{ $m->user->name }} (terisi {{ $m->active_interns_count }}/{{ $m->max_quota }})</option>
+            <option value="{{ $m->id }}">Fungsi {{ $m->bps_division }} — {{ $m->user->name }} ({{ $m->active_interns_count }} aktif)</option>
           @endforeach
         </select>
       </div>
+      <p style="margin:0;font-size:12px;color:var(--u-muted);">Akun dibuat dengan kata sandi default. Kuota kantor terisi {{ $officeActiveCount }} dari {{ $officeQuota }} kursi.</p>
       <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:6px;">
-        <button type="button" class="db-btn" onclick="closeModal('modalVerifyIntern')">Batal</button>
-        <button type="submit" class="db-btn db-btn--primary">Verifikasi & Aktifkan</button>
+        <button type="button" class="db-btn" onclick="closeModal('modalAddIntern')">Batal</button>
+        <button type="submit" class="db-btn db-btn--primary">Daftarkan Peserta</button>
       </div>
     </form>
   </div>
 </div>
 @endif
 
+@if ($user->isSuperAdmin() && $activeTab === 'overview')
+<!-- MODAL: ATUR KUOTA KANTOR GLOBAL -->
+<div id="modalOfficeQuota" class="db-modal" onclick="if(event.target===this)closeModal('modalOfficeQuota')">
+  <div class="db-modal__panel" style="max-width:420px;">
+    <div class="db-card__head">
+      <div>
+        <h3 class="db-card__title">Atur Kuota Kantor BPS</h3>
+        <div class="db-card__sub">Batas kursi magang aktif untuk seluruh kantor. Pembagian ke pembimbing diatur manual.</div>
+      </div>
+      <button type="button" class="db-icon-btn" onclick="closeModal('modalOfficeQuota')" aria-label="Tutup">
+        <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+
+    <form action="{{ route('dashboard.office-quota.update') }}" method="POST" class="db-card__body" style="display:grid;gap:14px;">
+      @csrf
+      @method('PATCH')
+      <input type="hidden" name="redirect_tab" value="overview">
+      <div class="db-field">
+        <label class="db-label" for="officeQuotaInput">Kapasitas Kuota Kantor (kursi)</label>
+        <input id="officeQuotaInput" type="number" name="office_quota" min="1" max="500" required value="{{ $officeQuota }}" class="db-input">
+      </div>
+      <p style="margin:0;font-size:12px;color:var(--u-muted);">Saat ini terisi <strong>{{ $officeActiveCount }}</strong> peserta aktif.</p>
+      <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:4px;">
+        <button type="button" class="db-btn" onclick="closeModal('modalOfficeQuota')">Batal</button>
+        <button type="submit" class="db-btn db-btn--primary">Simpan Kuota</button>
+      </div>
+    </form>
+  </div>
+</div>
+@endif
+
+@if (($user->isSuperAdmin() || $user->isMentor()) && $activeTab === 'institutions')
 <!-- MODAL: TAMBAH MASTER KAMPUS / JURUSAN -->
 <div id="modalAddMaster" class="db-modal" onclick="if(event.target===this)closeModal('modalAddMaster')">
   <div class="db-modal__panel">
@@ -147,8 +146,9 @@
     </form>
   </div>
 </div>
+@endif
 
-@if ($user->isSuperAdmin() || $user->isIntern())
+@if (($user->isSuperAdmin() || $user->isIntern()) && $activeTab === 'archives')
 <!-- MODAL: UNGGAH / EDIT ARSIP SURAT PDF -->
 <div id="modalAddLetter" class="db-modal" onclick="if(event.target===this)closeModal('modalAddLetter')">
   <div class="db-modal__panel">
@@ -206,7 +206,7 @@
         <legend class="db-label" style="margin-bottom:5px;">Peserta yang Tercantum di Surat (bisa lebih dari satu)</legend>
         <input type="search" id="letterInternSearch" oninput="filterLetterInterns(this.value)" placeholder="Cari nama peserta atau institusi..." class="db-input" style="margin-bottom:6px;height:32px;font-size:12.5px;">
         <div id="letterInternList" style="max-height:170px;overflow-y:auto;border:1px solid var(--u-line);border-radius:8px;padding:6px;display:grid;gap:2px;">
-          @foreach ($allInterns as $int)
+          @foreach ($allInterns->sortByDesc('is_current') as $int)
             <label data-letter-intern="{{ mb_strtolower($int->user->name . ' ' . ($int->institution?->canonical_name ?? '')) }}" style="display:flex;align-items:center;gap:9px;padding:5px 6px;font-size:13px;cursor:pointer;">
               <input type="checkbox" name="intern_ids[]" value="{{ $int->id }}" style="width:15px;height:15px;accent-color:var(--p-accent);">
               <span>{{ $int->user->name }} <span style="color:var(--u-muted);font-size:12px;">· {{ $int->institution?->canonical_name }}</span></span>
@@ -231,7 +231,7 @@
 </div>
 @endif
 
-@if ($user->isSuperAdmin() || ($user->isIntern() && $user->internProfile?->has_project))
+@if ($activeTab === 'projects' && ($user->isSuperAdmin() || ($user->isIntern() && $user->internProfile?->has_project)))
 <!-- MODAL: TAMBAH / EDIT PROYEK AKHIR -->
 <div id="modalProjectForm" class="db-modal" onclick="if(event.target===this)closeModal('modalProjectForm')">
   <div class="db-modal__panel db-modal__panel--wide">
@@ -254,7 +254,7 @@
         <label class="db-label" for="projectInternSelect">Peserta Pemilik Proyek</label>
         <select id="projectInternSelect" name="intern_id" required class="db-select">
           <option value="">-- Pilih peserta --</option>
-          @foreach ($allInterns as $int)
+          @foreach ($allInterns->sortByDesc('is_current') as $int)
             <option value="{{ $int->id }}">{{ $int->user->name }} — {{ $int->institution?->canonical_name ?? 'Belum lengkapi data' }} ({{ \App\Models\InternProfile::STAGES[$int->stage] }})</option>
           @endforeach
         </select>
@@ -322,6 +322,7 @@
 </div>
 @endif
 
+@if ($activeTab === 'projects' && $showProjects)
 <!-- MODAL: DETAIL & REVIEW PROYEK AKHIR (Semua Peran) -->
 <div id="modalProjectDetail" class="db-modal" onclick="if(event.target===this)closeModal('modalProjectDetail')">
   <div class="db-modal__panel db-modal__panel--wide">
@@ -385,16 +386,17 @@
     </div>
   </div>
 </div>
+@endif
 
-@if ($user->isSuperAdmin())
+@if ($user->isSuperAdmin() && in_array($activeTab, ['mentors', 'users'], true))
   <!-- MODAL: TAMBAH PEMBIMBING BPS -->
   <div id="modalAddMentor" class="db-modal" onclick="if(event.target===this)closeModal('modalAddMentor')">
     <div class="db-modal__panel">
-      <div class="db-card__head">
-        <div>
-          <h3 class="db-card__title">Tambah Pembimbing Fungsi BPS</h3>
-          <div class="db-card__sub">Pembuatan akun mentor dan alokasi kuota</div>
-        </div>
+        <div class="db-card__head">
+          <div>
+            <h3 class="db-card__title">Tambah Pembimbing Fungsi BPS</h3>
+            <div class="db-card__sub">Pembuatan akun pembimbing fungsi BPS</div>
+          </div>
         <button type="button" class="db-icon-btn" onclick="closeModal('modalAddMentor')" aria-label="Tutup">
           <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
@@ -419,7 +421,9 @@
       </form>
     </div>
   </div>
+@endif
 
+@if ($user->isSuperAdmin() && $activeTab === 'mentors')
   <!-- MODAL: KELOMPOKKAN PESERTA KE PEMBIMBING (BULK / MULTI-ASSIGN) -->
   <div id="modalAssignInterns" class="db-modal" onclick="if(event.target===this)closeModal('modalAssignInterns')">
     <div class="db-modal__panel">
@@ -441,7 +445,7 @@
           <label class="db-label">Pembimbing Tujuan</label>
           <select name="mentor_id" id="assignModalMentorSelect" required class="db-select">
             @foreach ($mentors as $m)
-              <option value="{{ $m->id }}">Fungsi {{ $m->bps_division }} — {{ $m->user->name }} (Terisi {{ $m->active_interns_count }}/{{ $m->max_quota }})</option>
+              <option value="{{ $m->id }}">Fungsi {{ $m->bps_division }} — {{ $m->user->name }} ({{ $m->active_interns_count }} aktif)</option>
             @endforeach
           </select>
         </div>
@@ -449,7 +453,7 @@
         <div class="db-field">
           <label class="db-label">Pilih Peserta Magang (Bisa lebih dari satu)</label>
           <div style="max-height:240px;overflow-y:auto;border:1px solid var(--u-line);border-radius:8px;padding:6px;display:grid;gap:4px;background:var(--u-fill);">
-            @foreach ($interns as $int)
+            @foreach ($allInterns->where('is_current', true) as $int)
               <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:6px;background:var(--p-surface);border:1px solid var(--u-line-soft);cursor:pointer;font-size:13px;">
                 <span style="display:flex;align-items:center;gap:9px;min-width:0;">
                   <input type="checkbox" name="intern_ids[]" value="{{ $int->id }}" style="width:15px;height:15px;accent-color:var(--p-accent);">
@@ -476,15 +480,6 @@
 @endif
 
 <script>
-  function openVerifyModal(d) {
-    document.getElementById('verifyForm').action = d.url;
-    document.getElementById('verifyTitle').textContent = 'Verifikasi ' + d.name;
-    document.getElementById('verifyStart').value = d.start || '';
-    document.getElementById('verifyEnd').value = d.end || '';
-    document.getElementById('verifyMentor').value = d.mentor || '';
-    openModal('modalVerifyIntern');
-  }
-
   function toggleMasterType(val) {
     const instField = document.getElementById('fieldInstType');
     const majorField = document.getElementById('fieldMajorCat');

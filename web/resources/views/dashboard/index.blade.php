@@ -41,36 +41,34 @@ if (document.documentElement.dataset.theme === 'system') document.documentElemen
   $current = $summaryInterns->where('is_current', true);
   $todos = collect();
   $lacksReview = fn ($i, $dir) => ! $i->reviews->contains('direction', $dir);
-  $endingSoon = $current->filter(fn ($i) => $i->stage === 'running' && $today->diffInDays($i->end_date) <= 7);
+  $endingSoon = $current->filter(fn ($i) => $i->end_date && $today->diffInDays($i->end_date, false) <= 7);
   if ($user->isSuperAdmin()) {
-      $verifying = $summaryInterns->where('stage', 'verifying')->count();
-      if ($verifying) $todos->push(['n' => $verifying, 'text' => $verifying . ' peserta sudah melengkapi data dan menunggu verifikasi Anda', 'tab' => 'interns', 'label' => 'Data Peserta']);
-      $invited = $summaryInterns->where('stage', 'invited')->count();
-      if ($invited) $todos->push(['n' => $invited, 'text' => $invited . ' peserta belum melengkapi data pendaftarannya (ingatkan lewat WhatsApp)', 'tab' => 'interns', 'label' => 'Data Peserta']);
+      $notSubmitted = $current->whereNull('submitted_at')->count();
+      if ($notSubmitted) $todos->push(['n' => $notSubmitted, 'text' => $notSubmitted . ' peserta aktif belum melengkapi biodata pendaftarannya', 'tab' => 'interns', 'label' => 'Data Peserta']);
       if ($endingSoon->count()) $todos->push(['n' => $endingSoon->count(), 'text' => $endingSoon->count() . ' peserta selesai magang dalam 7 hari: siapkan surat keterangan selesai', 'tab' => 'interns', 'label' => 'Data Peserta']);
-      $noMentor = $current->where('stage', 'running')->whereNull('mentor_id')->count();
+      $noMentor = $current->whereNull('mentor_id')->count();
       if ($noMentor) $todos->push(['n' => $noMentor, 'text' => $noMentor . ' peserta aktif belum punya pembimbing', 'tab' => 'mentors', 'label' => 'Kelompok Bimbingan']);
-      foreach ($mentors->filter(fn ($m) => $m->active_interns_count >= $m->max_quota) as $m) {
-          $todos->push(['text' => 'Kuota Fungsi ' . $m->bps_division . ' (' . $m->user->name . ') sudah penuh', 'tab' => 'mentors', 'label' => 'Kelompok Bimbingan']);
+      if ($officeActiveCount >= $officeQuota) {
+          $todos->push(['text' => 'Kuota kantor BPS sudah penuh (' . $officeActiveCount . '/' . $officeQuota . ' kursi)', 'tab' => 'overview', 'label' => 'Ringkasan']);
       }
-      $unreviewed = $summaryInterns->where('is_current', false)->where('status', '!=', 'CANCELLED')->filter(fn ($i) => $i->reviews->count() < 2)->count();
+      $unreviewed = $summaryInterns->where('is_current', false)->filter(fn ($i) => $i->reviews->count() < 2)->count();
       if ($unreviewed) $todos->push(['n' => $unreviewed, 'text' => $unreviewed . ' alumni belum lengkap evaluasi dua arahnya', 'tab' => 'reviews', 'label' => 'Evaluasi']);
   } elseif ($user->isMentor()) {
-      foreach ($summaryInterns->filter(fn ($i) => in_array($i->stage, ['running', 'alumni'], true) && $lacksReview($i, 'MENTOR_TO_INTERN')) as $i) {
+      foreach ($summaryInterns->filter(fn ($i) => $i->start_date?->lte($today) && $lacksReview($i, 'MENTOR_TO_INTERN')) as $i) {
           $todos->push(['text' => 'Anda belum mengevaluasi ' . $i->user->name, 'tab' => 'reviews', 'label' => 'Evaluasi']);
       }
       foreach ($current->filter(fn ($i) => $i->has_project && $i->projects->contains('status', 'SUBMITTED')) as $i) {
           $pendingCount = $i->projects->where('status', 'SUBMITTED')->count();
           $todos->push(['text' => $pendingCount . ' proyek ' . $i->user->name . ' menunggu persetujuan Anda', 'tab' => 'projects', 'label' => 'Proyek Akhir']);
       }
-      foreach ($current->filter(fn ($i) => $i->stage === 'running' && $i->has_project && $i->projects->isEmpty()) as $i) {
+      foreach ($current->filter(fn ($i) => $i->has_project && $i->projects->isEmpty()) as $i) {
           $todos->push(['text' => $i->user->name . ' belum menambahkan proyek akhir', 'tab' => 'projects', 'label' => 'Proyek Akhir']);
       }
       foreach ($endingSoon as $i) {
           $todos->push(['text' => 'Magang ' . $i->user->name . ' berakhir ' . $i->end_date->translatedFormat('d M') . ', jangan lupa evaluasinya', 'tab' => 'reviews', 'label' => 'Evaluasi']);
       }
-  } elseif ($me instanceof \App\Models\InternProfile && in_array($me->stage, ['running', 'alumni'], true)) {
-      if ($me->mentor_id && $lacksReview($me, 'INTERN_TO_MENTOR')) $todos->push(['text' => 'Anda belum mengevaluasi pembimbing Anda', 'tab' => 'reviews', 'label' => 'Evaluasi']);
+  } elseif ($me instanceof \App\Models\InternProfile) {
+      if ($me->mentor_id && $me->start_date?->lte($today) && $lacksReview($me, 'INTERN_TO_MENTOR')) $todos->push(['text' => 'Anda belum mengevaluasi pembimbing Anda', 'tab' => 'reviews', 'label' => 'Evaluasi']);
       if ($me->has_project && $me->projects->isEmpty()) $todos->push(['text' => 'Proyek akhir belum ditambahkan', 'tab' => 'projects', 'label' => 'Proyek Akhir']);
       elseif ($me->has_project && $me->projects->contains('status', 'REVISION')) $todos->push(['text' => 'Ada proyek akhir yang perlu direvisi sesuai catatan pembimbing', 'tab' => 'projects', 'label' => 'Proyek Akhir']);
       elseif ($me->has_project && $me->projects->contains('status', 'SUBMITTED')) $todos->push(['text' => 'Proyek akhir Anda menunggu persetujuan pembimbing', 'tab' => 'projects', 'label' => 'Proyek Akhir']);
@@ -440,64 +438,51 @@ if (document.documentElement.dataset.theme === 'system') document.documentElemen
           </div>
         @endif
 
-        <!-- TAB: OVERVIEW -->
-        <section data-tab-panel="overview" style="{{ $activeTab === 'overview' ? '' : 'display:none;' }}">
-          @if (! $isLockedIntern && ! $needsOnboarding && $profileIncomplete && $user->internProfile?->status !== 'PENDING')
-            <div class="db-banner db-banner--info" style="margin-bottom:20px;">
-              <span>{{ $profileIncompleteText }}</span>
-              <button type="button" class="db-btn db-btn--sm" onclick="switchTab('profile', 'Akun Saya')">Lengkapi Sekarang</button>
-            </div>
-          @endif
-          @include('dashboard.partials.tab-overview')
-        </section>
-
-        @if ($user->isSuperAdmin() || $user->isMentor())
-          <!-- TAB: INTERNS -->
-          <section data-tab-panel="interns" style="{{ $activeTab === 'interns' ? '' : 'display:none;' }}">
+        <!-- RENDER HANYA TAB AKTIF (menghindari payload HTML multi-MB dari tab tersembunyi) -->
+        @if ($activeTab === 'overview')
+          <section data-tab-panel="overview">
+            @if (! $isLockedIntern && ! $needsOnboarding && $profileIncomplete)
+              <div class="db-banner db-banner--info" style="margin-bottom:20px;">
+                <span>{{ $profileIncompleteText }}</span>
+                <button type="button" class="db-btn db-btn--sm" onclick="switchTab('profile', 'Akun Saya')">Lengkapi Sekarang</button>
+              </div>
+            @endif
+            @include('dashboard.partials.tab-overview')
+          </section>
+        @elseif ($activeTab === 'interns' && ($user->isSuperAdmin() || $user->isMentor()))
+          <section data-tab-panel="interns">
             @include('dashboard.partials.tab-interns')
           </section>
-
-          <!-- TAB: INSTITUTIONS -->
-          <section data-tab-panel="institutions" style="{{ $activeTab === 'institutions' ? '' : 'display:none;' }}">
+        @elseif ($activeTab === 'institutions' && ($user->isSuperAdmin() || $user->isMentor()))
+          <section data-tab-panel="institutions">
             @include('dashboard.partials.tab-institutions')
           </section>
-
-          <!-- TAB: KELOLA AKUN & BIMBINGAN -->
-          <section data-tab-panel="mentors" style="{{ $activeTab === 'mentors' ? '' : 'display:none;' }}">
+        @elseif ($activeTab === 'mentors' && ($user->isSuperAdmin() || $user->isMentor()))
+          <section data-tab-panel="mentors">
             @include('dashboard.partials.tab-mentors')
           </section>
-        @endif
-
-        <!-- TAB: ARCHIVES -->
-        <section data-tab-panel="archives" style="{{ $activeTab === 'archives' ? '' : 'display:none;' }}">
-          @include('dashboard.partials.tab-archives')
-        </section>
-
-        @if ($showProjects)
-          <!-- TAB: PROJECTS -->
-          <section data-tab-panel="projects" style="{{ $activeTab === 'projects' ? '' : 'display:none;' }}">
+        @elseif ($activeTab === 'archives')
+          <section data-tab-panel="archives">
+            @include('dashboard.partials.tab-archives')
+          </section>
+        @elseif ($activeTab === 'projects' && $showProjects)
+          <section data-tab-panel="projects">
             @include('dashboard.partials.tab-projects')
           </section>
-        @endif
-
-        <!-- TAB: REVIEWS -->
-        <section data-tab-panel="reviews" style="{{ $activeTab === 'reviews' ? '' : 'display:none;' }}">
-          @include('dashboard.partials.tab-reviews')
-        </section>
-
-        <!-- TAB: AKUN SAYA -->
-        <section data-tab-panel="profile" style="{{ $activeTab === 'profile' ? '' : 'display:none;' }}">
-          @include('dashboard.partials.tab-profile')
-        </section>
-
-        <!-- TAB: PENGATURAN TAMPILAN -->
-        <section data-tab-panel="settings" style="{{ $activeTab === 'settings' ? '' : 'display:none;' }}">
-          @include('dashboard.partials.tab-settings')
-        </section>
-
-        @if ($user->isSuperAdmin())
-          <!-- TAB: MANAJEMEN PENGGUNA -->
-          <section data-tab-panel="users" style="{{ $activeTab === 'users' ? '' : 'display:none;' }}">
+        @elseif ($activeTab === 'reviews')
+          <section data-tab-panel="reviews">
+            @include('dashboard.partials.tab-reviews')
+          </section>
+        @elseif ($activeTab === 'profile')
+          <section data-tab-panel="profile">
+            @include('dashboard.partials.tab-profile')
+          </section>
+        @elseif ($activeTab === 'settings')
+          <section data-tab-panel="settings">
+            @include('dashboard.partials.tab-settings')
+          </section>
+        @elseif ($activeTab === 'users' && $user->isSuperAdmin())
+          <section data-tab-panel="users">
             @include('dashboard.partials.tab-users')
           </section>
         @endif
@@ -1067,38 +1052,16 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     });
   });
 
-  function showTab(tabId) {
-    currentTab = tabId;
-
-    document.querySelectorAll('[data-tab-panel]').forEach(panel => {
-      const show = panel.getAttribute('data-tab-panel') === tabId;
-      panel.style.display = show ? '' : 'none';
-      if (show) {
-        panel.classList.remove('db-tab-enter');
-        void panel.offsetWidth;
-        panel.classList.add('db-tab-enter');
-      }
-    });
-
-    document.querySelectorAll('[data-nav-id]').forEach(btn => {
-      const active = btn.getAttribute('data-nav-id') === tabId;
-      btn.classList.toggle('is-active', active);
-      if (active) btn.setAttribute('aria-current', 'page'); else btn.removeAttribute('aria-current');
-    });
-
-    const meta = tabMetaMap[tabId];
-    if (meta) {
-      const grpEl = document.getElementById('dbTopGroup');
-      const titleEl = document.getElementById('dbTopTitle');
-      if (grpEl) grpEl.textContent = meta.group;
-      if (titleEl) titleEl.textContent = meta.title;
+  // Terapkan query pencarian awal (?q=...) dari Command Palette
+  (function () {
+    const initialQ = new URL(window.location.href).searchParams.get('q');
+    if (!initialQ) return;
+    const localInput = document.querySelector('[data-tab-panel="' + currentTab + '"] [data-tab-search]');
+    if (localInput) {
+      localInput.value = initialQ;
+      localInput.dispatchEvent(new Event('input', { bubbles: true }));
     }
-
-    const scroller = document.getElementById('dbScroll');
-    if (scroller) scroller.scrollTop = 0;
-
-    closeMobileSidebar();
-  }
+  })();
 
   // Global Command Palette
   const cmdModal = document.getElementById('modalCommandPalette');
@@ -1144,15 +1107,16 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
   function executeCommandItem(item) {
     if (!item) return;
     closeCommandPalette();
-    switchTab(item.tab);
-    if (item.query) {
+    if (item.tab === currentTab && item.query) {
       const localInput = document.querySelector('[data-tab-search="' + item.tab + '"]');
       if (localInput) {
         localInput.value = item.query;
         localInput.dispatchEvent(new Event('input', { bubbles: true }));
         localInput.focus();
       }
+      return;
     }
+    switchTab(item.tab, null, item.query || '');
   }
 
   function openCommandPalette() {
@@ -1191,19 +1155,16 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     });
   }
 
-  // Tombol Back browser kembali ke tab sebelumnya
-  function switchTab(tabId) {
-    if (tabId !== currentTab) {
-      const url = new URL(window.location.href);
-      url.searchParams.set('tab', tabId);
-      window.history.pushState({}, '', url.toString());
+  function switchTab(tabId, _label, query) {
+    if (tabId === currentTab && !query) {
+      closeMobileSidebar();
+      return;
     }
-    showTab(tabId);
+    const url = new URL(@json(route('dashboard')));
+    url.searchParams.set('tab', tabId);
+    if (query) url.searchParams.set('q', query);
+    window.location.href = url.toString();
   }
-
-  window.addEventListener('popstate', function () {
-    showTab(new URL(window.location.href).searchParams.get('tab') || 'overview');
-  });
 
   function openModal(id) {
     const el = document.getElementById(id);
@@ -1256,7 +1217,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     const genderLabel = data.gender === 'L' ? 'Laki-laki' : (data.gender === 'P' ? 'Perempuan' : '');
     document.getElementById('internDetailSub').textContent = 'NIM/NISN ' + (data.nim_nisn || '-') + (genderLabel ? ' · ' + genderLabel : '');
 
-    const stageTone = { running: 'ui-chip--ok', alumni: 'ui-chip--accent', verifying: 'ui-chip--warn', invited: 'ui-chip--warn' }[data.stage] || '';
+    const stageTone = { active: 'ui-chip--green', alumni: 'ui-chip--sky' }[data.stage] || '';
     const statusEl = document.getElementById('internDetailStatus');
     statusEl.className = 'ui-chip' + (stageTone ? ' ' + stageTone : '');
     statusEl.textContent = data.status || '-';

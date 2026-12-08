@@ -5,17 +5,13 @@
       'SELESAI' => 'ui-chip--accent',
       'LAINNYA' => '',
   ];
-  $letterYears = $letters->map(fn ($l) => $l->letter_date?->format('Y'))->filter()->unique()->sortDesc()->values();
   $canUploadLetter = $user->isSuperAdmin() || (! $isLockedIntern && $user->internProfile?->institution_id);
   $ownInternId = $user->isIntern() ? $user->internProfile?->id : null;
 @endphp
 
 <div style="display:grid;gap:20px;">
   <div class="db-page-head">
-    <div>
-      <h1>Arsip Surat</h1>
-      <p>{{ $user->isIntern() ? 'Kelola surat pengajuan, penerimaan, dan dokumen magang Anda. Anda dapat mengunggah, mengubah, atau menghapus surat milik sendiri selama masa magang aktif.' : 'Kelola seluruh arsip surat pengajuan, penerimaan, dan surat selesai magang dalam tampilan daftar maupun grid kartu.' }}</p>
-    </div>
+    <h1>Arsip Surat</h1>
     @if ($canUploadLetter)
       <button type="button" onclick="openLetterFormModal(null)" class="db-btn db-btn--primary">
         <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
@@ -28,9 +24,9 @@
   <div class="db-toolbar">
     <div class="db-toolbar__group">
       <div class="db-seg-nav" role="group" aria-label="Filter jenis surat" id="archiveTypeFilter">
-        <button type="button" class="is-active" data-type="" onclick="setArchiveTypeFilter('')">Semua ({{ $letters->count() }})</button>
+        <button type="button" class="is-active" data-type="" onclick="setArchiveTypeFilter('')">Semua ({{ $letterTotalCount }})</button>
         @foreach (\App\Models\InternshipLetter::TYPES as $typeKey => $typeLabel)
-          @php $cnt = $letters->where('type', $typeKey)->count(); @endphp
+          @php $cnt = (int) ($letterTypeCounts[$typeKey] ?? 0); @endphp
           <button type="button" data-type="{{ $typeKey }}" onclick="setArchiveTypeFilter('{{ $typeKey }}')">{{ str_replace('Surat ', '', $typeLabel) }} ({{ $cnt }})</button>
         @endforeach
       </div>
@@ -274,6 +270,12 @@
       <span>Coba ubah filter jenis surat, institusi, tahun, atau kata kunci pencarian.</span>
     </div>
   </div>
+
+  @if ($letters instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator && $letters->total() > 0)
+    <div class="db-card" style="overflow:hidden;">
+      @include('dashboard.partials.pager', ['paginator' => $letters])
+    </div>
+  @endif
 </div>
 
 <script>
