@@ -35,7 +35,7 @@
   </div>
 
   @if ($user->isIntern() && ! $canWrite)
-    <div class="db-toast db-toast--warn">
+    <div class="db-banner db-banner--warn">
       <span>
         {{ ! $me?->has_project
             ? 'Program Anda tidak mewajibkan proyek akhir.'

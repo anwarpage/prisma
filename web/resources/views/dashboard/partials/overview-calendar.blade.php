@@ -1,6 +1,6 @@
 <!-- Kalender jadwal magang: linimasa satu baris per peserta, bisa diseret, kelompok bisa dilipat -->
 <style>
-  .cal-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 16px; padding:10px 20px; border-bottom:1px solid var(--u-line); }
+  .cal-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 16px; padding:10px 20px; background:var(--u-fill); border-bottom:1px solid var(--u-line-soft); }
   .cal-toolbar > div { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
   .cal-range { margin-left:6px; font-size:13.5px; font-weight:600; color:var(--u-ink); font-variant-numeric:tabular-nums; }
   .cal-toolbar label { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--u-muted); }

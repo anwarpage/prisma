@@ -1,17 +1,18 @@
-{{-- Peserta Magang (Intern) — Flat, Clear Personal Workspace --}}
+{{-- Peserta Magang (Intern) — Focused Personal Workspace --}}
 
 @if ($me)
-  <!-- 1. Alur Perjalanan Magang -->
-  <ol class="db-flow" aria-label="Alur magang Anda">
-    @foreach ($steps as $n => [$stepTitle, $stepNote, $stepState])
-      <li class="db-flow__step" data-state="{{ $stepState }}" @if ($stepState === 'current') aria-current="step" @endif>
-        <span class="db-flow__dot" aria-hidden="true">{{ $stepState === 'done' ? '✓' : $n + 1 }}</span>
-        <span><b>{{ $stepTitle }}</b><small>{{ $stepNote }}</small></span>
-      </li>
-    @endforeach
-  </ol>
-
   @if ($me->status === 'PENDING')
+    <div class="db-journey">
+      <ol class="db-journey__steps" aria-label="Alur magang Anda" style="border-top:0;">
+        @foreach ($steps as $n => [$stepTitle, $stepNote, $stepState])
+          <li class="db-journey__step" data-state="{{ $stepState }}" @if ($stepState === 'current') aria-current="step" @endif title="{{ $stepNote }}">
+            <span class="db-journey__step-dot" aria-hidden="true">{{ $stepState === 'done' ? '✓' : $n + 1 }}</span>
+            <span>{{ $stepTitle }}</span>
+          </li>
+        @endforeach
+      </ol>
+    </div>
+
     @include('dashboard.partials.onboarding-form')
   @else
     @php
@@ -24,39 +25,56 @@
       $mentorWa = $mentor?->user?->phone ? 'https://wa.me/' . preg_replace('/^0/', '62', preg_replace('/\D+/', '', $mentor->user->phone)) : null;
     @endphp
 
-    <!-- 2. Unified 4-Column Personal Progress Strip -->
-    <section class="db-stat-strip" aria-label="Ringkasan progres magang">
-      <div class="db-stat">
-        <div class="db-stat__label">Hari Berjalan</div>
-        <div class="db-stat__val">{{ $dayNo }} <small>/ {{ $totalDays }} hari</small></div>
-        <div class="db-bar {{ $me->stage === 'alumni' ? 'db-bar--ok' : '' }}" role="progressbar" aria-label="Progres magang" aria-valuemin="0" aria-valuemax="{{ $totalDays }}" aria-valuenow="{{ $dayNo }}"><span style="width:{{ $progPct }}%;"></span></div>
-        <div class="db-stat__meta">{{ $progPct }}% selesai</div>
-      </div>
+    <!-- 1. Kartu Progres & Perjalanan Magang Terpadu (menggantikan 7 kotak + 4 KPI + Gantt 1 baris) -->
+    <section class="db-journey" id="internJourneyCard" aria-label="Ringkasan progres magang Anda">
+      <div class="db-journey__hero">
+        <div style="min-width:0;">
+          <div class="db-journey__title-row">
+            <span class="ui-chip {{ $me->stage === 'running' ? 'ui-chip--green' : ($me->stage === 'alumni' ? 'ui-chip--sky' : 'ui-chip--orange') }}">
+              <span class="ui-dot"></span>{{ \App\Models\InternProfile::STAGES[$me->stage] }}
+            </span>
+            <span class="ui-chip {{ $me->admission_track === 'MAGANGHUB_KEMNAKER' ? 'ui-chip--orange' : 'ui-chip--green' }}">
+              {{ $me->track_label }}
+            </span>
+          </div>
 
-      <div class="db-stat">
-        <div class="db-stat__label">Sisa Waktu</div>
-        <div class="db-stat__val">{{ $daysLeft }} <small>hari</small></div>
-        <div class="db-stat__meta">Berakhir {{ $me->end_date->format('d M Y') }}</div>
-      </div>
+          <div class="db-journey__headline">
+            Hari ke-{{ $dayNo }} <small>dari {{ $totalDays }} hari ({{ $progPct }}%)</small>
+          </div>
 
-      <div class="db-stat">
-        <div class="db-stat__label">Skor Saya</div>
-        <div class="db-stat__val">{{ $fmtScore($scores['MENTOR_TO_INTERN']['avg']) }} <small>/ 10</small></div>
-        <div class="db-stat__meta">{{ $scores['MENTOR_TO_INTERN']['n'] ? 'Dari pembimbing Anda' : 'Terbuka setelah evaluasi dua arah' }}</div>
-      </div>
+          <div class="db-bar {{ $me->stage === 'alumni' ? 'db-bar--ok' : '' }}" style="margin-top:10px;height:8px;" role="progressbar" aria-label="Progres magang" aria-valuemin="0" aria-valuemax="{{ $totalDays }}" aria-valuenow="{{ $dayNo }}">
+            <span style="width:{{ $progPct }}%;"></span>
+          </div>
 
-      <div class="db-stat">
-        <div class="db-stat__label">Status Penempatan</div>
-        <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:6px;">
-          <span class="ui-chip {{ $me->stage === 'running' ? 'ui-chip--green' : ($me->stage === 'alumni' ? 'ui-chip--sky' : 'ui-chip--orange') }}">
-            <span class="ui-dot"></span>{{ \App\Models\InternProfile::STAGES[$me->stage] }}
-          </span>
+          <div class="db-journey__dates">
+            <span>Mulai {{ $me->start_date->format('d M Y') }}</span>
+            <span>Berakhir {{ $me->end_date->format('d M Y') }}</span>
+          </div>
         </div>
-        <div class="db-stat__meta">{{ $me->track_label }}</div>
+
+        <div class="db-journey__kpis">
+          <div class="db-journey__kpi">
+            <span>Sisa Waktu</span>
+            <strong>{{ $daysLeft }} <small>hari</small></strong>
+          </div>
+          <div class="db-journey__kpi">
+            <span>Skor Evaluasi</span>
+            <strong>{{ $fmtScore($scores['MENTOR_TO_INTERN']['avg']) }} <small>/ 10</small></strong>
+          </div>
+        </div>
       </div>
+
+      <ol class="db-journey__steps" aria-label="Tahapan magang Anda">
+        @foreach ($steps as $n => [$stepTitle, $stepNote, $stepState])
+          <li class="db-journey__step" data-state="{{ $stepState }}" @if ($stepState === 'current') aria-current="step" @endif title="{{ $stepNote }}">
+            <span class="db-journey__step-dot" aria-hidden="true">{{ $stepState === 'done' ? '✓' : $n + 1 }}</span>
+            <span>{{ $stepTitle }}</span>
+          </li>
+        @endforeach
+      </ol>
     </section>
 
-    <!-- 3. Bento Utama: Kiri (Tugas + Penempatan & Dokumen), Kanan (Pembimbing BPS + Aktivitas) -->
+    <!-- 2. Bento Utama: Kiri (Tugas + Penempatan & Dokumen), Kanan (Pembimbing BPS + Aktivitas) -->
     <div class="db-bento-main">
       <div style="display:grid;gap:20px;">
         <div class="db-card">
@@ -79,7 +97,7 @@
                 @endif
               </div>
             @empty
-              <div style="padding:18px;font-size:13px;color:var(--u-muted);">Tidak ada yang perlu ditindaklanjuti saat ini.</div>
+              <div style="padding:20px;font-size:13px;color:var(--u-muted);">Tidak ada yang perlu ditindaklanjuti saat ini.</div>
             @endforelse
           </div>
         </div>
@@ -205,21 +223,21 @@
                 <time datetime="{{ $feedAt->toIso8601String() }}" title="{{ $feedAt->format('d M Y H:i') }}" class="db-feed__time">{{ $feedAt->diffForHumans() }}</time>
               </div>
             @empty
-              <div style="padding:18px;font-size:13px;color:var(--u-muted);">Belum ada aktivitas.</div>
+              <div style="padding:20px;font-size:13px;color:var(--u-muted);">Belum ada aktivitas.</div>
             @endforelse
           </div>
         </div>
       </div>
     </div>
 
-    <!-- 4. Skor Evaluasi Dua Arah -->
+    <!-- 3. Skor Evaluasi Dua Arah -->
     <div class="db-card">
       <div class="db-card__head">
         <div>
           <h2 class="db-card__title">Skor Evaluasi per Aspek</h2>
           <div class="db-card__sub">Terbuka setelah Anda dan pembimbing sama-sama mengirim evaluasi</div>
         </div>
-        <span style="font-size:12px;color:var(--u-faint);font-family:var(--font-mono);">{{ $unlockedReviews->count() }} evaluasi</span>
+        <span style="font-size:12px;color:var(--u-muted);font-family:var(--font-mono);">{{ $unlockedReviews->count() }} evaluasi</span>
       </div>
       <div class="db-card__body">
         <div class="db-grid-2">
@@ -245,12 +263,6 @@
         </div>
       </div>
     </div>
-
-    <!-- 5. Kalender Jadwal Magang -->
-    @include('dashboard.partials.overview-calendar', [
-        'calTitle' => 'Kalender Jadwal Magang Saya',
-        'calSub' => 'Rentang waktu penempatan Anda di BPS Kabupaten Banjar.',
-    ])
   @endif
 @else
   <div class="db-card"><div class="db-card__body" style="color:var(--u-muted);">Data penempatan magang Anda belum dibuat oleh admin.</div></div>

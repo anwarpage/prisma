@@ -1,4 +1,12 @@
-{{-- Super Admin (Kepala BPS) — Flat, High-Interpretability Overview --}}
+{{-- Super Admin (Kepala BPS) — Executive Oversight, Zero Redundancy --}}
+@php
+  $keyStages = [
+      'verifying' => ['label' => 'Verifikasi', 'hot' => true],
+      'invited' => ['label' => 'Belum Lengkap', 'hot' => true],
+      'running' => ['label' => 'Aktif', 'hot' => false],
+      'alumni' => ['label' => 'Alumni', 'hot' => false],
+  ];
+@endphp
 
 <!-- 1. Unified 4-Column Metric Strip -->
 <section class="db-stat-strip" aria-label="Ringkasan angka utama">
@@ -31,32 +39,26 @@
   </div>
 </section>
 
-<!-- 2. Pipeline Tahap Peserta -->
-<nav class="db-pipe" aria-label="Tahap peserta magang">
-  @foreach ($pipeline as $stageKey => $stage)
-    <a href="{{ route('dashboard', ['tab' => 'interns', 'filter_group' => 'all', 'filter_stage' => $stageKey]) }}" class="db-pipe__step" data-stage="{{ $stageKey }}" @if ($stage['count'] && in_array($stageKey, ['verifying', 'invited'], true)) data-hot @endif>
-      <span>{{ $stage['label'] }}</span>
-      <b>{{ $stage['count'] }}</b>
-    </a>
-  @endforeach
-</nav>
-
-<!-- 3. Okupansi per Fungsi (Horizontal Bars + Nama Pembimbing) + Prioritas Tindakan -->
+<!-- 2. Okupansi per Fungsi + Antrean Tindakan & Ringkasan Tahap -->
 <div class="db-bento-main">
   <div class="db-card">
     <div class="db-card__head">
       <div>
         <h2 class="db-card__title">Okupansi Kuota per Fungsi</h2>
-        <div class="db-card__sub">{{ $overlappingActiveCount }} dari {{ $totalMaxQuota }} kursi terisi ({{ $quotaStart }} s.d. {{ $quotaEnd }})</div>
+        <div class="db-card__sub">{{ $overlappingActiveCount }} dari {{ $totalMaxQuota }} kursi terisi pada rentang terpilih</div>
       </div>
-      <form action="{{ route('dashboard') }}" method="GET" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
-        <input type="hidden" name="tab" value="overview">
-        <input type="date" name="quota_start" value="{{ $quotaStart }}" class="db-input" style="width:124px;height:28px;font-size:12px;">
-        <span style="font-size:12px;color:var(--u-faint);">–</span>
-        <input type="date" name="quota_end" value="{{ $quotaEnd }}" class="db-input" style="width:124px;height:28px;font-size:12px;">
-        <button type="submit" class="db-btn db-btn--sm">Hitung</button>
-      </form>
     </div>
+
+    <form action="{{ route('dashboard') }}" method="GET" class="db-occ-toolbar">
+      <input type="hidden" name="tab" value="overview">
+      <span>Periode cek kuota</span>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+        <input type="date" name="quota_start" value="{{ $quotaStart }}" class="db-input" style="width:130px;height:28px;font-size:12px;" aria-label="Tanggal mulai kuota">
+        <span style="color:var(--u-faint);">–</span>
+        <input type="date" name="quota_end" value="{{ $quotaEnd }}" class="db-input" style="width:130px;height:28px;font-size:12px;" aria-label="Tanggal selesai kuota">
+        <button type="submit" class="db-btn db-btn--sm">Hitung</button>
+      </div>
+    </form>
 
     <div>
       @foreach ($mentors as $m)
@@ -82,10 +84,26 @@
     <div class="db-card__head">
       <div>
         <h2 class="db-card__title">Perlu Ditindaklanjuti</h2>
-        <div class="db-card__sub">Antrean operasional kantor</div>
+        <div class="db-card__sub">Antrean operasional &amp; status tahap peserta</div>
       </div>
       <span class="ui-chip {{ $todos->isEmpty() ? 'ui-chip--ok' : 'ui-chip--warn' }}">{{ $todos->isEmpty() ? 'Beres' : $todos->count() . ' hal' }}</span>
     </div>
+
+    <nav class="db-stage-row" aria-label="Ringkasan tahap peserta">
+      @foreach ($keyStages as $stageKey => $meta)
+        @php $stageCount = $pipeline[$stageKey]['count'] ?? 0; @endphp
+        <a
+          href="{{ route('dashboard', ['tab' => 'interns', 'filter_group' => 'all', 'filter_stage' => $stageKey]) }}"
+          class="db-stage-pill"
+          data-stage="{{ $stageKey }}"
+          @if ($stageCount && $meta['hot']) data-hot @endif
+        >
+          <span>{{ $meta['label'] }}</span>
+          <b>{{ $stageCount }}</b>
+        </a>
+      @endforeach
+    </nav>
+
     <div>
       @forelse ($todos as $todo)
         <div class="db-todo-row">
@@ -98,59 +116,88 @@
           @endif
         </div>
       @empty
-        <div style="padding:18px;font-size:13px;color:var(--u-muted);">Tidak ada yang perlu ditindaklanjuti saat ini.</div>
+        <div style="padding:20px;font-size:13px;color:var(--u-muted);">Tidak ada yang perlu ditindaklanjuti saat ini.</div>
       @endforelse
     </div>
   </div>
 </div>
 
-<!-- 4. Kalender Jadwal Magang -->
+<!-- 3. Kalender Jadwal Magang -->
 @include('dashboard.partials.overview-calendar', [
     'calTitle' => 'Kalender Jadwal Magang',
     'calSub' => 'Seret linimasa untuk menggeser waktu, klik nama peserta untuk rincian.',
 ])
 
-<!-- 5. Program, Evaluasi & Sebaran -->
+<!-- 4. Analitik Ringkas & Aktivitas (2 Kartu Seimbang dengan Switcher) -->
 <div class="db-grid-2">
   <div class="db-card">
     <div class="db-card__head">
       <div>
-        <h2 class="db-card__title">Komposisi Jalur &amp; Status</h2>
-        <div class="db-card__sub">Seluruh peserta sepanjang masa ({{ $summaryInterns->count() }} orang)</div>
+        <h2 class="db-card__title">Sebaran &amp; Jalur Magang</h2>
+        <div class="db-card__sub">{{ $summaryInterns->count() }} peserta tercatat</div>
+      </div>
+      <div class="db-card-tabs" role="tablist" aria-label="Pilih sebaran">
+        <button type="button" role="tab" aria-selected="true" class="is-active" data-admin-dist="institusi">Institusi</button>
+        <button type="button" role="tab" aria-selected="false" data-admin-dist="prodi">Program Studi</button>
       </div>
     </div>
+
     <div class="db-card__body" style="display:grid;gap:16px;">
-      <!-- Stacked ratio bar: Hijau BPS (Jalur Kampus) & Oranye BPS (Maganghub Kemnaker) -->
-      <div style="display:grid;gap:8px;">
-        <div style="display:flex;height:10px;border-radius:999px;overflow:hidden;background:var(--u-fill-2);" role="img" aria-label="Magang Mandiri {{ $kampusPct }}%, Program Pemagangan Nasional {{ $kemnakerPct }}%">
+      <!-- Komposisi Jalur ringkas -->
+      <div style="display:grid;gap:7px;padding-bottom:14px;border-bottom:1px solid var(--u-line-soft);">
+        <div style="display:flex;height:8px;border-radius:999px;overflow:hidden;background:var(--u-fill-2);" role="img" aria-label="Magang Mandiri {{ $kampusPct }}%, Program Pemagangan Nasional {{ $kemnakerPct }}%">
           <div style="width:{{ $kampusPct }}%;background:var(--bps-green);"></div>
           <div style="width:{{ $kemnakerPct }}%;background:var(--bps-orange);"></div>
         </div>
-        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:12.5px;">
-          <span style="display:inline-flex;align-items:center;gap:7px;"><i style="width:8px;height:8px;border-radius:2px;background:var(--bps-green);display:inline-block;"></i>Magang Mandiri: <strong style="font-family:var(--font-mono);color:var(--p-heading);">{{ $kampusCount }} ({{ $kampusPct }}%)</strong></span>
-          <span style="display:inline-flex;align-items:center;gap:7px;"><i style="width:8px;height:8px;border-radius:2px;background:var(--bps-orange);display:inline-block;"></i>Program Pemagangan Nasional: <strong style="font-family:var(--font-mono);color:var(--p-heading);">{{ $kemnakerCount }} ({{ $kemnakerPct }}%)</strong></span>
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:12px;color:var(--u-muted);">
+          <span style="display:inline-flex;align-items:center;gap:6px;"><i style="width:7px;height:7px;border-radius:2px;background:var(--bps-green);display:inline-block;"></i>Magang Mandiri: <strong style="font-family:var(--font-mono);color:var(--p-heading);">{{ $kampusCount }} ({{ $kampusPct }}%)</strong></span>
+          <span style="display:inline-flex;align-items:center;gap:6px;"><i style="width:7px;height:7px;border-radius:2px;background:var(--bps-orange);display:inline-block;"></i>Program Pemagangan Nasional: <strong style="font-family:var(--font-mono);color:var(--p-heading);">{{ $kemnakerCount }} ({{ $kemnakerPct }}%)</strong></span>
         </div>
       </div>
 
-      <div style="border-top:1px solid var(--u-line-soft);padding-top:14px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px;">
-        @foreach (['Sedang berjalan' => $activeNow->count(), 'Akan datang' => $upcomingCount, 'Alumni / selesai' => $inactiveCount] as $stLabel => $stCount)
-          <div>
-            <div style="font-size:11.5px;color:var(--u-faint);">{{ $stLabel }}</div>
-            <div style="font-size:20px;font-weight:700;font-family:var(--font-mono);color:var(--p-heading);margin-top:2px;">{{ $stCount }}</div>
-          </div>
-        @endforeach
-      </div>
+      @foreach (['institusi' => ['Asal Institusi', ''], 'prodi' => ['Program Studi', 'db-bar--sky']] as $distKey => [$distTitle, $barTone])
+        @php $distCounts = $distributions[$distTitle][1]; @endphp
+        <div data-admin-dist-panel="{{ $distKey }}" style="display:{{ $distKey === 'institusi' ? 'grid' : 'none' }};gap:11px;">
+          @forelse ($distCounts->take(6) as $distName => $distCount)
+            <div style="min-width:0;">
+              <div style="display:flex;align-items:baseline;justify-content:space-between;font-size:12.5px;margin-bottom:4px;gap:10px;min-width:0;">
+                <span style="min-width:0;flex:1;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="{{ $distName }}">{{ $distName }}</span>
+                <span style="font-family:var(--font-mono);color:var(--u-muted);flex-shrink:0;">{{ $distCount }} · {{ round($distCount / max(1, $summaryInterns->count()) * 100) }}%</span>
+              </div>
+              <div class="db-bar {{ $barTone }}"><span style="width:{{ round($distCount / max(1, $distCounts->max()) * 100) }}%;"></span></div>
+            </div>
+          @empty
+            <div style="font-size:13px;color:var(--u-muted);">Belum ada peserta.</div>
+          @endforelse
+        </div>
+      @endforeach
     </div>
   </div>
 
   <div class="db-card">
     <div class="db-card__head">
       <div>
-        <h2 class="db-card__title">Skor Evaluasi per Aspek</h2>
-        <div class="db-card__sub">Skala 1–10 dari {{ $unlockedReviews->count() }} evaluasi terbuka</div>
+        <h2 class="db-card__title">Aktivitas &amp; Evaluasi</h2>
+        <div class="db-card__sub">Jejak terbaru &amp; skor rubrik terbuka</div>
+      </div>
+      <div class="db-card-tabs" role="tablist" aria-label="Pilih aktivitas atau evaluasi">
+        <button type="button" role="tab" aria-selected="true" class="is-active" data-admin-feed="aktivitas">Aktivitas</button>
+        <button type="button" role="tab" aria-selected="false" data-admin-feed="evaluasi">Skor Evaluasi</button>
       </div>
     </div>
-    <div class="db-card__body" style="display:grid;gap:14px;">
+
+    <div data-admin-feed-panel="aktivitas">
+      @forelse ($feed->take(7) as [$feedAt, $feedText])
+        <div class="db-feed__row">
+          <span>{{ $feedText }}</span>
+          <time datetime="{{ $feedAt->toIso8601String() }}" title="{{ $feedAt->format('d M Y H:i') }}" class="db-feed__time">{{ $feedAt->diffForHumans() }}</time>
+        </div>
+      @empty
+        <div style="padding:20px;font-size:13px;color:var(--u-muted);">Belum ada aktivitas.</div>
+      @endforelse
+    </div>
+
+    <div data-admin-feed-panel="evaluasi" class="db-card__body" style="display:none;gap:14px;">
       @foreach ($scores as $group)
         <div style="display:grid;gap:7px;">
           <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:600;">
@@ -174,43 +221,24 @@
   </div>
 </div>
 
-<!-- 6. Sebaran Institusi, Program Studi, & Aktivitas Terbaru -->
-<div class="db-grid-3">
-  @foreach ($distributions as $distTitle => [$distUnit, $distCounts])
-    <div class="db-card">
-      <div class="db-card__head">
-        <h2 class="db-card__title">{{ $distTitle }}</h2>
-        <span style="font-size:12px;color:var(--u-faint);font-family:var(--font-mono);">{{ $distCounts->count() }} {{ $distUnit }}</span>
-      </div>
-      <div class="db-card__body" style="display:grid;gap:11px;">
-        @forelse ($distCounts->take(6) as $distName => $distCount)
-          <div style="min-width:0;">
-            <div style="display:flex;align-items:baseline;justify-content:space-between;font-size:12.5px;margin-bottom:4px;gap:10px;min-width:0;">
-              <span style="min-width:0;flex:1;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="{{ $distName }}">{{ $distName }}</span>
-              <span style="font-family:var(--font-mono);color:var(--u-muted);flex-shrink:0;">{{ $distCount }} · {{ round($distCount / max(1, $summaryInterns->count()) * 100) }}%</span>
-            </div>
-            <div class="db-bar {{ $distTitle === 'Program Studi' ? 'db-bar--sky' : '' }}"><span style="width:{{ round($distCount / max(1, $distCounts->max()) * 100) }}%;"></span></div>
-          </div>
-        @empty
-          <div style="font-size:13px;color:var(--u-muted);">Belum ada peserta.</div>
-        @endforelse
-      </div>
-    </div>
-  @endforeach
-
-  <div class="db-card">
-    <div class="db-card__head">
-      <h2 class="db-card__title">Aktivitas Terbaru</h2>
-    </div>
-    <div>
-      @forelse ($feed->take(6) as [$feedAt, $feedText])
-        <div class="db-feed__row">
-          <span>{{ $feedText }}</span>
-          <time datetime="{{ $feedAt->toIso8601String() }}" title="{{ $feedAt->format('d M Y H:i') }}" class="db-feed__time">{{ $feedAt->diffForHumans() }}</time>
-        </div>
-      @empty
-        <div style="padding:18px;font-size:13px;color:var(--u-muted);">Belum ada aktivitas.</div>
-      @endforelse
-    </div>
-  </div>
-</div>
+<script>
+  (function () {
+    function bindCardTabs(btnAttr, panelAttr, displayVal) {
+      document.querySelectorAll('[' + btnAttr + ']').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const key = btn.getAttribute(btnAttr);
+          document.querySelectorAll('[' + btnAttr + ']').forEach(function (b) {
+            const active = b.getAttribute(btnAttr) === key;
+            b.classList.toggle('is-active', active);
+            b.setAttribute('aria-selected', active ? 'true' : 'false');
+          });
+          document.querySelectorAll('[' + panelAttr + ']').forEach(function (p) {
+            p.style.display = p.getAttribute(panelAttr) === key ? displayVal : 'none';
+          });
+        });
+      });
+    }
+    bindCardTabs('data-admin-dist', 'data-admin-dist-panel', 'grid');
+    bindCardTabs('data-admin-feed', 'data-admin-feed-panel', 'grid');
+  })();
+</script>

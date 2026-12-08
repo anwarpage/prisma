@@ -93,13 +93,13 @@ if (document.documentElement.dataset.theme === 'system') document.documentElemen
               ['id' => 'mentors', 'label' => 'Kelompok Bimbingan', 'icon' => 'user-plus', 'roles' => ['SUPER_ADMIN', 'MENTOR']],
               ['id' => 'projects', 'label' => 'Proyek Akhir', 'icon' => 'folder', 'roles' => $showProjects ? ['SUPER_ADMIN', 'MENTOR', 'INTERN'] : []],
               ['id' => 'reviews', 'label' => 'Evaluasi', 'icon' => 'chat-bubble-left-ellipsis', 'roles' => ['SUPER_ADMIN', 'MENTOR', 'INTERN']],
-              ['id' => 'archives', 'label' => 'Arsip Surat', 'icon' => 'document-text', 'roles' => ['SUPER_ADMIN', 'MENTOR', 'INTERN']],
+              ['id' => 'archives', 'label' => 'Arsip Surat', 'icon' => 'archive-box', 'roles' => ['SUPER_ADMIN', 'MENTOR', 'INTERN']],
           ],
       ],
       [
           'group' => 'Data Master',
           'items' => [
-              ['id' => 'institutions', 'label' => 'Kampus & Jurusan', 'icon' => 'building-office-2', 'roles' => ['SUPER_ADMIN', 'MENTOR']],
+              ['id' => 'institutions', 'label' => 'Kampus & Jurusan', 'icon' => 'academic-cap', 'roles' => ['SUPER_ADMIN', 'MENTOR']],
               ['id' => 'users', 'label' => 'Pengguna', 'icon' => 'shield-check', 'roles' => ['SUPER_ADMIN']],
           ],
       ],
@@ -213,31 +213,30 @@ if (document.documentElement.dataset.theme === 'system') document.documentElemen
   <!-- SIDEBAR -->
   <aside class="db-side" aria-label="Navigasi utama">
     <div class="db-side__head">
-      <!-- Brand Button with BPS Logo: when collapsed, hovering morphs BPS Logo into ">" -->
+      <!-- Frameless BPS Logo + PRISMA v1.0 superscript: when collapsed, hovering morphs BPS Logo into expand icon -->
       <button
         type="button"
         class="db-brand-btn"
         onclick="handleBrandClick(event)"
-        title="PRISMA BPS Kabupaten Banjar"
-        aria-label="PRISMA BPS"
+        title="PRISMA v1.0 — BPS Kabupaten Banjar"
+        aria-label="PRISMA v1.0 BPS Kabupaten Banjar"
       >
         <span class="db-brand-btn__icon-wrap">
           <span class="db-brand-btn__mark">
             <img src="{{ asset('bps.avif') }}" alt="BPS">
           </span>
           <span class="db-brand-btn__expand" aria-hidden="true">
-            <x-heroicon-o-chevron-double-right class="ic ic-svg ic-16" />
+            <x-iconsax-out-sidebar-right class="ic ic-svg ic-16" />
           </span>
         </span>
         <span class="db-logo__text">
-          <b>PRISMA</b>
-          <small>{{ $brandSub }}</small>
+          <b>PRISMA</b><sup class="db-logo__ver">v1.0</sup>
         </span>
       </button>
 
       <!-- Single Sidebar Toggle Button -->
       <button type="button" class="db-collapse-btn" onclick="toggleSidebar()" title="Ciutkan sidebar" aria-label="Ciutkan sidebar">
-        <x-heroicon-o-chevron-double-left class="ic ic-svg ic-16" aria-hidden="true" />
+        <x-iconsax-out-sidebar-left class="ic ic-svg ic-16" aria-hidden="true" />
       </button>
     </div>
 
@@ -315,8 +314,17 @@ if (document.documentElement.dataset.theme === 'system') document.documentElemen
       <div class="db-top__left">
         <!-- Mobile-only drawer button (hidden on desktop so only sidebar has toggle) -->
         <button type="button" class="db-mobile-open-btn" onclick="toggleSidebar()" aria-label="Buka menu">
-          <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
+          <x-iconsax-out-sidebar-right class="ic ic-svg ic-16" aria-hidden="true" />
         </button>
+
+        @php
+          $activeMeta = $tabMeta[$activeTab] ?? ['group' => 'PRISMA', 'title' => 'Ringkasan'];
+        @endphp
+        <div class="db-top__context" aria-label="Halaman aktif">
+          <span class="db-top__group" id="dbTopGroup">{{ $activeMeta['group'] }}</span>
+          <span class="db-top__sep" aria-hidden="true">/</span>
+          <span class="db-top__title" id="dbTopTitle">{{ $activeMeta['title'] }}</span>
+        </div>
       </div>
 
       <!-- Calm, Restraint-First Topbar Right -->
@@ -360,14 +368,21 @@ if (document.documentElement.dataset.theme === 'system') document.documentElemen
           <span class="db-top__div" aria-hidden="true"></span>
         @endif
 
-        <button type="button" class="db-acct-btn" id="acctMenuBtn" onclick="toggleAccountMenu(event)" aria-expanded="false" aria-haspopup="menu">
+        <button
+          type="button"
+          class="db-acct-btn"
+          id="acctMenuBtn"
+          onclick="toggleAccountMenu(event)"
+          title="{{ $user->name }} · {{ $roleLabel }}"
+          aria-label="Menu akun {{ $user->name }}"
+          aria-expanded="false"
+          aria-haspopup="menu"
+        >
           @if ($myPhoto)
-            <img class="db-acct-photo" src="{{ $myPhoto }}" alt="">
+            <img class="db-acct-photo" src="{{ $myPhoto }}" alt="{{ $user->name }}">
           @else
-            <span class="ui-avatar" style="width:22px;height:22px;font-size:10px;">{{ $initials }}</span>
+            <span class="ui-avatar db-acct-avatar">{{ $initials }}</span>
           @endif
-          <span class="db-acct-btn__name">{{ $user->name }}</span>
-          <svg class="ic ic-svg ic-16" style="width:14px;height:14px;color:var(--u-muted);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
         </button>
 
         <div class="db-acct-menu" id="acctMenu">
@@ -409,34 +424,18 @@ if (document.documentElement.dataset.theme === 'system') document.documentElemen
     <!-- INDEPENDENT MAIN SCROLL VIEWPORT -->
     <main class="db-scroll" id="dbScroll">
       <div class="db-container">
-        @if (session('status'))
-          <div class="db-toast db-toast--ok">
-            <span>{{ session('status') }}</span>
-          </div>
-        @endif
-
-        @if ($errors->any())
-          <div class="db-toast db-toast--err">
-            <div>
-              @foreach ($errors->all() as $error)
-                <div>{{ $error }}</div>
-              @endforeach
-            </div>
-          </div>
-        @endif
-
         @if ($isLockedIntern)
-          <div class="db-toast db-toast--warn" role="status">
+          <div class="db-banner db-banner--warn" role="status">
             <span><strong>Mode Arsip (Hanya Baca):</strong> Masa magang Anda telah selesai. Anda tetap dapat masuk untuk melihat dan mengunduh riwayat, surat, proyek, serta evaluasi, namun seluruh fitur perubahan telah dikunci.</span>
           </div>
         @endif
 
         @if ($mustChangePassword)
-          <div class="db-toast db-toast--warn" role="alert">
+          <div class="db-banner db-banner--warn" role="alert">
             <span><strong>Ganti Kata Sandi Default:</strong> Demi keamanan akun, ubah kata sandi default Anda di bawah ini sebelum menggunakan fitur PRISMA lainnya.</span>
           </div>
         @elseif ($needsOnboarding)
-          <div class="db-toast db-toast--warn" role="alert">
+          <div class="db-banner db-banner--warn" role="alert">
             <span><strong>Wajib Lengkapi Data Diri:</strong> Isi dan simpan formulir data diri di bawah ini terlebih dahulu sebelum mengakses menu lainnya.</span>
           </div>
         @endif
@@ -444,7 +443,7 @@ if (document.documentElement.dataset.theme === 'system') document.documentElemen
         <!-- TAB: OVERVIEW -->
         <section data-tab-panel="overview" style="{{ $activeTab === 'overview' ? '' : 'display:none;' }}">
           @if (! $isLockedIntern && ! $needsOnboarding && $profileIncomplete && $user->internProfile?->status !== 'PENDING')
-            <div class="db-toast db-toast--warn" style="margin-bottom:20px;">
+            <div class="db-banner db-banner--info" style="margin-bottom:20px;">
               <span>{{ $profileIncompleteText }}</span>
               <button type="button" class="db-btn db-btn--sm" onclick="switchTab('profile', 'Akun Saya')">Lengkapi Sekarang</button>
             </div>
@@ -805,6 +804,9 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
 </div>
 @endif
 
+<!-- FLOATING TOAST STACK (auto-dismiss dengan garis hitung mundur + pause on hover) -->
+<div id="dbToastStack" class="db-toast-stack" aria-live="polite" aria-atomic="false"></div>
+
 <!-- GLOBAL COMMAND PALETTE (Ctrl+K / /) -->
 <div id="modalCommandPalette" class="db-cmd-modal" role="dialog" aria-modal="true" aria-label="Pencarian cepat PRISMA" onclick="if(event.target===this)closeCommandPalette()">
   <div class="db-cmd-panel">
@@ -926,7 +928,108 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
   });
 
   const cmdItems = @json($cmdItems);
+  const tabMetaMap = @json($tabMeta);
   let currentTab = @json($activeTab);
+
+  // Floating Toast System dengan countdown progress bar & pause-on-hover
+  const toastStack = document.getElementById('dbToastStack');
+  function showToast(message, type, duration) {
+    if (!toastStack || !message) return;
+    const tone = ['ok', 'err', 'warn', 'info'].includes(type) ? type : 'ok';
+    const ms = Number(duration) || (tone === 'err' ? 7000 : 4800);
+
+    const icons = {
+      ok: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
+      err: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>',
+      warn: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/></svg>',
+      info: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
+    };
+
+    const el = document.createElement('div');
+    el.className = 'db-toast-item db-toast-item--' + tone;
+    el.setAttribute('role', tone === 'err' ? 'alert' : 'status');
+    el.style.setProperty('--toast-ms', ms + 'ms');
+
+    const iconWrap = document.createElement('span');
+    iconWrap.className = 'db-toast-item__icon';
+    iconWrap.innerHTML = icons[tone];
+
+    const body = document.createElement('div');
+    body.className = 'db-toast-item__body';
+    if (Array.isArray(message)) {
+      message.forEach(function (line) {
+        const div = document.createElement('div');
+        div.textContent = String(line);
+        body.appendChild(div);
+      });
+    } else {
+      body.textContent = String(message);
+    }
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'db-toast-item__close';
+    closeBtn.setAttribute('aria-label', 'Tutup notifikasi');
+    closeBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+
+    const bar = document.createElement('div');
+    bar.className = 'db-toast-item__bar';
+    const fill = document.createElement('span');
+    fill.className = 'db-toast-item__fill';
+    bar.appendChild(fill);
+
+    el.appendChild(iconWrap);
+    el.appendChild(body);
+    el.appendChild(closeBtn);
+    el.appendChild(bar);
+    toastStack.appendChild(el);
+
+    let remaining = ms;
+    let startedAt = Date.now();
+    let timer = null;
+    let dismissed = false;
+
+    function dismiss() {
+      if (dismissed) return;
+      dismissed = true;
+      clearTimeout(timer);
+      el.classList.add('is-leaving');
+      setTimeout(function () { el.remove(); }, 220);
+    }
+
+    function startTimer() {
+      startedAt = Date.now();
+      clearTimeout(timer);
+      timer = setTimeout(dismiss, remaining);
+      el.classList.remove('is-paused');
+    }
+
+    function pauseTimer() {
+      if (dismissed) return;
+      clearTimeout(timer);
+      remaining = Math.max(0, remaining - (Date.now() - startedAt));
+      el.classList.add('is-paused');
+    }
+
+    closeBtn.addEventListener('click', dismiss);
+    el.addEventListener('mouseenter', pauseTimer);
+    el.addEventListener('mouseleave', startTimer);
+    el.addEventListener('focusin', pauseTimer);
+    el.addEventListener('focusout', startTimer);
+
+    requestAnimationFrame(function () {
+      el.classList.add('is-shown');
+      startTimer();
+    });
+  }
+  window.showToast = showToast;
+
+  @if (session('status'))
+    showToast(@json(session('status')), 'ok', 4800);
+  @endif
+  @if ($errors->any())
+    showToast(@json($errors->all()), 'err', 7000);
+  @endif
 
   // Saring baris lokal di tab tertentu
   function filterTabRows(tabId, rawQuery) {
@@ -982,6 +1085,14 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
       btn.classList.toggle('is-active', active);
       if (active) btn.setAttribute('aria-current', 'page'); else btn.removeAttribute('aria-current');
     });
+
+    const meta = tabMetaMap[tabId];
+    if (meta) {
+      const grpEl = document.getElementById('dbTopGroup');
+      const titleEl = document.getElementById('dbTopTitle');
+      if (grpEl) grpEl.textContent = meta.group;
+      if (titleEl) titleEl.textContent = meta.title;
+    }
 
     const scroller = document.getElementById('dbScroll');
     if (scroller) scroller.scrollTop = 0;
@@ -1324,6 +1435,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
   function copyCredential(btn) {
     navigator.clipboard.writeText(btn.getAttribute('data-copy')).then(function () {
       btn.textContent = 'Tersalin';
+      showToast('Berhasil disalin ke papan klip.', 'ok', 3000);
     });
   }
 

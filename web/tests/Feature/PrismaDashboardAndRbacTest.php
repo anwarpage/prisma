@@ -82,6 +82,7 @@ class PrismaDashboardAndRbacTest extends TestCase
         ]);
 
         $response->assertRedirect('/dashboard');
+        $response->assertSessionMissing('status');
         $this->assertAuthenticated();
         $this->assertSame('SUPER_ADMIN', auth()->user()->role);
 
@@ -89,6 +90,10 @@ class PrismaDashboardAndRbacTest extends TestCase
         $dash->assertStatus(200);
         $dash->assertSee('cmdSearchInput', false);
         $dash->assertDontSee('topBarCrumb', false);
+        $dash->assertSee('id="dbToastStack"', false);
+        $dash->assertSee('<sup class="db-logo__ver">v1.0</sup>', false);
+        $dash->assertDontSee('db-acct-btn__name', false);
+        $dash->assertDontSee('Selamat datang kembali');
         $dash->assertSee('notifMenuBtn', false);
         $dash->assertSee('data-tab-search="interns"', false);
         $dash->assertDontSee('db-nav-group__chev', false);
@@ -342,10 +347,10 @@ class PrismaDashboardAndRbacTest extends TestCase
         $internDash = $this->actingAs($kaspul)->get('/dashboard')->assertOk()->assertDontSee('Nadia Putri Azzahra');
         $this->assertSame(['M. Kaspul Anwar'], $names($internDash, 'allInterns'));
 
-        // Kalender: Pemagangan Nasional dikelompokkan per batch; peserta hanya menerima jadwalnya sendiri
+        // Kalender: Pemagangan Nasional dikelompokkan per batch untuk staf; peserta melihat kartu progres personal tanpa membocorkan peserta lain
         $this->travelTo('2026-11-16');
         $this->actingAs($admin)->get('/dashboard')->assertSee('Program Pemagangan Nasional')->assertSee('Batch 2 · 2026')->assertSee('id="calScroll"', false);
-        $this->actingAs($kaspul)->get('/dashboard')->assertSee('id="calScroll"', false)->assertDontSee('Nadia Putri Azzahra');
+        $this->actingAs($kaspul)->get('/dashboard')->assertSee('id="internJourneyCard"', false)->assertDontSee('id="calScroll"', false)->assertDontSee('Nadia Putri Azzahra');
 
         // Aktif vs tidak aktif: tanggal selesai yang lewat mengalahkan status ACTIVE
         $kaspul->internProfile->update(['end_date' => now()->subDay()]);
@@ -390,5 +395,39 @@ class PrismaDashboardAndRbacTest extends TestCase
         $this->assertSame('B-001/BPS/6303/2026-REV', $accept->fresh()->letter_number);
         $this->actingAs($admin)->delete(route('dashboard.letters.destroy', $accept))->assertSessionHasNoErrors();
         $this->assertDatabaseMissing('internship_letters', ['id' => $accept->id]);
+    }
+
+    public function test_dashboard_sidebar_uses_iconsax_toggle_and_simpler_menu_icons_for_all_roles(): void
+    {
+        $sidebarLeftPath = 'M7.97 22.75c-.41 0-.75-.34-.75-.75V2';
+        $sidebarRightPath = 'M14.97 22.75c-.41 0-.75-.34-.75-.75V2';
+        $archiveBoxPath = 'm20.25 7.5-.625 10.632';
+        $academicCapPath = 'M4.26 10.147a60.438 60.438 0 0 0-.491 6.347';
+        $oldBuildingOffice2Path = 'M2.25 21h19.5m-18-18v18m10.5-18v18';
+        $oldDocumentTextPath = 'M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5';
+
+        $roles = [
+            ['email' => 'kepala.banjar@bps.go.id', 'hasInstitutions' => true],
+            ['email' => 'andi.ipds@bps.go.id', 'hasInstitutions' => true],
+            ['email' => 'kaspul.anwar@mhs.ulm.ac.id', 'hasInstitutions' => false],
+        ];
+
+        foreach ($roles as $case) {
+            $user = User::where('email', $case['email'])->firstOrFail();
+            $res = $this->actingAs($user)->get('/dashboard');
+
+            $res->assertOk();
+            $res->assertSee($sidebarLeftPath, false);
+            $res->assertSee($sidebarRightPath, false);
+            $res->assertSee($archiveBoxPath, false);
+            $res->assertDontSee($oldDocumentTextPath, false);
+            $res->assertDontSee($oldBuildingOffice2Path, false);
+
+            if ($case['hasInstitutions']) {
+                $res->assertSee($academicCapPath, false);
+            } else {
+                $res->assertDontSee($academicCapPath, false);
+            }
+        }
     }
 }

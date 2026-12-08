@@ -44,8 +44,7 @@ class AuthController extends Controller
             RateLimiter::clear($throttleKey);
             $request->session()->regenerate();
 
-            return redirect()->intended(route('dashboard'))
-                ->with('status', 'Selamat datang kembali, ' . Auth::user()->name . '.');
+            return redirect()->intended(route('dashboard'));
         }
 
         RateLimiter::hit($throttleKey, 60);

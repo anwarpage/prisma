@@ -1,4 +1,4 @@
-{{-- Pembimbing BPS (Mentor) — Flat, Coaching-Focused Overview --}}
+{{-- Pembimbing BPS (Mentor) — Coaching-Focused Overview --}}
 
 @if ($user->needsOnboarding())
   @include('dashboard.partials.mentor-onboarding-form')
@@ -35,7 +35,7 @@
   </div>
 </section>
 
-<!-- 2. Daftar Peserta Bimbingan (Clean Table) + Perlu Ditindaklanjuti -->
+<!-- 2. Daftar Peserta Bimbingan + Perlu Ditindaklanjuti -->
 <div class="db-bento-main">
   <div class="db-card">
     <div class="db-card__head">
@@ -127,7 +127,7 @@
           @endif
         </div>
       @empty
-        <div style="padding:18px;font-size:13px;color:var(--u-muted);">Tidak ada yang perlu ditindaklanjuti saat ini.</div>
+        <div style="padding:20px;font-size:13px;color:var(--u-muted);">Tidak ada yang perlu ditindaklanjuti saat ini.</div>
       @endforelse
     </div>
   </div>
@@ -139,12 +139,15 @@
     'calSub' => 'Jadwal peserta di bawah pembimbingan Anda.',
 ])
 
-<!-- 4. Evaluasi, Institusi & Aktivitas -->
-<div class="db-grid-3">
+<!-- 4. Ringkasan Evaluasi & Aktivitas Bimbingan -->
+<div class="db-grid-2">
   <div class="db-card">
     <div class="db-card__head">
-      <h2 class="db-card__title">Skor Evaluasi</h2>
-      <span style="font-size:12px;color:var(--u-faint);font-family:var(--font-mono);">{{ $unlockedReviews->count() }} ulasan</span>
+      <div>
+        <h2 class="db-card__title">Skor Evaluasi</h2>
+        <div class="db-card__sub">Skala 1–10 dari evaluasi yang sudah terbuka</div>
+      </div>
+      <span style="font-size:12px;color:var(--u-muted);font-family:var(--font-mono);">{{ $unlockedReviews->count() }} ulasan</span>
     </div>
     <div class="db-card__body" style="display:grid;gap:14px;">
       @foreach ($scores as $group)
@@ -171,41 +174,10 @@
 
   <div class="db-card">
     <div class="db-card__head">
-      <h2 class="db-card__title">Asal Institusi &amp; Jalur</h2>
-      <span style="font-size:12px;color:var(--u-faint);font-family:var(--font-mono);">{{ $summaryInterns->count() }} peserta</span>
-    </div>
-    <div class="db-card__body" style="display:grid;gap:14px;">
-      <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;padding-bottom:12px;border-bottom:1px solid var(--u-line-soft);">
-        <div>
-          <div style="font-size:11.5px;color:var(--u-faint);display:inline-flex;align-items:center;gap:6px;"><i style="width:7px;height:7px;border-radius:2px;background:var(--bps-green);display:inline-block;"></i>Magang Mandiri</div>
-          <div style="font-size:18px;font-weight:700;font-family:var(--font-mono);color:var(--p-heading);margin-top:2px;">{{ $kampusCount }} <small style="font-size:11.5px;font-weight:400;color:var(--u-faint);">({{ $kampusPct }}%)</small></div>
-        </div>
-        <div>
-          <div style="font-size:11.5px;color:var(--u-faint);display:inline-flex;align-items:center;gap:6px;"><i style="width:7px;height:7px;border-radius:2px;background:var(--bps-orange);display:inline-block;"></i>Pemagangan Nasional</div>
-          <div style="font-size:18px;font-weight:700;font-family:var(--font-mono);color:var(--p-heading);margin-top:2px;">{{ $kemnakerCount }} <small style="font-size:11.5px;font-weight:400;color:var(--u-faint);">({{ $kemnakerPct }}%)</small></div>
-        </div>
+      <div>
+        <h2 class="db-card__title">Aktivitas Terbaru</h2>
+        <div class="db-card__sub">Pembaruan dari peserta bimbingan Anda</div>
       </div>
-
-      @php $instDist = $distributions['Asal Institusi'][1]; @endphp
-      <div style="display:grid;gap:10px;">
-        @forelse ($instDist->take(5) as $distName => $distCount)
-          <div style="min-width:0;">
-            <div style="display:flex;align-items:baseline;justify-content:space-between;font-size:12.5px;margin-bottom:4px;gap:10px;min-width:0;">
-              <span style="min-width:0;flex:1;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="{{ $distName }}">{{ $distName }}</span>
-              <span style="font-family:var(--font-mono);color:var(--u-muted);flex-shrink:0;">{{ $distCount }}</span>
-            </div>
-            <div class="db-bar db-bar--sky"><span style="width:{{ round($distCount / max(1, $instDist->max()) * 100) }}%;"></span></div>
-          </div>
-        @empty
-          <div style="font-size:13px;color:var(--u-muted);">Belum ada data institusi.</div>
-        @endforelse
-      </div>
-    </div>
-  </div>
-
-  <div class="db-card">
-    <div class="db-card__head">
-      <h2 class="db-card__title">Aktivitas Terbaru</h2>
     </div>
     <div>
       @forelse ($feed->take(6) as [$feedAt, $feedText])
@@ -214,7 +186,7 @@
           <time datetime="{{ $feedAt->toIso8601String() }}" title="{{ $feedAt->format('d M Y H:i') }}" class="db-feed__time">{{ $feedAt->diffForHumans() }}</time>
         </div>
       @empty
-        <div style="padding:18px;font-size:13px;color:var(--u-muted);">Belum ada aktivitas.</div>
+        <div style="padding:20px;font-size:13px;color:var(--u-muted);">Belum ada aktivitas.</div>
       @endforelse
     </div>
   </div>
