@@ -14,7 +14,7 @@ Route::view('/', 'marketing.home')->name('landing');
 Route::view('/tentang', 'marketing.tentang')->name('tentang');
 Route::view('/fitur', 'marketing.fitur')->name('fitur');
 Route::view('/panduan', 'marketing.panduan')->name('panduan');
-Route::view('/docs', 'marketing.docs')->name('docs');
+Route::redirect('/docs', '/panduan', 301);
 
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:30,1')->name('login.submit');

@@ -90,7 +90,7 @@
     <div class="wrap">
       <div class="section-head section-head--row">
         <div><h2 id="peran-h">Tiga peran, tiga tampilan PRISMA</h2></div>
-        <a class="link" href="{{ route('docs') }}#peran">Lihat hak akses tiap peran</a>
+        <a class="link" href="{{ route('panduan') }}#peran">Lihat hak akses tiap peran</a>
       </div>
       <div class="grid fill">
         <article class="card card--open span-4">

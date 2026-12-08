@@ -154,12 +154,13 @@ footer.closing { position: relative; }
 @media (min-width: 1024px) { .guide-role__head { position: sticky; top: calc(var(--nav) + var(--s-6)); } }
 
 .docs { align-items: start; }
-.docs__toc { display: grid; gap: var(--s-1); font-size: 15px; }
-.docs__toc b { font-weight: 600; font-size: 13px; color: var(--p-muted); padding: 0 var(--s-3) var(--s-2); }
-.docs__toc a { display: flex; align-items: center; min-height: 44px; padding: 0 var(--s-3); border-left: 2px solid var(--il-line); color: var(--p-muted); font-weight: 500; transition: color var(--dur) var(--ease), border-color var(--dur) var(--ease); }
+.docs__toc { display: grid; gap: 2px; font-size: 14.5px; }
+.docs__toc b { font-weight: 600; font-size: 12.5px; color: var(--p-muted); padding: 0 var(--s-3) var(--s-1); }
+.docs__toc a + b { margin-top: var(--s-4); }
+.docs__toc a { display: flex; align-items: center; min-height: 36px; padding: 0 var(--s-3); border-left: 2px solid var(--il-line); color: var(--p-muted); font-weight: 500; transition: color var(--dur) var(--ease), border-color var(--dur) var(--ease); }
 .docs__toc a:hover { color: var(--bps-blue); border-color: var(--bps-blue); }
-@media (min-width: 1024px) { .docs__toc { position: sticky; top: calc(var(--nav) + var(--s-6)); } }
-@media (max-width: 1023px) { .docs__toc { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-bottom: var(--s-5); border-bottom: 1px solid var(--il-line); } .docs__toc b { grid-column: 1 / -1; } }
+@media (min-width: 1024px) { .docs__toc { position: sticky; top: calc(var(--nav) + var(--s-6)); max-height: calc(100dvh - var(--nav) - var(--s-7)); overflow-y: auto; } }
+@media (max-width: 1023px) { .docs__toc { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-bottom: var(--s-5); border-bottom: 1px solid var(--il-line); } .docs__toc b { grid-column: 1 / -1; } .docs__toc a { min-height: 44px; } }
 .docs__body { display: grid; gap: var(--s-9); min-width: 0; }
 .docs__body > section { display: grid; gap: var(--s-4); }
 .docs__body p, .docs__body li { max-width: 68ch; line-height: 1.65; }

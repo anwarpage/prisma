@@ -1,6 +1,6 @@
 <!doctype html>
 {{-- Brand: docs/brand_guidelines.md (biru #005596, navy #003366, hijau #6CBE45, oranye #F7941E, IBM Plex Serif/Sans/Mono).
-     Kit: nav-centre, close-type, footer terang (kartu putih + ilustrasi kantor BPS), buttons tonal. Halaman: beranda, tentang, fitur, panduan, docs. --}}
+     Kit: nav-centre, close-type, footer terang (kartu putih + ilustrasi kantor BPS), buttons tonal. Halaman: beranda, tentang, fitur, panduan. --}}
 <html lang="id" data-type="software" data-radius="soft" data-buttons="tonal" data-motion>
 <head>
 <meta charset="utf-8">
@@ -29,7 +29,7 @@
 </head>
 <body>
 @php
-  $menu = ['tentang' => 'Tentang', 'fitur' => 'Fitur', 'panduan' => 'Panduan', 'docs' => 'Dokumentasi'];
+  $menu = ['tentang' => 'Tentang', 'fitur' => 'Fitur', 'panduan' => 'Panduan'];
 @endphp
 
 <header class="nav nav--centre">
@@ -89,11 +89,11 @@
         <li><a href="{{ route('panduan') }}#mentor">Untuk mentor</a></li>
         <li><a href="{{ route('panduan') }}#kepala">Untuk Kepala BPS</a></li>
       </ul></div>
-      <div class="foot-col"><h3>Dokumentasi</h3><ul>
-        <li><a href="{{ route('docs') }}#peran">Hak akses peran</a></li>
-        <li><a href="{{ route('docs') }}#kuota">Aturan kuota</a></li>
-        <li><a href="{{ route('docs') }}#evaluasi">Aturan evaluasi</a></li>
-        <li><a href="{{ route('docs') }}#faq">Pertanyaan umum</a></li>
+      <div class="foot-col"><h3>Aturan</h3><ul>
+        <li><a href="{{ route('panduan') }}#peran">Hak akses peran</a></li>
+        <li><a href="{{ route('panduan') }}#kuota">Aturan kuota</a></li>
+        <li><a href="{{ route('panduan') }}#evaluasi">Aturan evaluasi</a></li>
+        <li><a href="{{ route('panduan') }}#faq">Pertanyaan umum</a></li>
       </ul></div>
     </nav>
 

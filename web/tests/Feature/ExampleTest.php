@@ -12,13 +12,15 @@ class ExampleTest extends TestCase
 
     public function test_public_marketing_pages_load(): void
     {
-        foreach (['/', '/tentang', '/fitur', '/panduan', '/docs'] as $url) {
+        foreach (['/', '/tentang', '/fitur', '/panduan'] as $url) {
             $this->get($url)
                 ->assertStatus(200)
                 ->assertSee('PRISMA')
                 ->assertSee('BPS Kabupaten Banjar')
                 ->assertSee('>Masuk</a>', false);
         }
+
+        $this->get('/docs')->assertRedirect('/panduan');
     }
 
     public function test_login_and_authenticated_dashboard_routes_load(): void

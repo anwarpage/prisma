@@ -708,7 +708,7 @@ main > section.login-shell,
               <input type="checkbox" name="remember" value="1" @checked(old('remember'))>
               <span>Ingat saya</span>
             </label>
-            <a class="login-link login-forgot" href="{{ route('docs') }}#faq">Lupa kata sandi?</a>
+            <a class="login-link login-forgot" href="{{ route('panduan') }}#faq">Lupa kata sandi?</a>
           </div>
 
           <button type="submit" class="btn btn--primary login-submit">Masuk</button>

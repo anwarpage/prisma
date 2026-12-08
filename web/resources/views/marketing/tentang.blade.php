@@ -47,7 +47,7 @@
       <div class="section-head section-head--row">
         <div><h2 id="batasan-h">Lingkup PRISMA saat ini</h2>
         <p>PRISMA adalah sistem internal. Lingkupnya sengaja dijaga sempit agar pencatatan magang benar lebih dulu.</p></div>
-        <a class="link" href="{{ route('docs') }}">Buka dokumentasi</a>
+        <a class="link" href="{{ route('panduan') }}#peran">Baca panduan dan aturan</a>
       </div>
       <div class="grid">
         <ul class="rows span-6">
