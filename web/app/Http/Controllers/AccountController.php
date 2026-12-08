@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AppSetting;
 use App\Models\Institution;
 use App\Models\Major;
 use App\Models\User;
@@ -126,6 +127,20 @@ class AccountController extends Controller
             ->with('status', 'Email dan kata sandi akun berhasil diperbarui.');
     }
 
+    public function updateOfficeQuota(Request $request): RedirectResponse
+    {
+        abort_unless(Auth::user()->isSuperAdmin(), 403);
+
+        $data = $request->validate([
+            'office_quota' => ['required', 'integer', 'min:1', 'max:500'],
+        ]);
+
+        AppSetting::setOfficeQuota((int) $data['office_quota']);
+
+        return redirect()->route('dashboard', ['tab' => $request->input('redirect_tab', 'overview')])
+            ->with('status', 'Kuota kantor BPS diperbarui menjadi ' . $data['office_quota'] . ' kursi.');
+    }
+
     public function updateSettings(Request $request)
     {
         $data = $request->validate([
@@ -165,7 +180,7 @@ class AccountController extends Controller
                 if (! $account->mentorProfile || $account->isIntern()) {
                     return $back->withErrors(['account' => 'Hanya akun pembimbing BPS yang dapat dijadikan Super Admin atau dikembalikan menjadi pembimbing.']);
                 }
-                if ($data['action'] === 'promote' && $account->mentorProfile->interns()->whereIn('status', ['PENDING', 'ACTIVE'])->exists()) {
+                if ($data['action'] === 'promote' && $account->mentorProfile->interns()->activeNow()->exists()) {
                     return $back->withErrors(['account' => 'Pindahkan dulu peserta bimbingan aktif milik ' . $account->name . ' ke pembimbing lain sebelum menjadikannya Super Admin.']);
                 }
                 $account->update(['role' => $data['action'] === 'promote' ? 'SUPER_ADMIN' : 'MENTOR']);

@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AppSetting;
 use App\Models\Institution;
 use App\Models\InternProfile;
 use App\Models\Major;
-use App\Models\MentorProfile;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
@@ -50,10 +50,22 @@ class InternController extends Controller
             'email' => ['required', 'email', 'unique:users,email'],
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after:start_date'],
+            'mentor_id' => ['nullable', 'exists:mentor_profiles,id'],
         ]);
 
+        $willBeActive = Carbon::parse($data['end_date'])->gte(today());
         $defaultPassword = User::DEFAULT_PASSWORD;
-        DB::transaction(function () use ($data, $defaultPassword) {
+
+        $quotaError = DB::transaction(function () use ($data, $willBeActive, $defaultPassword): ?string {
+            if ($willBeActive) {
+                $setting = AppSetting::query()->whereKey('office_quota')->lockForUpdate()->first();
+                $officeQuota = max(1, (int) ($setting?->value ?? AppSetting::DEFAULT_OFFICE_QUOTA));
+                $activeCount = InternProfile::activeNow()->count();
+                if ($activeCount >= $officeQuota) {
+                    return 'Kuota kantor sudah penuh (terisi ' . $activeCount . ' dari ' . $officeQuota . ' kursi). Tambah kuota kantor terlebih dahulu jika ingin menerima peserta baru.';
+                }
+            }
+
             $internUser = User::create([
                 'name' => $data['name'],
                 'email' => $data['email'],
@@ -64,26 +76,33 @@ class InternController extends Controller
             ]);
             InternProfile::create([
                 'user_id' => $internUser->id,
+                'mentor_id' => $data['mentor_id'] ?? null,
                 'start_date' => $data['start_date'],
                 'end_date' => $data['end_date'],
                 'duration_days' => self::durationDays($data['start_date'], $data['end_date']),
-                'status' => 'PENDING',
+                'status' => $willBeActive ? 'ACTIVE' : 'COMPLETED',
             ]);
+
+            return null;
         });
 
+        if ($quotaError !== null) {
+            return back()->withErrors(['quota' => $quotaError]);
+        }
+
         return redirect()->route('dashboard', ['tab' => 'interns'])
-            ->with('status', 'Akun peserta "' . $data['name'] . '" dibuat dengan sandi default. Peserta wajib mengganti sandi dan melengkapi datanya saat pertama masuk.')
+            ->with('status', 'Peserta "' . $data['name'] . '" berhasil didaftarkan (Aktif). Peserta wajib mengganti sandi dan melengkapi biodata saat pertama masuk.')
             ->with('credential', ['name' => $data['name'], 'email' => $data['email'], 'password' => $defaultPassword]);
     }
 
-    /** Peserta melengkapi biodata wajib, data akademik, CV, dan surat pengajuan. */
+    /** Peserta melengkapi biodata wajib, data akademik, CV, dan surat pengajuan saat pertama masuk. */
     public function submitOnboarding(Request $request): RedirectResponse
     {
         /** @var User $user */
         $user = Auth::user();
         $intern = $user->isIntern() ? $user->internProfile : null;
         abort_unless($intern, 403);
-        abort_unless($intern->status === 'PENDING', 403, 'Data pendaftaran sudah diverifikasi admin dan tidak bisa diubah lagi.');
+        abort_unless($intern->submitted_at === null && ! $intern->is_locked, 403, 'Data pendaftaran Anda sudah dilengkapi.');
 
         $needsLetter = $intern->letters()->doesntExist();
         $needsDates = ! $intern->start_date || ! $intern->end_date;
@@ -143,46 +162,7 @@ class InternController extends Controller
         });
 
         return redirect()->route('dashboard', ['tab' => 'overview'])
-            ->with('status', 'Data pendaftaran terkirim. Kepala BPS / Bagian Umum akan memverifikasi dan menetapkan pembimbing Anda.');
-    }
-
-    /** Super Admin menetapkan periode final dan pembimbing; peserta resmi aktif. */
-    public function verifyIntern(Request $request, InternProfile $intern): RedirectResponse
-    {
-        abort_unless(Auth::user()->isSuperAdmin(), 403);
-        abort_unless($intern->status === 'PENDING', 422, 'Hanya peserta berstatus menunggu yang dapat diverifikasi.');
-
-        $data = $request->validate([
-            'start_date' => ['required', 'date'],
-            'end_date' => ['required', 'date', 'after:start_date'],
-            'mentor_id' => ['required', 'exists:mentor_profiles,id'],
-        ]);
-
-        $back = redirect()->route('dashboard', ['tab' => $request->input('redirect_tab', 'interns')]);
-        if (! $intern->nim_nisn || ! $intern->institution_id) {
-            return $back->withErrors(['verify' => $intern->user->name . ' belum melengkapi data pendaftarannya.']);
-        }
-
-        $error = DB::transaction(function () use ($data, $intern) {
-            $mentor = MentorProfile::with('user')->whereKey($data['mentor_id'])->lockForUpdate()->firstOrFail();
-            if ($err = $mentor->quotaError(1, $data['start_date'], $data['end_date'], $intern->id)) {
-                return $err;
-            }
-            $intern->update($data + [
-                'status' => 'ACTIVE',
-                'duration_days' => self::durationDays($data['start_date'], $data['end_date']),
-            ]);
-
-            return null;
-        });
-
-        if ($error) {
-            return $back->withErrors(['verify' => $error]);
-        }
-
-        $intern->refresh();
-
-        return $back->with('status', $intern->user->name . ' diverifikasi dan aktif magang ' . $intern->start_date->format('d M Y') . ' – ' . $intern->end_date->format('d M Y') . ' bersama ' . $intern->mentor->user->name . '.');
+            ->with('status', 'Biodata dan berkas pendaftaran berhasil disimpan. Seluruh menu magang kini dapat digunakan.');
     }
 
     public function updateInternStatus(Request $request, InternProfile $intern): RedirectResponse
@@ -190,32 +170,48 @@ class InternController extends Controller
         abort_unless(Auth::user()->isSuperAdmin(), 403);
 
         $data = $request->validate([
-            'status' => ['required', 'in:PENDING,ACTIVE,COMPLETED,CANCELLED'],
+            'status' => ['required', 'in:ACTIVE,COMPLETED'],
             'mentor_id' => ['nullable', 'exists:mentor_profiles,id'],
         ]);
 
-        if ($data['status'] === 'ACTIVE' && ! $intern->start_date) {
-            return back()->withErrors(['status' => 'Gunakan tombol Verifikasi agar periode magang ditetapkan dulu.']);
+        // Alumni yang tanggal selesainya sudah lewat tidak bisa diaktifkan lagi tanpa mengubah periode
+        if ($data['status'] === 'ACTIVE' && ! $request->has('mentor_id') && $intern->end_date && $intern->end_date->lt(today())) {
+            return back()->withErrors([
+                'status' => 'Periode magang ' . $intern->user->name . ' telah berakhir pada ' . $intern->end_date->format('d M Y') . ' sehingga tidak dapat diaktifkan kembali.',
+            ]);
         }
 
-        $error = DB::transaction(function () use ($request, $data, $intern) {
-            $updates = ['status' => $data['status']];
-            if ($request->has('mentor_id')) {
-                $updates['mentor_id'] = $data['mentor_id'] ?: null;
-                if ($updates['mentor_id'] && $updates['mentor_id'] !== $intern->mentor_id && in_array($data['status'], ['PENDING', 'ACTIVE'], true)) {
-                    $mentor = MentorProfile::with('user')->whereKey($updates['mentor_id'])->lockForUpdate()->firstOrFail();
-                    if ($err = $mentor->quotaError(1, $intern->start_date?->toDateString(), $intern->end_date?->toDateString(), $intern->id)) {
-                        return $err;
-                    }
+        $becomingActive = $data['status'] === 'ACTIVE'
+            && ! $intern->is_current
+            && (! $intern->end_date || $intern->end_date->gte(today()));
+
+        $updates = [];
+        if (! ($data['status'] === 'ACTIVE' && $intern->end_date && $intern->end_date->lt(today()))) {
+            $updates['status'] = $data['status'];
+        }
+        if ($request->has('mentor_id')) {
+            $updates['mentor_id'] = $data['mentor_id'] ?: null;
+        }
+
+        $quotaError = DB::transaction(function () use ($intern, $becomingActive, $updates): ?string {
+            if ($becomingActive) {
+                $setting = AppSetting::query()->whereKey('office_quota')->lockForUpdate()->first();
+                $officeQuota = max(1, (int) ($setting?->value ?? AppSetting::DEFAULT_OFFICE_QUOTA));
+                $activeCount = InternProfile::activeNow()->whereKeyNot($intern->id)->count();
+                if ($activeCount >= $officeQuota) {
+                    return 'Kuota kantor sudah penuh (terisi ' . $activeCount . ' dari ' . $officeQuota . ' kursi).';
                 }
             }
-            $intern->update($updates);
+
+            if ($updates !== []) {
+                $intern->update($updates);
+            }
 
             return null;
         });
 
-        if ($error) {
-            return back()->withErrors(['mentor' => $error]);
+        if ($quotaError !== null) {
+            return back()->withErrors(['quota' => $quotaError]);
         }
 
         return redirect()->route('dashboard', ['tab' => $request->input('redirect_tab', 'interns')])

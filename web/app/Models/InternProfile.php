@@ -97,38 +97,35 @@ class InternProfile extends Model
         return $this->belongsToMany(InternshipLetter::class, 'intern_letter');
     }
 
-    // Peserta yang belum mengisi periode (baru diundang) tetap dihitung aktif; yang tanggal selesainya lewat tidak
+    // Peserta aktif: berstatus ACTIVE dan tanggal selesai belum lewat
     public function getIsCurrentAttribute(): bool
     {
-        return in_array($this->status, ['PENDING', 'ACTIVE'], true) && (! $this->end_date || $this->end_date->gte(today()));
+        return $this->status === 'ACTIVE' && (! $this->end_date || $this->end_date->gte(today()));
     }
 
-    // Alumni atau dibatalkan tetap bisa login untuk melihat riwayat, tapi semua fitur ubah data dikunci
+    // Alumni tetap bisa login untuk membaca riwayat, tetapi seluruh aksi ubah data dikunci
     public function getIsLockedAttribute(): bool
     {
-        return in_array($this->status, ['COMPLETED', 'CANCELLED'], true)
-            || ($this->status === 'ACTIVE' && $this->end_date !== null && $this->end_date->lt(today()));
+        return ! $this->is_current;
     }
 
     public const STAGES = [
-        'invited' => 'Belum melengkapi data',
-        'verifying' => 'Menunggu verifikasi',
-        'upcoming' => 'Akan mulai',
-        'running' => 'Sedang magang',
+        'active' => 'Aktif',
         'alumni' => 'Alumni',
-        'cancelled' => 'Dibatalkan',
     ];
 
-    /** Tahap alur magang: diundang → melengkapi data → diverifikasi → magang → alumni. */
+    /** Status peserta hanya 2: Aktif atau Alumni. */
     public function getStageAttribute(): string
     {
-        return match (true) {
-            $this->status === 'CANCELLED' => 'cancelled',
-            $this->status === 'PENDING' => $this->submitted_at ? 'verifying' : 'invited',
-            ! $this->is_current => 'alumni',
-            (bool) $this->start_date?->gt(today()) => 'upcoming',
-            default => 'running',
-        };
+        return $this->is_current ? 'active' : 'alumni';
+    }
+
+    /** Scope peserta yang sedang aktif hari ini (digunakan hitung kuota kantor & distribusi fungsi). */
+    public function scopeActiveNow(Builder $query): Builder
+    {
+        return $query
+            ->where('status', 'ACTIVE')
+            ->where(fn (Builder $q) => $q->whereNull('end_date')->orWhereDate('end_date', '>=', today()));
     }
 
     /** Data untuk modal detail peserta (dipakai tab Ringkasan, Data Peserta, Kelompok Bimbingan). */
@@ -188,16 +185,5 @@ class InternProfile extends Model
     public function projects(): HasMany
     {
         return $this->hasMany(InternProject::class, 'intern_id')->latest('updated_at');
-    }
-
-    /**
-     * FR-DATA-03: Kuota irisan tanggal [A, B] -> status IN ('PENDING', 'ACTIVE') & start_date <= B AND end_date >= A
-     */
-    public function scopeOverlappingQuota(Builder $query, string $startA, string $endB): Builder
-    {
-        return $query
-            ->whereIn('status', ['PENDING', 'ACTIVE'])
-            ->whereDate('start_date', '<=', $endB)
-            ->whereDate('end_date', '>=', $startA);
     }
 }

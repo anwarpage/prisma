@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\AppSetting;
 use App\Models\Institution;
 use App\Models\InternProfile;
 use App\Models\InternProject;
@@ -46,6 +47,9 @@ class DatabaseSeeder extends Seeder
             Storage::disk('local')->put($pdfPath, $buildPdf($t, $sub));
         }
 
+        // 0. Kuota Kantor Global (diatur oleh Super Admin)
+        AppSetting::setOfficeQuota(20);
+
         // 1. Super Admin (Kepala BPS Kabupaten Banjar)
         User::updateOrCreate(
             ['email' => 'kepala.banjar@bps.go.id'],
@@ -72,7 +76,6 @@ class DatabaseSeeder extends Seeder
                 'bps_division' => 'IPDS',
                 'position' => 'Pranata Komputer Ahli Muda',
                 'last_education' => 'S2 Ilmu Komputer — Universitas Gadjah Mada',
-                'max_quota' => 4,
                 'expertise_tags' => ['Laravel', 'PostgreSQL', 'Data Science', 'Infrastruktur IT'],
             ],
             [
@@ -85,7 +88,6 @@ class DatabaseSeeder extends Seeder
                 'bps_division' => 'SOSIAL',
                 'position' => 'Statistisi Ahli Muda',
                 'last_education' => 'S2 Ilmu Ekonomi — Universitas Lambung Mangkurat',
-                'max_quota' => 4,
                 'expertise_tags' => ['Susenas', 'Statistika Sosial', 'Indeks Kemiskinan'],
             ],
             [
@@ -98,7 +100,6 @@ class DatabaseSeeder extends Seeder
                 'bps_division' => 'PRODUKSI',
                 'position' => 'Statistisi Ahli Pertama',
                 'last_education' => 'D4 Statistika — Politeknik Statistika STIS',
-                'max_quota' => 3,
                 'expertise_tags' => ['Survei Pertanian', 'KSA Padi', 'GIS Pemetaan'],
             ],
             [
@@ -111,7 +112,6 @@ class DatabaseSeeder extends Seeder
                 'bps_division' => 'DISTRIBUSI',
                 'position' => 'Statistisi Ahli Pertama',
                 'last_education' => 'S1 Ilmu Ekonomi — Universitas Lambung Mangkurat',
-                'max_quota' => 3,
                 'expertise_tags' => ['IHK & Inflasi', 'Statistik Harga', 'Perdagangan'],
             ],
             [
@@ -124,7 +124,6 @@ class DatabaseSeeder extends Seeder
                 'bps_division' => 'NERACA',
                 'position' => 'Statistisi Ahli Muda',
                 'last_education' => 'S2 Statistika — Institut Pertanian Bogor',
-                'max_quota' => 3,
                 'expertise_tags' => ['PDRB Kabupaten', 'Neraca Wilayah', 'Analisis Ekonomi'],
             ],
             [
@@ -137,7 +136,6 @@ class DatabaseSeeder extends Seeder
                 'bps_division' => 'UMUM',
                 'position' => 'Analis Pengelolaan Keuangan APBN Ahli Pertama',
                 'last_education' => 'S1 Administrasi Publik — Universitas Lambung Mangkurat',
-                'max_quota' => 3,
                 'expertise_tags' => ['Tata Usaha', 'Kearsipan Surat', 'Layanan Publik'],
             ],
         ];
@@ -163,7 +161,6 @@ class DatabaseSeeder extends Seeder
                     'bps_division' => $m['bps_division'],
                     'position' => $m['position'],
                     'last_education' => $m['last_education'],
-                    'max_quota' => $m['max_quota'],
                     'expertise_tags' => $m['expertise_tags'],
                     'profile_completed_at' => now(),
                 ]
@@ -425,7 +422,7 @@ class DatabaseSeeder extends Seeder
                 'project_title' => null,
                 'project_description' => null,
                 'project_url_or_file' => null,
-                'status' => 'PENDING',
+                'status' => 'ACTIVE',
             ],
         ];
 

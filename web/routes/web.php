@@ -27,7 +27,6 @@ Route::middleware(['auth', 'active', 'workflow'])->group(function () {
     Route::post('/dashboard/interns', [InternController::class, 'storeIntern'])->name('dashboard.interns.store');
     Route::patch('/dashboard/interns/{intern}/status', [InternController::class, 'updateInternStatus'])->name('dashboard.interns.status');
     Route::post('/dashboard/onboarding', [InternController::class, 'submitOnboarding'])->name('dashboard.onboarding');
-    Route::patch('/dashboard/interns/{intern}/verify', [InternController::class, 'verifyIntern'])->name('dashboard.interns.verify');
     Route::patch('/dashboard/interns/{intern}/metadata', [InternController::class, 'updateInternMetadata'])->name('dashboard.interns.metadata');
     Route::patch('/dashboard/interns/{intern}/project', [InternController::class, 'toggleInternProject'])->name('dashboard.interns.project');
 
@@ -54,5 +53,6 @@ Route::middleware(['auth', 'active', 'workflow'])->group(function () {
     Route::post('/dashboard/profile', [AccountController::class, 'updateProfile'])->name('dashboard.profile.update');
     Route::post('/dashboard/profile/credentials', [AccountController::class, 'updateCredentials'])->name('dashboard.credentials.update');
     Route::post('/dashboard/settings', [AccountController::class, 'updateSettings'])->name('dashboard.settings.update');
+    Route::patch('/dashboard/office-quota', [AccountController::class, 'updateOfficeQuota'])->name('dashboard.office-quota.update');
     Route::patch('/dashboard/accounts/{account}', [AccountController::class, 'updateAccount'])->name('dashboard.accounts.update');
 });

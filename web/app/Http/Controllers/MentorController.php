@@ -38,7 +38,6 @@ class MentorController extends Controller
 
             MentorProfile::create([
                 'user_id' => $mentorUser->id,
-                'max_quota' => 4,
             ]);
         });
 
@@ -62,7 +61,6 @@ class MentorController extends Controller
             'bps_division' => ['required', 'in:IPDS,SOSIAL,PRODUKSI,DISTRIBUSI,NERACA,UMUM'],
             'position' => ['required', 'string', 'max:120'],
             'last_education' => ['required', 'string', 'max:150'],
-            'max_quota' => ['nullable', 'integer', 'min:1', 'max:20'],
             'expertise_raw' => ['nullable', 'string', 'max:255'],
             'photo_file' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,avif', 'max:2048'],
         ]);
@@ -79,7 +77,6 @@ class MentorController extends Controller
                 'bps_division' => $data['bps_division'],
                 'position' => $data['position'],
                 'last_education' => $data['last_education'],
-                'max_quota' => $data['max_quota'] ?? $mentor->max_quota ?? 4,
                 'expertise_tags' => $tags ?: ['Pembinaan Magang', $data['bps_division']],
                 'profile_completed_at' => now(),
             ]);
@@ -99,27 +96,8 @@ class MentorController extends Controller
             'intern_ids.*' => ['required', 'exists:intern_profiles,id'],
         ]);
 
-        [$error, $count, $mentor] = DB::transaction(function () use ($data) {
-            $mentor = MentorProfile::with('user')->whereKey($data['mentor_id'])->lockForUpdate()->firstOrFail();
-            $targets = InternProfile::whereIn('id', $data['intern_ids'])->get();
-            $toAdd = $targets->filter(fn (InternProfile $i) => $i->is_current && $i->mentor_id !== $mentor->id);
-
-            if ($toAdd->isNotEmpty()) {
-                $minStart = $toAdd->pluck('start_date')->filter()->min()?->toDateString();
-                $maxEnd = $toAdd->pluck('end_date')->filter()->max()?->toDateString();
-                if ($err = $mentor->quotaError($toAdd->count(), $minStart, $maxEnd)) {
-                    return [$err, 0, $mentor];
-                }
-            }
-
-            $count = InternProfile::whereIn('id', $data['intern_ids'])->update(['mentor_id' => $mentor->id]);
-
-            return [null, $count, $mentor];
-        });
-
-        if ($error) {
-            return back()->withErrors(['mentor' => $error]);
-        }
+        $mentor = MentorProfile::with('user')->findOrFail($data['mentor_id']);
+        $count = InternProfile::whereIn('id', $data['intern_ids'])->update(['mentor_id' => $mentor->id]);
 
         return redirect()->route('dashboard', ['tab' => $request->input('redirect_tab', 'mentors')])
             ->with('status', $count . ' peserta magang berhasil dikelompokkan ke bimbingan ' . $mentor->user->name . ' (Fungsi ' . ($mentor->bps_division ?? '-') . ').');
