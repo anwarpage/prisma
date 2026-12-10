@@ -15,9 +15,9 @@
 <meta name="theme-color" content="#ffffff">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
 @env('local')
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 @endenv
 <style>
 :root {
@@ -27,9 +27,9 @@
   --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
   --r-sm: 8px; --t-small: 14px;
   --ease: cubic-bezier(.2, .8, .2, 1); --m-in: 150ms;
-  --font-display: "IBM Plex Serif", Georgia, "Times New Roman", serif;
-  --font-text: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --font-display: "Public Sans", system-ui, -apple-system, sans-serif;
+  --font-text: "Public Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 }
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; font: 400 16px/1.5 var(--font-text); background: #ffffff; color: var(--p-ink); -webkit-font-smoothing: antialiased; }
@@ -221,7 +221,7 @@ main > section.login-shell,
   font-size: clamp(28px, 1.2vw + 22px, 32px);
   line-height: 1.15;
   font-weight: 600;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
   color: var(--bps-navy);
   margin: 0 0 8px;
 }

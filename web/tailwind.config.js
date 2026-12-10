@@ -15,8 +15,8 @@ export default {
                 'bps-orange': '#F7941E',
             },
             fontFamily: {
-                sans: ['Plus Jakarta Sans', 'Geist', 'sans-serif'],
-                mono: ['JetBrains Mono', 'Geist Mono', 'monospace'],
+                sans: ['Public Sans', 'system-ui', 'sans-serif'],
+                mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
             },
         },
     },

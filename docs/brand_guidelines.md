@@ -52,19 +52,21 @@ Agar mata pengguna tidak lelah saat melihat tabel data peserta dan dokumen surat
 
 ## 3. Tipografi (Typography)
 
-Website modern instansi dan *dashboard* analitik membutuhkan *font* yang sangat jelas saat menampilkan huruf maupun deretan angka (seperti NIM, Nomor Surat, dan Skor AI).
+PRISMA menerapkan sistem **2 font** bergaya **Modern Gov + Modern SaaS** yang bersih, berwibawa, dan jernih pada tampilan data maupun angka statistik:
 
-* **Primary Font (UI & Body):** **`Plus Jakarta Sans`** atau **`Inter`** (via Google Fonts / Bunny Fonts di layout utama Blade `resources/views/layouts/app.blade.php` & konfigurasi tema Filament).
-  * *Alasan:* Sangat bersih, modern, gratis, dan memiliki keterbacaan tinggi di layar komputer kantor.
-* **Monospace Font (Khusus NIM, Nomor Surat, & Skor AI):** **`JetBrains Mono`** atau **`Geist Mono`**.
-  * *Alasan:* Memudahkan staf membedakan angka `0` dan huruf `O`, atau angka `1` dan huruf `l` pada NIM dan Nomor Surat Pengantar.
+* **Primary Font (Heading, UI, Body, & Angka KPI/Statistik):** **`Public Sans`** (via Google Fonts, bobot `400`, `500`, `600`, `700` + italic `400`).
+  * *Alasan:* Dikembangkan langsung oleh U.S. Web Design System (USWDS) untuk layanan publik dan data negara—netral, kredibel, dan bebas kesan template generik.
+  * *Aturan Heading:* Bobot `600` dengan *tight tracking* (`-0.028em` di dashboard, `-0.03em` hingga `-0.035em` di halaman publik & login).
+  * *Aturan Angka Statistik & KPI:* Memakai **`Public Sans`** dengan `font-variant-numeric: tabular-nums` agar angka enak dipandang dan sejajar vertikal di tabel maupun grafik.
+* **Monospace Font (Khusus Kode & Identitas Teknis):** **`JetBrains Mono`** (bobot `400`, `500`, `600`).
+  * *Alasan:* Digunakan secara selektif untuk **NIM, NIP, Nomor Surat, nomor telepon, kata sandi sementara, dan kode divisi/ekstensi file** agar karakter `0` vs `O` dan `1` vs `l` mudah dibedakan.
 
 ### Skala Ukuran Teks (Type Scale)
-* **Page Title (H1):** `24px` (`text-2xl`), `font-bold`, warna `slate-900` / `bps-navy`
-* **Section Title (H2):** `18px` (`text-lg`), `font-semibold`, warna `slate-800`
-* **Card Title (H3):** `16px` (`text-base`), `font-semibold`
-* **Body / Table Text:** `14px` (`text-sm`), `font-normal`, warna `slate-700`
-* **Badge / Caption:** `12px` (`text-xs`), `font-medium`
+* **Page Title (H1):** `21px–25px` di dashboard (`clamp(21px, 1vw + 17px, 25px)`), `font-semibold` (`600`), *tracking* `-0.028em`, warna `bps-navy`
+* **Section Title (H2):** `18px`, `font-semibold` (`600`), warna `bps-navy`
+* **Card Title (H3):** `15px–16px`, `font-semibold` (`600`)
+* **Body / Table Text:** `14px`–`16px`, `font-normal` (`400`), warna `slate-700` / `slate-900`
+* **Badge / Caption:** `12px`–`13px`, `font-medium` (`500`)
 
 ---
 
@@ -103,7 +105,7 @@ D:\prisma\
     ├── resources\
     │   ├── views\
     │   │   ├── layouts\
-    │   │   │   ├── guest.blade.php       <-- 3. Layout Public SaaS Landing Page & Login (Load Font Plus Jakarta Sans)
+    │   │   │   ├── guest.blade.php       <-- 3. Layout Public SaaS Landing Page & Login (Load Font Public Sans + JetBrains Mono)
     │   │   │   └── app.blade.php         <--    Layout Dashboard Multi-Role
     │   │   └── components\               <--    Komponen Blade reusable (Button, Badge, StatCard BPS)
     │   └── css\
