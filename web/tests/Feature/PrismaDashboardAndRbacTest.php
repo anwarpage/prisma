@@ -2,9 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Models\EvaluationAspect;
 use App\Models\InternProfile;
-use App\Models\Review;
+use App\Models\MentorFeedback;
+use App\Models\MonthlyEvaluation;
 use App\Models\User;
+use App\Services\EvaluationScheduleService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -100,40 +103,119 @@ class PrismaDashboardAndRbacTest extends TestCase
         $this->get('/dashboard?tab=interns')->assertOk()->assertSee('data-tab-search="interns"', false);
     }
 
-    public function test_mentor_review_isolation_and_blind_review_guard(): void
+    public function test_monthly_evaluation_isolation_questionnaire_snapshots_curriculum_limit_and_detail_page(): void
     {
         $superAdmin = User::where('email', 'kepala.banjar@bps.go.id')->firstOrFail();
         $mentorA = User::where('email', 'andi.ipds@bps.go.id')->firstOrFail();
         $mentorB = User::where('email', 'rina.sosial@bps.go.id')->firstOrFail();
+        $fauzil = User::where('email', 'fauzil.adhiem@mhs.ulm.ac.id')->firstOrFail();
+        $nadia = User::where('email', 'nadia.putri@mhs.ulm.ac.id')->firstOrFail();
 
-        $mentorAReviews = Review::visibleTo($mentorA)->get();
-        $mentorBReviews = Review::visibleTo($mentorB)->get();
-        $superReviews = Review::visibleTo($superAdmin)->get();
+        // 1. Isolasi evaluasi bulanan antar mentor
+        $mentorAEvals = MonthlyEvaluation::visibleTo($mentorA)->get();
+        $mentorBEvals = MonthlyEvaluation::visibleTo($mentorB)->get();
+        $superEvals = MonthlyEvaluation::visibleTo($superAdmin)->get();
 
-        // Mentor A must never see Mentor B's reviews
-        $this->assertTrue($mentorAReviews->every(fn (Review $r) => $r->mentor_id === $mentorA->mentorProfile->id));
-        $this->assertTrue($mentorBReviews->every(fn (Review $r) => $r->mentor_id === $mentorB->mentorProfile->id));
-        $this->assertGreaterThan($mentorAReviews->count(), $superReviews->count());
+        $this->assertTrue($mentorAEvals->every(fn (MonthlyEvaluation $e) => $e->mentor_id === $mentorA->mentorProfile->id));
+        $this->assertTrue($mentorBEvals->every(fn (MonthlyEvaluation $e) => $e->mentor_id === $mentorB->mentorProfile->id));
+        $this->assertGreaterThan($mentorAEvals->count(), $superEvals->count());
 
-        // Fauzil only submitted INTERN_TO_MENTOR (1 of 2), so Mentor A cannot read Fauzil's review yet (Blind Review Lock)
-        $fauzilIntern = InternProfile::whereHas('user', fn ($q) => $q->where('email', 'fauzil.adhiem@mhs.ulm.ac.id'))->firstOrFail();
-        $fauzilReview = Review::where('intern_id', $fauzilIntern->id)->where('direction', 'INTERN_TO_MENTOR')->firstOrFail();
+        // 2. Anti-retaliation umpan balik akhir: Nadia masih aktif -> tersegel untuk Mentor B, terbuka untuk Super Admin
+        $nadiaFeedback = MentorFeedback::where('intern_id', $nadia->internProfile->id)->firstOrFail();
+        $this->assertFalse($nadiaFeedback->isUnlockedFor($mentorB));
+        $this->assertTrue($nadiaFeedback->isUnlockedFor($superAdmin));
+        $this->assertTrue($nadiaFeedback->isUnlockedFor($nadia));
 
-        $this->assertFalse($fauzilReview->isUnlockedFor($mentorA));
-        $this->assertTrue($fauzilReview->isUnlockedFor($superAdmin));
+        // Alumni Rizky -> umpan balik akhir terbuka untuk mentornya (Budi)
+        $budi = User::where('email', 'budi.produksi@bps.go.id')->firstOrFail();
+        $rizky = User::where('email', 'rizky.pratama@poliban.ac.id')->firstOrFail();
+        $rizkyFeedback = MentorFeedback::where('intern_id', $rizky->internProfile->id)->firstOrFail();
+        $this->assertTrue($rizkyFeedback->isUnlockedFor($budi));
 
-        // Once Mentor A submits their review for Fauzil (Skala 1-10), both are unlocked!
-        $this->actingAs($mentorA)->post('/dashboard/reviews', [
-            'intern_id' => $fauzilIntern->id,
-            'score_1' => 10,
-            'score_2' => 9,
-            'score_3' => 10,
-            'comment_text' => 'Desain UI/UX PRISMA sangat rapi, ringan, dan sesuai Brand Guideline BPS.',
-        ])->assertRedirect(route('dashboard', ['tab' => 'reviews']));
+        // 3. Super Admin mengelola 8 aspek standar; Mentor tidak boleh menyentuh aspek global
+        $globalAspect = EvaluationAspect::global()->ordered()->firstOrFail();
+        $this->actingAs($mentorA)->patch(route('dashboard.evaluation-aspects.update', $globalAspect), ['name' => 'Hack'])->assertForbidden();
+        $this->actingAs($superAdmin)->post(route('dashboard.evaluation-aspects.store'), ['name' => 'Kepatuhan SOP Kantor'])->assertSessionHasNoErrors();
+        $this->assertSame(9, EvaluationAspect::global()->active()->count());
 
-        $this->assertTrue($fauzilReview->fresh()->isUnlockedFor($mentorA));
-        $mentorReviewForFauzil = Review::where('intern_id', $fauzilIntern->id)->where('direction', 'MENTOR_TO_INTERN')->firstOrFail();
-        $this->assertSame(10, $mentorReviewForFauzil->score_overall);
+        // 4. Mentor mengelola Capaian Kurikulum sendiri (maksimal 5 aktif); tidak boleh menyentuh milik mentor lain
+        $this->assertSame(2, EvaluationAspect::curriculumForMentor($mentorA->mentorProfile->id)->active()->count());
+        for ($i = 3; $i <= 5; $i++) {
+            $this->actingAs($mentorA)->post(route('dashboard.evaluation-aspects.store'), ['name' => "Kurikulum IPDS #{$i}"])->assertSessionHasNoErrors();
+        }
+        $this->assertSame(5, EvaluationAspect::curriculumForMentor($mentorA->mentorProfile->id)->active()->count());
+        // Aspek ke-6 harus ditolak
+        $this->actingAs($mentorA)->post(route('dashboard.evaluation-aspects.store'), ['name' => 'Kurikulum Keenam'])
+            ->assertSessionHasErrors('aspect');
+        $this->assertSame(5, EvaluationAspect::curriculumForMentor($mentorA->mentorProfile->id)->active()->count());
+
+        $mentorACurriculum = EvaluationAspect::curriculumForMentor($mentorA->mentorProfile->id)->firstOrFail();
+        $this->actingAs($mentorB)->delete(route('dashboard.evaluation-aspects.destroy', $mentorACurriculum))->assertForbidden();
+
+        // 5. Mentor A mengirim Evaluasi Bulanan Bulan 2 untuk Fauzil (skala SB/B/C/K)
+        $activeAspects = EvaluationAspect::global()->active()->ordered()->get()
+            ->concat(EvaluationAspect::curriculumForMentor($mentorA->mentorProfile->id)->active()->ordered()->get());
+        $grades = $activeAspects->mapWithKeys(fn (EvaluationAspect $a) => [$a->id => 'SB'])->all();
+
+        // Mentor lain & Super Admin tidak boleh menilai Fauzil
+        $this->actingAs($mentorB)->post(route('dashboard.evaluations.monthly.store', ['intern' => $fauzil->internProfile, 'period' => 2]), [
+            'grades' => $grades,
+            'comment_text' => 'Percobaan lintas mentor harus ditolak',
+        ])->assertForbidden();
+        $this->actingAs($superAdmin)->post(route('dashboard.evaluations.monthly.store', ['intern' => $fauzil->internProfile, 'period' => 2]), [
+            'grades' => $grades,
+            'comment_text' => 'Super admin tidak menilai langsung',
+        ])->assertForbidden();
+
+        // Mentor A sukses menilai Bulan 2 Fauzil
+        $this->actingAs($mentorA)->post(route('dashboard.evaluations.monthly.store', ['intern' => $fauzil->internProfile, 'period' => 2]), [
+            'grades' => $grades,
+            'comment_text' => 'Desain UI/UX PRISMA sangat rapi, konsisten dengan identitas visual BPS, dan tuntas tepat waktu.',
+        ])->assertRedirect(route('dashboard.interns.show', ['intern' => $fauzil->internProfile, 'section' => 'evaluations', 'period' => 2]));
+
+        $evalMonth2 = MonthlyEvaluation::where('intern_id', $fauzil->internProfile->id)->where('period_number', 2)->with('scores')->firstOrFail();
+        $this->assertSame('SB', $evalMonth2->grade_summary);
+        $this->assertSame(4.0, $evalMonth2->score_avg);
+        $this->assertCount($activeAspects->count(), $evalMonth2->scores);
+
+        // Snapshot immutability: menghapus aspek kurikulum tidak merusak histori penilaian Bulan 2
+        $originalName = $mentorACurriculum->name;
+        $this->actingAs($mentorA)->delete(route('dashboard.evaluation-aspects.destroy', $mentorACurriculum))->assertSessionHasNoErrors();
+        $this->assertTrue($evalMonth2->fresh()->scores->contains('aspect_name_snapshot', $originalName));
+
+        // 6. Halaman Detail Peserta dedicated: Super Admin, Mentor pemilik, & Intern pemilik bisa akses; Intern lain 403; Mentor lain tidak melihat evaluasi
+        $this->actingAs($superAdmin)->get(route('dashboard.interns.show', ['intern' => $fauzil->internProfile, 'section' => 'evaluations']))
+            ->assertOk()
+            ->assertSee('Evaluasi Bulanan')
+            ->assertSee($originalName);
+        $this->actingAs($fauzil)->get(route('dashboard.interns.show', ['intern' => $fauzil->internProfile, 'section' => 'evaluations']))
+            ->assertOk()
+            ->assertSee('Desain UI/UX PRISMA sangat rapi');
+        $this->actingAs($nadia)->get(route('dashboard.interns.show', $fauzil->internProfile))->assertForbidden();
+        $this->actingAs($mentorB)->get(route('dashboard.interns.show', ['intern' => $fauzil->internProfile, 'section' => 'evaluations']))
+            ->assertOk()
+            ->assertDontSee('Desain UI/UX PRISMA sangat rapi');
+
+        // 7. Edge case siklus tanggal masuk: 31 Jan -> 30 Apr menghasilkan 3 periode aman tanpa overflow Februari
+        $edgeIntern = new InternProfile(['start_date' => '2026-01-31', 'end_date' => '2026-04-30']);
+        $edgePeriods = EvaluationScheduleService::periodsFor($edgeIntern, \Carbon\Carbon::parse('2026-03-10'));
+        $this->assertCount(3, $edgePeriods);
+        $this->assertSame('2026-01-31', $edgePeriods[0]['period_start']->toDateString());
+        $this->assertSame('2026-02-27', $edgePeriods[0]['period_end']->toDateString());
+        $this->assertSame('2026-04-30', $edgePeriods[2]['period_end']->toDateString());
+        $this->assertSame('OVERDUE', $edgePeriods[0]['status']);
+        $this->assertSame('UPCOMING', $edgePeriods[1]['status']);
+
+        // 8. Seluruh sub-tampilan tab Evaluasi untuk semua peran ter-render bersih (HTTP 200)
+        foreach (['evaluations', 'feedbacks', 'aspects'] as $v) {
+            $this->actingAs($superAdmin)->get("/dashboard?tab=reviews&view={$v}")->assertOk();
+        }
+        foreach (['queue', 'history', 'curriculum', 'feedbacks'] as $v) {
+            $this->actingAs($mentorA)->get("/dashboard?tab=reviews&view={$v}")->assertOk();
+        }
+        foreach (['monthly', 'feedback'] as $v) {
+            $this->actingAs($fauzil)->get("/dashboard?tab=reviews&view={$v}")->assertOk();
+        }
     }
 
     public function test_intern_metadata_and_10_point_scale_validation(): void
@@ -476,5 +558,90 @@ class PrismaDashboardAndRbacTest extends TestCase
         // Pembimbing & peserta tidak melihat blok analitik kantor tersebut
         $this->actingAs($mentor)->get('/dashboard')->assertOk()->assertDontSee('id="distAnalyticsSection"', false);
         $this->actingAs($intern)->get('/dashboard')->assertOk()->assertDontSee('id="distAnalyticsSection"', false);
+    }
+
+    public function test_dashboard_action_dropdown_menus_render_across_tabs_and_roles(): void
+    {
+        $admin = User::where('email', 'kepala.banjar@bps.go.id')->firstOrFail();
+        $mentor = User::where('email', 'andi.ipds@bps.go.id')->firstOrFail();
+        $intern = User::where('email', 'kaspul.anwar@mhs.ulm.ac.id')->firstOrFail();
+
+        // Super Admin: tab pengguna, arsip, proyek, peserta, mentor, aspek evaluasi
+        foreach (['users', 'archives', 'projects', 'interns', 'mentors'] as $tab) {
+            $this->actingAs($admin)->get('/dashboard?tab=' . $tab)
+                ->assertOk()
+                ->assertSee('data-action-menu', false)
+                ->assertSee('data-action-popover', false)
+                ->assertSee('db-action-item__label', false);
+        }
+        $this->actingAs($admin)->get('/dashboard?tab=reviews&view=aspects')
+            ->assertOk()
+            ->assertSee('data-action-menu', false);
+
+        // Pembimbing BPS: tab arsip, proyek, peserta, kurikulum
+        foreach (['archives', 'projects', 'interns', 'mentors'] as $tab) {
+            $this->actingAs($mentor)->get('/dashboard?tab=' . $tab)
+                ->assertOk()
+                ->assertSee('data-action-menu', false);
+        }
+        $this->actingAs($mentor)->get('/dashboard?tab=reviews&view=curriculum')
+            ->assertOk()
+            ->assertSee('data-action-menu', false);
+
+        // Peserta Magang: tab arsip & proyek akhir
+        foreach (['archives', 'projects'] as $tab) {
+            $this->actingAs($intern)->get('/dashboard?tab=' . $tab)
+                ->assertOk()
+                ->assertSee('data-action-menu', false);
+        }
+    }
+
+    public function test_dashboard_app_shell_partial_navigation_and_fast_due_eval_work_for_all_roles(): void
+    {
+        $admin = User::where('email', 'kepala.banjar@bps.go.id')->firstOrFail();
+        $mentor = User::where('email', 'andi.ipds@bps.go.id')->firstOrFail();
+        $intern = User::where('email', 'kaspul.anwar@mhs.ulm.ac.id')->firstOrFail();
+
+        // Full dashboard contains app-shell hooks, progress bar, and skeleton/prefetch engine
+        $this->actingAs($admin)->get('/dashboard')
+            ->assertOk()
+            ->assertSee('id="dbNavProgress"', false)
+            ->assertSee('id="dbMainContainer"', false)
+            ->assertSee('id="dbTabModals"', false)
+            ->assertSee('function navigateDashboard(', false)
+            ->assertSee('function buildSkeletonHtml(', false)
+            ->assertSee('function schedulePrefetch(', false);
+
+        // Partial navigation returns only fragment slots (no full HTML document shell)
+        foreach (['overview', 'interns', 'archives', 'projects', 'institutions', 'users', 'mentors', 'reviews', 'settings'] as $tab) {
+            $res = $this->actingAs($admin)
+                ->withHeader('X-Prisma-Partial', '1')
+                ->get('/dashboard?tab=' . $tab);
+
+            $res->assertOk()
+                ->assertSee('data-prisma-partial="1"', false)
+                ->assertSee('data-tab="' . $tab . '"', false)
+                ->assertSee('data-prisma-slot="main"', false)
+                ->assertSee('data-prisma-slot="modals"', false)
+                ->assertDontSee('<!doctype html>', false);
+        }
+
+        // Partial navigation also works on dedicated intern detail page and for Mentor & Intern roles
+        $internProfile = $intern->internProfile()->firstOrFail();
+        $this->actingAs($mentor)
+            ->withHeader('X-Prisma-Partial', '1')
+            ->get(route('dashboard.interns.show', $internProfile))
+            ->assertOk()
+            ->assertSee('data-prisma-partial="1"', false)
+            ->assertSee('data-tab="intern-detail"', false)
+            ->assertDontSee('<!doctype html>', false);
+
+        $this->actingAs($intern)
+            ->withHeader('X-Prisma-Partial', '1')
+            ->get('/dashboard?tab=reviews')
+            ->assertOk()
+            ->assertSee('data-prisma-partial="1"', false)
+            ->assertSee('data-tab="reviews"', false)
+            ->assertDontSee('<!doctype html>', false);
     }
 }

@@ -36,9 +36,22 @@ class MentorProfile extends Model
         return $this->hasMany(InternProfile::class, 'mentor_id');
     }
 
-    public function reviews(): HasMany
+    public function monthlyEvaluations(): HasMany
     {
-        return $this->hasMany(Review::class, 'mentor_id');
+        return $this->hasMany(MonthlyEvaluation::class, 'mentor_id');
+    }
+
+    public function mentorFeedbacks(): HasMany
+    {
+        return $this->hasMany(MentorFeedback::class, 'mentor_id');
+    }
+
+    public function curriculumAspects(): HasMany
+    {
+        return $this->hasMany(EvaluationAspect::class, 'mentor_id')
+            ->where('scope', EvaluationAspect::SCOPE_CURRICULUM)
+            ->orderBy('sort_order')
+            ->orderBy('id');
     }
 
     /** Validasi bahwa mentor_id merujuk ke akun pembimbing aktif (bukan Super Admin promosi atau nonaktif). */

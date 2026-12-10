@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class InternProfile extends Model
 {
@@ -167,6 +168,7 @@ class InternProfile extends Model
                 'download_url' => $archive('download', 'letter', $l->id),
             ])->values(),
             'update_url' => route('dashboard.interns.metadata', $this),
+            'detail_url' => route('dashboard.interns.show', $this),
             'redirect_tab' => $redirectTab,
             'can_edit' => $canEdit,
         ];
@@ -177,9 +179,14 @@ class InternProfile extends Model
         return $this->belongsTo(MentorProfile::class, 'mentor_id');
     }
 
-    public function reviews(): HasMany
+    public function monthlyEvaluations(): HasMany
     {
-        return $this->hasMany(Review::class, 'intern_id');
+        return $this->hasMany(MonthlyEvaluation::class, 'intern_id')->orderBy('period_number');
+    }
+
+    public function mentorFeedback(): HasOne
+    {
+        return $this->hasOne(MentorFeedback::class, 'intern_id');
     }
 
     public function projects(): HasMany

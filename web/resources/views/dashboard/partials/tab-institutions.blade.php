@@ -41,7 +41,7 @@
                   @endif
                 </td>
                 <td><span class="ui-chip">{{ $inst->type }}</span></td>
-                <td style="font-family:var(--font-mono);font-variant-numeric:tabular-nums;">
+                <td style="font-variant-numeric:tabular-nums;font-weight:500;">
                   {{ $inst->interns_count }} <span style="color:var(--u-muted);font-size:11px;">({{ $inst->active_interns_count }} aktif)</span>
                 </td>
               </tr>
@@ -78,7 +78,7 @@
                   @endif
                 </td>
                 <td><span class="ui-chip">{{ $major->category }}</span></td>
-                <td style="font-family:var(--font-mono);font-variant-numeric:tabular-nums;">
+                <td style="font-variant-numeric:tabular-nums;font-weight:500;">
                   {{ $major->interns_count }}
                 </td>
               </tr>

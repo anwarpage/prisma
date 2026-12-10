@@ -183,36 +183,72 @@
           </div>
         </div>
 
+        @php
+          $hasProjectLinks = (bool) ($proj->repo_url || $proj->demo_url || $proj->document_path);
+          $hasProjectMenu = $hasProjectLinks || $payload['can_manage'];
+        @endphp
         <div class="db-item-card__foot">
           <div class="db-item-card__actions">
-            @if ($proj->repo_url)
-              <a href="{{ $proj->repo_url }}" target="_blank" rel="noopener noreferrer" class="db-btn db-btn--sm">Repo</a>
-            @endif
-            @if ($proj->demo_url)
-              <a href="{{ $proj->demo_url }}" target="_blank" rel="noopener noreferrer" class="db-btn db-btn--sm">Demo</a>
-            @endif
-            @if ($proj->document_path)
-              <button
-                type="button"
-                onclick="openPdfPreview('{{ route('dashboard.archives.preview', ['type' => 'project', 'id' => $proj->id]) }}', 'Laporan — {{ addslashes($proj->title) }}', '{{ route('dashboard.archives.download', ['type' => 'project', 'id' => $proj->id]) }}')"
-                class="db-btn db-btn--sm"
-              >PDF</button>
-            @endif
+            <button type="button" onclick="openProjectDetailModal({{ Js::from($payload) }})" class="db-btn db-btn--sm {{ $payload['can_review'] && $proj->status !== 'APPROVED' ? 'db-btn--primary' : '' }}">
+              {{ $payload['can_review'] ? 'Tinjau Proyek' : 'Lihat Detail' }}
+            </button>
           </div>
 
-          <div class="db-item-card__actions">
-            <button type="button" onclick="openProjectDetailModal({{ Js::from($payload) }})" class="db-btn db-btn--sm {{ $payload['can_review'] && $proj->status !== 'APPROVED' ? 'db-btn--primary' : '' }}">
-              {{ $payload['can_review'] ? 'Tinjau' : 'Detail' }}
-            </button>
-            @if ($payload['can_manage'])
-              <button type="button" onclick="openProjectFormModal({{ Js::from($payload) }})" class="db-btn db-btn--sm">Edit</button>
-              <form action="{{ route('dashboard.projects.destroy', $proj) }}" method="POST" style="display:inline;" onsubmit="return openConfirmModal(this, 'Hapus proyek &quot;{{ addslashes($proj->title) }}&quot;? Tindakan ini tidak dapat dibatalkan.', true)">
-                @csrf
-                @method('DELETE')
-                <button type="submit" class="db-btn db-btn--sm db-btn--danger">Hapus</button>
-              </form>
-            @endif
-          </div>
+          @if ($hasProjectMenu)
+            <div class="db-item-card__actions">
+              <x-db.action-menu label="Aksi" :aria-label="'Aksi proyek ' . $proj->title" width="252px">
+                @if ($proj->repo_url)
+                  <x-db.action-item
+                    :href="$proj->repo_url"
+                    :external="true"
+                    icon="code-bracket"
+                    label="Buka Repositori"
+                    description="Lihat kode sumber proyek di tab baru"
+                  />
+                @endif
+                @if ($proj->demo_url)
+                  <x-db.action-item
+                    :href="$proj->demo_url"
+                    :external="true"
+                    icon="arrow-top-right-on-square"
+                    label="Buka Demo"
+                    description="Lihat pratinjau langsung aplikasi"
+                  />
+                @endif
+                @if ($proj->document_path)
+                  <x-db.action-item
+                    :img="asset('assets/icons/pdf.svg')"
+                    label="Laporan PDF"
+                    description="Pratinjau & unduh dokumen laporan"
+                    onclick="openPdfPreview('{{ route('dashboard.archives.preview', ['type' => 'project', 'id' => $proj->id]) }}', 'Laporan — {{ addslashes($proj->title) }}', '{{ route('dashboard.archives.download', ['type' => 'project', 'id' => $proj->id]) }}')"
+                  />
+                @endif
+                @if ($hasProjectLinks && $payload['can_manage'])
+                  <x-db.action-divider />
+                @endif
+                @if ($payload['can_manage'])
+                  <x-db.action-item
+                    icon="pencil-square"
+                    label="Edit Proyek"
+                    description="Perbarui judul, deskripsi, atau lampiran"
+                    onclick="openProjectFormModal({{ Js::from($payload) }})"
+                  />
+                  <x-db.action-divider />
+                  <form action="{{ route('dashboard.projects.destroy', $proj) }}" method="POST" onsubmit="return openConfirmModal(this, 'Hapus proyek &quot;{{ addslashes($proj->title) }}&quot;? Tindakan ini tidak dapat dibatalkan.', true)">
+                    @csrf
+                    @method('DELETE')
+                    <x-db.action-item
+                      type="submit"
+                      icon="trash"
+                      label="Hapus Proyek"
+                      description="Tindakan ini tidak dapat dibatalkan"
+                      :danger="true"
+                    />
+                  </form>
+                @endif
+              </x-db.action-menu>
+            </div>
+          @endif
         </div>
       </article>
     @empty
@@ -306,17 +342,31 @@
                 @endif
               </td>
               <td style="text-align:right;white-space:nowrap;">
-                <div style="display:inline-flex;gap:6px;">
+                <div style="display:inline-flex;align-items:center;gap:6px;">
                   <button type="button" onclick="openProjectDetailModal({{ Js::from($payload) }})" class="db-btn db-btn--sm {{ $payload['can_review'] && $proj->status !== 'APPROVED' ? 'db-btn--primary' : '' }}">
                     {{ $payload['can_review'] ? 'Tinjau' : 'Detail' }}
                   </button>
                   @if ($payload['can_manage'])
-                    <button type="button" onclick="openProjectFormModal({{ Js::from($payload) }})" class="db-btn db-btn--sm">Edit</button>
-                    <form action="{{ route('dashboard.projects.destroy', $proj) }}" method="POST" style="display:inline;" onsubmit="return openConfirmModal(this, 'Hapus proyek &quot;{{ addslashes($proj->title) }}&quot;? Tindakan ini tidak dapat dibatalkan.', true)">
-                      @csrf
-                      @method('DELETE')
-                      <button type="submit" class="db-btn db-btn--sm db-btn--danger">Hapus</button>
-                    </form>
+                    <x-db.action-menu :compact="true" :aria-label="'Aksi proyek ' . $proj->title" width="248px">
+                      <x-db.action-item
+                        icon="pencil-square"
+                        label="Edit Proyek"
+                        description="Perbarui judul, deskripsi, atau lampiran"
+                        onclick="openProjectFormModal({{ Js::from($payload) }})"
+                      />
+                      <x-db.action-divider />
+                      <form action="{{ route('dashboard.projects.destroy', $proj) }}" method="POST" onsubmit="return openConfirmModal(this, 'Hapus proyek &quot;{{ addslashes($proj->title) }}&quot;? Tindakan ini tidak dapat dibatalkan.', true)">
+                        @csrf
+                        @method('DELETE')
+                        <x-db.action-item
+                          type="submit"
+                          icon="trash"
+                          label="Hapus Proyek"
+                          description="Tindakan ini tidak dapat dibatalkan"
+                          :danger="true"
+                        />
+                      </form>
+                    </x-db.action-menu>
                   @endif
                 </div>
               </td>

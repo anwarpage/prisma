@@ -220,6 +220,11 @@ class InternController extends Controller
             return back()->withErrors(['quota' => $quotaError]);
         }
 
+        if ($request->input('redirect_to') === 'intern-detail') {
+            return redirect()->route('dashboard.interns.show', ['intern' => $intern, 'section' => 'profile'])
+                ->with('status', 'Data penempatan peserta ' . $intern->user->name . ' berhasil diperbarui.');
+        }
+
         return redirect()->route('dashboard', ['tab' => $request->input('redirect_tab', 'interns')])
             ->with('status', 'Data penempatan peserta ' . $intern->user->name . ' berhasil diperbarui.');
     }
@@ -252,6 +257,11 @@ class InternController extends Controller
         }
         if (isset($updates['cv_file_path']) && $oldCv && str_starts_with($oldCv, 'private/pdfs/') && $oldCv !== $updates['cv_file_path']) {
             Storage::disk('local')->delete($oldCv);
+        }
+
+        if ($request->input('redirect_to') === 'intern-detail') {
+            return redirect()->route('dashboard.interns.show', ['intern' => $intern, 'section' => 'profile'])
+                ->with('status', 'Biodata & metadata peserta "' . $intern->user->name . '" berhasil diperbarui.');
         }
 
         return redirect()->route('dashboard', ['tab' => $request->input('redirect_tab', 'interns')])

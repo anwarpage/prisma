@@ -263,7 +263,7 @@
     border: 1px solid var(--u-line);
     background: var(--p-surface);
     color: var(--u-ink);
-    font: 500 12.5px/1 var(--font-mono);
+    font: 500 12.5px/1 var(--font-text);
     font-variant-numeric: tabular-nums;
     cursor: pointer;
     transition: background 120ms var(--ease), border-color 120ms var(--ease), color 120ms var(--ease);
@@ -326,7 +326,6 @@
   .dist-range-btn__v {
     font-size: 12px;
     font-weight: 600;
-    font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
     color: var(--p-heading);
     white-space: nowrap;
@@ -438,7 +437,7 @@
     border-radius: 6px;
     background: transparent;
     color: var(--u-ink);
-    font: 500 11.5px/1 var(--font-mono);
+    font: 500 11.5px/1 var(--font-text);
     font-variant-numeric: tabular-nums;
     cursor: pointer;
     position: relative;
@@ -709,8 +708,7 @@
   }
 
   .dist-row__val {
-    font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     color: var(--u-muted);
@@ -737,8 +735,7 @@
     position: absolute;
     top: 4px;
     transform: translateX(-50%);
-    font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: 11px;
     color: var(--u-faint);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -799,8 +796,8 @@
     margin-bottom: 4px;
   }
   .dist-tip__stat {
-    font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: 12px;
+    font-weight: 500;
     color: var(--u-ink);
     font-variant-numeric: tabular-nums;
   }
@@ -1214,20 +1211,22 @@
     btn.addEventListener('click', () => closeAllPopovers(true));
   });
 
+  const tabSig = window.__prismaTabSignal ? { signal: window.__prismaTabSignal } : undefined;
+
   document.addEventListener('pointerdown', e => {
     if (!openPop) return;
     const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
     if (path.includes(openPop.panel) || path.includes(openPop.trigger)) return;
     if (openPop.panel.contains(e.target) || openPop.trigger.contains(e.target)) return;
     closeAllPopovers(false);
-  });
+  }, tabSig);
 
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && openPop) {
       e.stopPropagation();
       closeAllPopovers(true);
     }
-  });
+  }, tabSig);
 
   const fmtDateId = iso => {
     if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso || '-';
@@ -1718,16 +1717,16 @@
     // Ukur lebar kolom label & nilai secara presisi agar tidak ada ruang kosong berlebih
     let maxLabelW = 0;
     for (const row of agg.rows) {
-      ctx.font = (row.isOther ? 'italic 500' : '500') + ' 13px "IBM Plex Sans", system-ui, sans-serif';
+      ctx.font = (row.isOther ? 'italic 500' : '500') + ' 13px "Public Sans", system-ui, sans-serif';
       maxLabelW = Math.max(maxLabelW, ctx.measureText(row.label).width);
     }
     const labelColW = Math.min(280, Math.max(120, Math.ceil(maxLabelW) + 4));
 
     let maxValW = 0;
     for (const row of agg.rows) {
-      ctx.font = '700 13px "IBM Plex Mono", ui-monospace, monospace';
+      ctx.font = '600 13px "Public Sans", system-ui, sans-serif';
       const cw = ctx.measureText(String(row.count)).width;
-      ctx.font = '400 12px "IBM Plex Mono", ui-monospace, monospace';
+      ctx.font = '400 12px "Public Sans", system-ui, sans-serif';
       const pw = ctx.measureText(`(${fmtPct(row.count, agg.totalInterns)})`).width;
       maxValW = Math.max(maxValW, cw + 6 + pw);
     }
@@ -1742,7 +1741,7 @@
     const axisH = 40;
 
     // Pastikan lebar gambar cukup untuk memuat judul utuh tanpa terpotong
-    ctx.font = '700 16.5px "IBM Plex Sans", system-ui, sans-serif';
+    ctx.font = '600 16.5px "Public Sans", system-ui, sans-serif';
     const titleW = ctx.measureText(cfg.exportTitle).width;
     const basePlotW = 460;
     const plotX = padX + labelColW + labelGap;
@@ -1770,11 +1769,11 @@
     // Judul diagram + keterangan periode singkat (tanpa bingkai)
     ctx.textAlign = 'center';
     ctx.fillStyle = '#003366';
-    ctx.font = '700 16.5px "IBM Plex Sans", system-ui, sans-serif';
+    ctx.font = '600 16.5px "Public Sans", system-ui, sans-serif';
     ctx.fillText(cfg.exportTitle, W / 2, padTop + 10);
 
     ctx.fillStyle = '#64748b';
-    ctx.font = '400 12px "IBM Plex Sans", system-ui, sans-serif';
+    ctx.font = '400 12px "Public Sans", system-ui, sans-serif';
     ctx.fillText(`${period.exportLabel} · ${agg.totalInterns} peserta`, W / 2, padTop + 31);
 
     // 1. Gridlines vertikal & sumbu X
@@ -1795,7 +1794,7 @@
       ctx.restore();
 
       ctx.fillStyle = '#64748b';
-      ctx.font = '500 11.5px "IBM Plex Mono", ui-monospace, monospace';
+      ctx.font = '500 11.5px "Public Sans", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(String(t), x, plotBottom + 17);
     }
@@ -1808,7 +1807,7 @@
     ctx.stroke();
 
     ctx.fillStyle = '#64748b';
-    ctx.font = '500 11px "IBM Plex Sans", system-ui, sans-serif';
+    ctx.font = '500 11px "Public Sans", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('Jumlah Peserta (orang)', plotX + plotW / 2, plotBottom + 34);
 
@@ -1817,7 +1816,7 @@
       const cy = plotTop + idx * rowH + rowH / 2;
 
       ctx.fillStyle = row.isOther ? '#64748b' : '#0f172a';
-      ctx.font = (row.isOther ? 'italic 500' : '500') + ' 13px "IBM Plex Sans", system-ui, sans-serif';
+      ctx.font = (row.isOther ? 'italic 500' : '500') + ' 13px "Public Sans", system-ui, sans-serif';
       ctx.textAlign = 'right';
       const lines = wrapLabelLines(ctx, row.label, labelColW, 2);
       if (lines.length === 1) {
@@ -1837,12 +1836,12 @@
       const pctText = `(${fmtPct(row.count, agg.totalInterns)})`;
       ctx.textAlign = 'left';
       ctx.fillStyle = '#003366';
-      ctx.font = '700 13px "IBM Plex Mono", ui-monospace, monospace';
+      ctx.font = '600 13px "Public Sans", system-ui, sans-serif';
       ctx.fillText(countText, valX, cy);
       const countW = ctx.measureText(countText).width;
 
       ctx.fillStyle = '#475569';
-      ctx.font = '400 12px "IBM Plex Mono", ui-monospace, monospace';
+      ctx.font = '400 12px "Public Sans", system-ui, sans-serif';
       ctx.fillText(pctText, valX + countW + 6, cy);
     });
 
@@ -1975,7 +1974,7 @@
     });
   });
 
-  window.addEventListener('scroll', hideTip, true);
+  window.addEventListener('scroll', hideTip, window.__prismaTabSignal ? { capture: true, signal: window.__prismaTabSignal } : true);
 
   for (const key of chartKeys) renderChart(key);
 })();

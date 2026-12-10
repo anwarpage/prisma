@@ -45,7 +45,7 @@
             <th>Peran</th>
             <th>Keterangan</th>
             <th>Status</th>
-            <th>Tindakan</th>
+            <th style="text-align:right;">Tindakan</th>
           </tr>
         </thead>
         <tbody>
@@ -85,23 +85,70 @@
                   <span class="ui-chip ui-chip--warn"><span class="ui-dot"></span>Nonaktif</span>
                 @endif
               </td>
-              <td>
+              <td style="text-align:right;white-space:nowrap;">
                 @unless ($acc->is($user))
-                  <form action="{{ route('dashboard.accounts.update', $acc) }}" method="POST" style="display:flex;flex-wrap:wrap;gap:6px;">
-                    @csrf
-                    @method('PATCH')
-                    @if ($acc->mentorProfile && $acc->isMentor())
-                      <button type="submit" name="action" value="promote" class="db-btn db-btn--sm" data-confirm="Jadikan {{ $acc->name }} Super Admin? Ia akan mendapat akses penuh ke seluruh data dan pengaturan." onclick="return openConfirmModal(this, this.dataset.confirm, false)">Jadikan Super Admin</button>
-                    @elseif ($acc->mentorProfile && $acc->isSuperAdmin())
-                      <button type="submit" name="action" value="demote" class="db-btn db-btn--sm" data-confirm="Kembalikan {{ $acc->name }} menjadi Pembimbing?" onclick="return openConfirmModal(this, this.dataset.confirm, false)">Jadikan Pembimbing</button>
-                    @endif
-                    <button type="submit" name="action" value="reset_password" class="db-btn db-btn--sm" data-confirm="Reset kata sandi {{ $acc->name }}? Kata sandi lama langsung tidak berlaku." onclick="return openConfirmModal(this, this.dataset.confirm, false)">Reset Sandi</button>
-                    @if ($acc->is_active)
-                      <button type="submit" name="action" value="deactivate" class="db-btn db-btn--danger db-btn--sm" data-confirm="Nonaktifkan akun {{ $acc->name }}? Ia tidak akan bisa masuk sampai diaktifkan kembali." onclick="return openConfirmModal(this, this.dataset.confirm, true)">Nonaktifkan</button>
-                    @else
-                      <button type="submit" name="action" value="activate" class="db-btn db-btn--sm">Aktifkan</button>
-                    @endif
-                  </form>
+                  <x-db.action-menu label="Aksi" :aria-label="'Aksi untuk ' . $acc->name" width="256px">
+                    <form action="{{ route('dashboard.accounts.update', $acc) }}" method="POST">
+                      @csrf
+                      @method('PATCH')
+                      @if ($acc->mentorProfile && $acc->isMentor())
+                        <x-db.action-item
+                          type="submit"
+                          name="action"
+                          value="promote"
+                          icon="shield-check"
+                          label="Jadikan Super Admin"
+                          description="Berikan akses penuh kelola sistem"
+                          :data-confirm="'Jadikan ' . $acc->name . ' Super Admin? Ia akan mendapat akses penuh ke seluruh data dan pengaturan.'"
+                          onclick="return openConfirmModal(this, this.dataset.confirm, false)"
+                        />
+                      @elseif ($acc->mentorProfile && $acc->isSuperAdmin())
+                        <x-db.action-item
+                          type="submit"
+                          name="action"
+                          value="demote"
+                          icon="user"
+                          label="Jadikan Pembimbing"
+                          description="Kembalikan peran menjadi pembimbing BPS"
+                          :data-confirm="'Kembalikan ' . $acc->name . ' menjadi Pembimbing?'"
+                          onclick="return openConfirmModal(this, this.dataset.confirm, false)"
+                        />
+                      @endif
+                      <x-db.action-item
+                        type="submit"
+                        name="action"
+                        value="reset_password"
+                        icon="key"
+                        label="Reset Sandi"
+                        description="Kata sandi lama langsung tidak berlaku"
+                        :data-confirm="'Reset kata sandi ' . $acc->name . '? Kata sandi lama langsung tidak berlaku.'"
+                        onclick="return openConfirmModal(this, this.dataset.confirm, false)"
+                      />
+                      <x-db.action-divider />
+                      @if ($acc->is_active)
+                        <x-db.action-item
+                          type="submit"
+                          name="action"
+                          value="deactivate"
+                          icon="no-symbol"
+                          label="Nonaktifkan Akun"
+                          description="Kunci akses masuk sampai diaktifkan lagi"
+                          :danger="true"
+                          :data-confirm="'Nonaktifkan akun ' . $acc->name . '? Ia tidak akan bisa masuk sampai diaktifkan kembali.'"
+                          onclick="return openConfirmModal(this, this.dataset.confirm, true)"
+                        />
+                      @else
+                        <x-db.action-item
+                          type="submit"
+                          name="action"
+                          value="activate"
+                          icon="check-circle"
+                          label="Aktifkan Akun"
+                          description="Buka kembali akses masuk pengguna"
+                        />
+                      @endif
+                    </form>
+                  </x-db.action-menu>
                 @endunless
               </td>
             </tr>

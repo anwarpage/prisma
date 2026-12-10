@@ -27,23 +27,23 @@
 
   <div class="db-metric">
     <div class="db-metric__label">
-      <span>Skor Peserta</span>
-      <button type="button" class="db-info-tip" aria-label="Info Skor Peserta" data-tip="Rata-rata penilaian dari pembimbing ke peserta ({{ $scores['MENTOR_TO_INTERN']['n'] }} ulasan terbuka, skala 1–10).">
+      <span>Indeks Peserta</span>
+      <button type="button" class="db-info-tip" aria-label="Info Indeks Peserta" data-tip="Rata-rata evaluasi bulanan pembimbing ke peserta ({{ $scores['MENTOR_TO_INTERN']['n'] }} penilaian, skala SB=4 s.d. K=1).">
         <svg class="ic ic-svg ic-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
       </button>
     </div>
-    <div class="db-metric__val">{{ $fmtScore($scores['MENTOR_TO_INTERN']['avg']) }} <small>/ 10</small></div>
+    <div class="db-metric__val">{{ $fmtScore($scores['MENTOR_TO_INTERN']['avg']) }} <small>/ 4{{ $scores['MENTOR_TO_INTERN']['grade'] ? ' · ' . $scores['MENTOR_TO_INTERN']['grade'] : '' }}</small></div>
     <div class="db-bar db-metric__bar {{ $scoreTone($scores['MENTOR_TO_INTERN']['avg']) }}" aria-hidden="true"><span style="width:{{ $scorePct($scores['MENTOR_TO_INTERN']['avg']) }}%;"></span></div>
   </div>
 
   <div class="db-metric">
     <div class="db-metric__label">
-      <span>Skor Pembimbing</span>
-      <button type="button" class="db-info-tip" aria-label="Info Skor Pembimbing" data-tip="Rata-rata penilaian dari peserta ke pembimbing ({{ $scores['INTERN_TO_MENTOR']['n'] }} ulasan terbuka, skala 1–10).">
+      <span>Indeks Pembimbing</span>
+      <button type="button" class="db-info-tip" aria-label="Info Indeks Pembimbing" data-tip="Rata-rata umpan balik akhir dari peserta ke pembimbing ({{ $scores['INTERN_TO_MENTOR']['n'] }} ulasan, skala SB=4 s.d. K=1).">
         <svg class="ic ic-svg ic-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
       </button>
     </div>
-    <div class="db-metric__val">{{ $fmtScore($scores['INTERN_TO_MENTOR']['avg']) }} <small>/ 10</small></div>
+    <div class="db-metric__val">{{ $fmtScore($scores['INTERN_TO_MENTOR']['avg']) }} <small>/ 4{{ $scores['INTERN_TO_MENTOR']['grade'] ? ' · ' . $scores['INTERN_TO_MENTOR']['grade'] : '' }}</small></div>
     <div class="db-bar db-metric__bar {{ $scoreTone($scores['INTERN_TO_MENTOR']['avg']) }}" aria-hidden="true"><span style="width:{{ $scorePct($scores['INTERN_TO_MENTOR']['avg']) }}%;"></span></div>
   </div>
 </section>
@@ -153,8 +153,8 @@
           <div style="width:{{ $kemnakerPct }}%;background:var(--bps-orange);"></div>
         </div>
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:12px;color:var(--u-muted);">
-          <span style="display:inline-flex;align-items:center;gap:6px;"><i style="width:7px;height:7px;border-radius:2px;background:var(--bps-green);display:inline-block;"></i>Magang Mandiri: <strong style="font-family:var(--font-mono);color:var(--p-heading);">{{ $kampusCount }} ({{ $kampusPct }}%)</strong></span>
-          <span style="display:inline-flex;align-items:center;gap:6px;"><i style="width:7px;height:7px;border-radius:2px;background:var(--bps-orange);display:inline-block;"></i>Program Pemagangan Nasional: <strong style="font-family:var(--font-mono);color:var(--p-heading);">{{ $kemnakerCount }} ({{ $kemnakerPct }}%)</strong></span>
+          <span style="display:inline-flex;align-items:center;gap:6px;"><i style="width:7px;height:7px;border-radius:2px;background:var(--bps-green);display:inline-block;"></i>Magang Mandiri: <strong style="font-variant-numeric:tabular-nums;color:var(--p-heading);">{{ $kampusCount }} ({{ $kampusPct }}%)</strong></span>
+          <span style="display:inline-flex;align-items:center;gap:6px;"><i style="width:7px;height:7px;border-radius:2px;background:var(--bps-orange);display:inline-block;"></i>Program Pemagangan Nasional: <strong style="font-variant-numeric:tabular-nums;color:var(--p-heading);">{{ $kemnakerCount }} ({{ $kemnakerPct }}%)</strong></span>
         </div>
       </div>
 
@@ -162,18 +162,18 @@
         <div style="display:grid;gap:7px;">
           <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:600;">
             <span>{{ $group['label'] }}</span>
-            <span style="font-family:var(--font-mono);">{{ $fmtScore($group['avg']) }} / 10</span>
+            <span style="font-variant-numeric:tabular-nums;">{{ $fmtScore($group['avg']) }} / 4.00{{ $group['grade'] ? ' · ' . $group['grade'] : '' }}</span>
           </div>
           @forelse ($group['aspects'] as $aspect => $avg)
             <div>
               <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px;color:var(--u-muted);">
-                <span style="text-transform:capitalize;">{{ str_replace('_', ' ', $aspect) }}</span>
-                <span style="font-family:var(--font-mono);">{{ number_format($avg, 1) }}</span>
+                <span>{{ $aspect }}</span>
+                <span style="font-variant-numeric:tabular-nums;">{{ \App\Support\EvaluationScale::gradeFromAverage($avg) }} ({{ number_format($avg, 2) }})</span>
               </div>
-              <div class="db-bar"><span style="width:{{ round($avg * 10) }}%;"></span></div>
+              <div class="db-bar {{ $scoreTone($avg) }}"><span style="width:{{ $scorePct($avg) }}%;"></span></div>
             </div>
           @empty
-            <div style="font-size:12px;color:var(--u-faint);">Belum ada skor yang terbuka.</div>
+            <div style="font-size:12px;color:var(--u-faint);">Belum ada skor evaluasi yang tercatat.</div>
           @endforelse
         </div>
       @endforeach

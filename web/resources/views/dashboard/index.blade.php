@@ -9,9 +9,11 @@
 <meta name="theme-color" content="#f8fafc">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Public+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
 <script>/* "Ikuti perangkat" diputuskan sebelum render agar tidak berkedip */
-if (document.documentElement.dataset.theme === 'system') document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';</script>
+if (document.documentElement.dataset.theme === 'system') document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+window.__prismaTabAbort = new AbortController();
+window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
 <link rel="stylesheet" href="{{ asset('assets/system.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/ui/base.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/ui/window/fragment.css') }}">
@@ -24,6 +26,9 @@ if (document.documentElement.dataset.theme === 'system') document.documentElemen
 <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}">
 </head>
 <body class="ui">
+<div id="dbNavProgress" class="db-nav-progress" aria-hidden="true">
+  <div id="dbNavProgressBar" class="db-nav-progress__bar"></div>
+</div>
 @php
   $roleLabels = [
       'SUPER_ADMIN' => 'Super Admin',
@@ -31,50 +36,7 @@ if (document.documentElement.dataset.theme === 'system') document.documentElemen
       'INTERN' => 'Peserta Magang',
   ];
   $roleLabel = $roleLabels[$user->role] ?? $user->role;
-
-  // Hal yang perlu ditindaklanjuti akun ini: dipakai blok "Perlu Ditindaklanjuti" di Ringkasan dan badge sidebar
   $me = ($user->isIntern() && $user->internProfile) ? $user->internProfile : $user;
-  $isLockedIntern = $user->isLockedIntern();
-  $mustChangePassword = (bool) $user->must_change_password;
-  $needsOnboarding = ! $mustChangePassword && $user->needsOnboarding();
-  $today = today();
-  $current = $summaryInterns->where('is_current', true);
-  $todos = collect();
-  $lacksReview = fn ($i, $dir) => ! $i->reviews->contains('direction', $dir);
-  $endingSoon = $current->filter(fn ($i) => $i->end_date && $today->diffInDays($i->end_date, false) <= 7);
-  if ($user->isSuperAdmin()) {
-      $notSubmitted = $current->whereNull('submitted_at')->count();
-      if ($notSubmitted) $todos->push(['n' => $notSubmitted, 'text' => $notSubmitted . ' peserta aktif belum melengkapi biodata pendaftarannya', 'tab' => 'interns', 'label' => 'Data Peserta']);
-      if ($endingSoon->count()) $todos->push(['n' => $endingSoon->count(), 'text' => $endingSoon->count() . ' peserta selesai magang dalam 7 hari: siapkan surat keterangan selesai', 'tab' => 'interns', 'label' => 'Data Peserta']);
-      $noMentor = $current->whereNull('mentor_id')->count();
-      if ($noMentor) $todos->push(['n' => $noMentor, 'text' => $noMentor . ' peserta aktif belum punya pembimbing', 'tab' => 'mentors', 'label' => 'Kelompok Bimbingan']);
-      if ($officeActiveCount >= $officeQuota) {
-          $todos->push(['text' => 'Kuota kantor BPS sudah penuh (' . $officeActiveCount . '/' . $officeQuota . ' kursi)', 'tab' => 'overview', 'label' => 'Ringkasan']);
-      }
-      $unreviewed = $summaryInterns->where('is_current', false)->filter(fn ($i) => $i->reviews->count() < 2)->count();
-      if ($unreviewed) $todos->push(['n' => $unreviewed, 'text' => $unreviewed . ' alumni belum lengkap evaluasi dua arahnya', 'tab' => 'reviews', 'label' => 'Evaluasi']);
-  } elseif ($user->isMentor()) {
-      foreach ($summaryInterns->filter(fn ($i) => $i->start_date?->lte($today) && $lacksReview($i, 'MENTOR_TO_INTERN')) as $i) {
-          $todos->push(['text' => 'Anda belum mengevaluasi ' . $i->user->name, 'tab' => 'reviews', 'label' => 'Evaluasi']);
-      }
-      foreach ($current->filter(fn ($i) => $i->has_project && $i->projects->contains('status', 'SUBMITTED')) as $i) {
-          $pendingCount = $i->projects->where('status', 'SUBMITTED')->count();
-          $todos->push(['text' => $pendingCount . ' proyek ' . $i->user->name . ' menunggu persetujuan Anda', 'tab' => 'projects', 'label' => 'Proyek Akhir']);
-      }
-      foreach ($current->filter(fn ($i) => $i->has_project && $i->projects->isEmpty()) as $i) {
-          $todos->push(['text' => $i->user->name . ' belum menambahkan proyek akhir', 'tab' => 'projects', 'label' => 'Proyek Akhir']);
-      }
-      foreach ($endingSoon as $i) {
-          $todos->push(['text' => 'Magang ' . $i->user->name . ' berakhir ' . $i->end_date->translatedFormat('d M') . ', jangan lupa evaluasinya', 'tab' => 'reviews', 'label' => 'Evaluasi']);
-      }
-  } elseif ($me instanceof \App\Models\InternProfile) {
-      if ($me->mentor_id && $me->start_date?->lte($today) && $lacksReview($me, 'INTERN_TO_MENTOR')) $todos->push(['text' => 'Anda belum mengevaluasi pembimbing Anda', 'tab' => 'reviews', 'label' => 'Evaluasi']);
-      if ($me->has_project && $me->projects->isEmpty()) $todos->push(['text' => 'Proyek akhir belum ditambahkan', 'tab' => 'projects', 'label' => 'Proyek Akhir']);
-      elseif ($me->has_project && $me->projects->contains('status', 'REVISION')) $todos->push(['text' => 'Ada proyek akhir yang perlu direvisi sesuai catatan pembimbing', 'tab' => 'projects', 'label' => 'Proyek Akhir']);
-      elseif ($me->has_project && $me->projects->contains('status', 'SUBMITTED')) $todos->push(['text' => 'Proyek akhir Anda menunggu persetujuan pembimbing', 'tab' => 'projects', 'label' => 'Proyek Akhir']);
-      if (! $me->letters->contains('type', 'PENERIMAAN')) $todos->push(['text' => 'Surat penerimaan dari BPS belum diarsipkan; unggah jika Anda sudah menerimanya', 'tab' => 'archives', 'label' => 'Arsip Surat']);
-  }
-  $badges = $todos->groupBy('tab')->map(fn ($g) => $g->sum(fn ($t) => $t['n'] ?? 1));
 
   // Navigasi: grup hanya penanda (tidak bisa ditutup); grup tanpa judul ditaruh paling atas
   $navGroups = [
@@ -103,19 +65,6 @@ if (document.documentElement.dataset.theme === 'system') document.documentElemen
       ],
   ];
 
-  $tabMeta = [
-      'overview' => ['group' => 'PRISMA', 'title' => 'Ringkasan'],
-      'interns' => ['group' => 'Magang', 'title' => 'Data Peserta'],
-      'mentors' => ['group' => 'Magang', 'title' => 'Kelompok Bimbingan'],
-      'projects' => ['group' => 'Magang', 'title' => 'Proyek Akhir'],
-      'reviews' => ['group' => 'Magang', 'title' => 'Evaluasi'],
-      'archives' => ['group' => 'Magang', 'title' => 'Arsip Surat'],
-      'institutions' => ['group' => 'Data Master', 'title' => 'Kampus & Jurusan'],
-      'users' => ['group' => 'Data Master', 'title' => 'Pengguna'],
-      'profile' => ['group' => 'Akun', 'title' => 'Akun Saya'],
-      'settings' => ['group' => 'Akun', 'title' => 'Pengaturan'],
-  ];
-
   $brandSub = match (true) {
       $user->isSuperAdmin() => 'Super Admin · BPS Banjar',
       $user->isMentor() => 'Fungsi ' . ($user->mentorProfile?->bps_division ?? 'BPS'),
@@ -124,22 +73,7 @@ if (document.documentElement.dataset.theme === 'system') document.documentElemen
   };
 
   $initials = collect(explode(' ', $user->name))->map(fn ($w) => mb_substr($w, 0, 1))->take(2)->implode('');
-
   $myPhoto = $me->photo_url;
-  [$profileIncomplete, $profileIncompleteText] = match (true) {
-      $user->isIntern() && $user->internProfile !== null => [
-          ! $me->phone || ! $me->gender || ! $me->address || ! $me->emergency_contact_phone,
-          'Data diri Anda belum lengkap. Lengkapi nomor WhatsApp, jenis kelamin, alamat domisili, dan kontak darurat di Akun Saya.',
-      ],
-      $user->mentorProfile !== null => [
-          ! $user->phone || ! $user->mentorProfile->position,
-          'Data pembimbing Anda belum lengkap. Lengkapi nomor WhatsApp dan jabatan di Akun Saya agar peserta dapat melihat profil pembimbingnya.',
-      ],
-      default => [
-          ! $user->phone,
-          'Lengkapi nomor WhatsApp Anda di Akun Saya.',
-      ],
-  };
 
   // Index untuk Global Command Palette (terbatas ketat pada data milik peran yang sedang login)
   $cmdItems = [];
@@ -160,7 +94,7 @@ if (document.documentElement.dataset.theme === 'system') document.documentElemen
   $cmdItems[] = ['group' => 'Navigasi', 'title' => 'Pengaturan', 'meta' => 'Akun', 'tab' => 'settings', 'search' => 'pengaturan tema gelap terang font'];
 
   if ($user->isSuperAdmin() || $user->isMentor()) {
-      foreach ($allInterns->take(60) as $ci) {
+      foreach ($cmdInterns as $ci) {
           $cmdItems[] = [
               'group' => 'Peserta Magang',
               'title' => $ci->user->name,
@@ -260,7 +194,7 @@ if (document.documentElement.dataset.theme === 'system') document.documentElemen
 
             <div class="db-nav-group__items">
               @foreach ($groupItems as $item)
-                @php $isActive = $activeTab === $item['id']; @endphp
+                @php $isActive = $activeTab === $item['id'] || ($activeTab === 'intern-detail' && $item['id'] === 'interns'); @endphp
                 <button
                   type="button"
                   data-nav-id="{{ $item['id'] }}"
@@ -421,71 +355,8 @@ if (document.documentElement.dataset.theme === 'system') document.documentElemen
 
     <!-- INDEPENDENT MAIN SCROLL VIEWPORT -->
     <main class="db-scroll" id="dbScroll">
-      <div class="db-container">
-        @if ($isLockedIntern)
-          <div class="db-banner db-banner--warn" role="status">
-            <span><strong>Mode Arsip (Hanya Baca):</strong> Masa magang Anda telah selesai. Anda tetap dapat masuk untuk melihat dan mengunduh riwayat, surat, proyek, serta evaluasi, namun seluruh fitur perubahan telah dikunci.</span>
-          </div>
-        @endif
-
-        @if ($mustChangePassword)
-          <div class="db-banner db-banner--warn" role="alert">
-            <span><strong>Ganti Kata Sandi Default:</strong> Demi keamanan akun, ubah kata sandi default Anda di bawah ini sebelum menggunakan fitur PRISMA lainnya.</span>
-          </div>
-        @elseif ($needsOnboarding)
-          <div class="db-banner db-banner--warn" role="alert">
-            <span><strong>Wajib Lengkapi Data Diri:</strong> Isi dan simpan formulir data diri di bawah ini terlebih dahulu sebelum mengakses menu lainnya.</span>
-          </div>
-        @endif
-
-        <!-- RENDER HANYA TAB AKTIF (menghindari payload HTML multi-MB dari tab tersembunyi) -->
-        @if ($activeTab === 'overview')
-          <section data-tab-panel="overview">
-            @if (! $isLockedIntern && ! $needsOnboarding && $profileIncomplete)
-              <div class="db-banner db-banner--info" style="margin-bottom:20px;">
-                <span>{{ $profileIncompleteText }}</span>
-                <button type="button" class="db-btn db-btn--sm" onclick="switchTab('profile', 'Akun Saya')">Lengkapi Sekarang</button>
-              </div>
-            @endif
-            @include('dashboard.partials.tab-overview')
-          </section>
-        @elseif ($activeTab === 'interns' && ($user->isSuperAdmin() || $user->isMentor()))
-          <section data-tab-panel="interns">
-            @include('dashboard.partials.tab-interns')
-          </section>
-        @elseif ($activeTab === 'institutions' && ($user->isSuperAdmin() || $user->isMentor()))
-          <section data-tab-panel="institutions">
-            @include('dashboard.partials.tab-institutions')
-          </section>
-        @elseif ($activeTab === 'mentors' && ($user->isSuperAdmin() || $user->isMentor()))
-          <section data-tab-panel="mentors">
-            @include('dashboard.partials.tab-mentors')
-          </section>
-        @elseif ($activeTab === 'archives')
-          <section data-tab-panel="archives">
-            @include('dashboard.partials.tab-archives')
-          </section>
-        @elseif ($activeTab === 'projects' && $showProjects)
-          <section data-tab-panel="projects">
-            @include('dashboard.partials.tab-projects')
-          </section>
-        @elseif ($activeTab === 'reviews')
-          <section data-tab-panel="reviews">
-            @include('dashboard.partials.tab-reviews')
-          </section>
-        @elseif ($activeTab === 'profile')
-          <section data-tab-panel="profile">
-            @include('dashboard.partials.tab-profile')
-          </section>
-        @elseif ($activeTab === 'settings')
-          <section data-tab-panel="settings">
-            @include('dashboard.partials.tab-settings')
-          </section>
-        @elseif ($activeTab === 'users' && $user->isSuperAdmin())
-          <section data-tab-panel="users">
-            @include('dashboard.partials.tab-users')
-          </section>
-        @endif
+      <div class="db-container" id="dbMainContainer">
+        @include('dashboard.partials.active-content')
       </div>
     </main>
   </div>
@@ -760,9 +631,11 @@ if (document.documentElement.dataset.theme === 'system') document.documentElemen
   </div>
 </div>
 
+<div id="dbTabModals">
 @unless ($isLockedIntern)
   @include('dashboard.partials.modals')
 @endunless
+</div>
 
 @if ($cred = session('credential'))
 <!-- MODAL: KATA SANDI SEMENTARA (hanya sekali; tidak tertutup lewat klik luar / Escape) -->
@@ -843,6 +716,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
   function toggleAccountMenu(event) {
     event.stopPropagation();
     closeNotifMenu();
+    closeAllActionMenus();
     const menu = document.getElementById('acctMenu');
     const btn = document.getElementById('acctMenuBtn');
     if (menu) {
@@ -861,6 +735,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
   function toggleNotifMenu(event) {
     event.stopPropagation();
     closeAccountMenu();
+    closeAllActionMenus();
     const menu = document.getElementById('notifMenu');
     const btn = document.getElementById('notifMenuBtn');
     if (menu) {
@@ -875,6 +750,128 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     if (menu) menu.classList.remove('is-open');
     if (btn) btn.setAttribute('aria-expanded', 'false');
   }
+
+  // Astryx-style Reusable Action Dropdown Menus (smart viewport positioning + keyboard nav)
+  let openActionMenuEl = null;
+
+  function closeAllActionMenus(exceptMenu) {
+    document.querySelectorAll('[data-action-menu].is-open').forEach(function (menu) {
+      if (exceptMenu && menu === exceptMenu) return;
+      menu.classList.remove('is-open');
+      const trig = menu.querySelector('[data-action-trigger]');
+      const pop = menu.querySelector('[data-action-popover]');
+      if (trig) trig.setAttribute('aria-expanded', 'false');
+      if (pop) {
+        pop.classList.remove('is-open', 'is-up');
+      }
+    });
+    if (!exceptMenu) openActionMenuEl = null;
+  }
+
+  function positionActionPopover(menu) {
+    const trig = menu.querySelector('[data-action-trigger]');
+    const pop = menu.querySelector('[data-action-popover]');
+    if (!trig || !pop) return;
+
+    const zoom = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--db-zoom')) || 1;
+    const tr = trig.getBoundingClientRect();
+    const popW = pop.offsetWidth * zoom;
+    const popH = pop.offsetHeight * zoom;
+    const gap = 6;
+    const pad = 12;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    const align = pop.getAttribute('data-align') || 'right';
+    let left = align === 'left' ? tr.left : (tr.right - popW);
+    if (left < pad) left = pad;
+    if (left + popW > vw - pad) left = Math.max(pad, vw - pad - popW);
+
+    const spaceBelow = vh - tr.bottom - pad;
+    const spaceAbove = tr.top - pad;
+    const flipUp = spaceBelow < popH + gap && spaceAbove > spaceBelow;
+    const top = flipUp ? Math.max(pad, tr.top - popH - gap) : Math.min(vh - pad - popH, tr.bottom + gap);
+
+    pop.classList.toggle('is-up', flipUp);
+    pop.style.left = (left / zoom) + 'px';
+    pop.style.top = (top / zoom) + 'px';
+  }
+
+  function toggleActionMenu(menu) {
+    if (!menu) return;
+    const willOpen = !menu.classList.contains('is-open');
+    closeAccountMenu();
+    closeNotifMenu();
+    closeAllActionMenus(willOpen ? menu : null);
+    if (!willOpen) return;
+
+    const trig = menu.querySelector('[data-action-trigger]');
+    const pop = menu.querySelector('[data-action-popover]');
+    if (!trig || !pop) return;
+
+    menu.classList.add('is-open');
+    trig.setAttribute('aria-expanded', 'true');
+    positionActionPopover(menu);
+    pop.classList.add('is-open');
+    openActionMenuEl = menu;
+  }
+
+  document.addEventListener('click', function (e) {
+    const trig = e.target.closest('[data-action-trigger]');
+    if (trig) {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleActionMenu(trig.closest('[data-action-menu]'));
+      return;
+    }
+
+    const closeTarget = e.target.closest('[data-action-close]');
+    if (closeTarget && closeTarget.closest('[data-action-popover]')) {
+      closeAllActionMenus();
+      return;
+    }
+
+    if (openActionMenuEl && !e.target.closest('[data-action-popover]')) {
+      closeAllActionMenus();
+    }
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (!openActionMenuEl) return;
+    const pop = openActionMenuEl.querySelector('[data-action-popover]');
+    const trig = openActionMenuEl.querySelector('[data-action-trigger]');
+    if (!pop) return;
+    const items = Array.from(pop.querySelectorAll('[role="menuitem"]:not([disabled])'));
+    if (!items.length) return;
+    const idx = items.indexOf(document.activeElement);
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      items[(idx + 1) % items.length].focus();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      items[(idx - 1 + items.length) % items.length].focus();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      items[0].focus();
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      items[items.length - 1].focus();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      closeAllActionMenus();
+      if (trig) trig.focus();
+    }
+  });
+
+  window.addEventListener('resize', function () {
+    if (openActionMenuEl) positionActionPopover(openActionMenuEl);
+  });
+  document.addEventListener('scroll', function (e) {
+    if (openActionMenuEl && !e.target?.closest?.('[data-action-popover]')) {
+      closeAllActionMenus();
+    }
+  }, true);
 
   function toggleQuickTheme() {
     const root = document.documentElement;
@@ -1038,30 +1035,36 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     empty.hidden = !(q && rows.length && !shown);
   }
 
-  // Bind semua input pencarian lokal di tiap tab
-  document.querySelectorAll('[data-tab-search]').forEach(function (input) {
-    input.addEventListener('input', function () {
-      const targetTab = input.getAttribute('data-tab-search');
-      if (targetTab === 'projects' && typeof applyProjectFilters === 'function') {
-        applyProjectFilters();
-      } else if (targetTab === 'archives' && typeof applyArchiveFilters === 'function') {
-        applyArchiveFilters();
-      } else {
-        filterTabRows(targetTab, input.value);
-      }
+  // Bind semua input pencarian lokal di tiap tab (aman dipanggil ulang setelah App-Shell swap)
+  function bindLocalTabSearches(scope) {
+    const root = scope || document;
+    root.querySelectorAll('[data-tab-search]:not([data-search-bound])').forEach(function (input) {
+      input.setAttribute('data-search-bound', '1');
+      input.addEventListener('input', function () {
+        const targetTab = input.getAttribute('data-tab-search');
+        if (targetTab === 'projects' && typeof applyProjectFilters === 'function') {
+          applyProjectFilters();
+        } else if (targetTab === 'archives' && typeof applyArchiveFilters === 'function') {
+          applyArchiveFilters();
+        } else {
+          filterTabRows(targetTab, input.value);
+        }
+      });
     });
-  });
+  }
 
-  // Terapkan query pencarian awal (?q=...) dari Command Palette
-  (function () {
-    const initialQ = new URL(window.location.href).searchParams.get('q');
-    if (!initialQ) return;
+  function applyQuerySearchFromUrl(urlStr) {
+    const q = new URL(urlStr || window.location.href, window.location.origin).searchParams.get('q');
+    if (!q) return;
     const localInput = document.querySelector('[data-tab-panel="' + currentTab + '"] [data-tab-search]');
     if (localInput) {
-      localInput.value = initialQ;
+      localInput.value = q;
       localInput.dispatchEvent(new Event('input', { bubbles: true }));
     }
-  })();
+  }
+
+  bindLocalTabSearches(document);
+  applyQuerySearchFromUrl(window.location.href);
 
   // Global Command Palette
   const cmdModal = document.getElementById('modalCommandPalette');
@@ -1155,15 +1158,442 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     });
   }
 
-  function switchTab(tabId, _label, query) {
-    if (tabId === currentTab && !query) {
+  // =========================================================================
+  // App-Shell Partial Navigation + Intent Prefetch + Progress + Delayed Skeletons
+  // =========================================================================
+  const dashboardBaseUrl = @json(route('dashboard'));
+  const dashboardPathname = new URL(dashboardBaseUrl, window.location.origin).pathname;
+  const navCache = new Map();       // normalizedUrl -> { html, ts }
+  const navInflight = new Map();    // normalizedUrl -> Promise<string|null>
+  const NAV_CACHE_TTL_MS = 20000;
+  const NAV_CACHE_MAX = 12;
+  const SKELETON_DELAY_MS = 150;
+  const PREFETCH_HOVER_MS = 75;
+  let activeNavController = null;
+  let activeNavSeq = 0;
+  let progressTrickleTimer = null;
+  let progressHideTimer = null;
+
+  function normalizeDashboardUrl(rawUrl) {
+    const u = new URL(rawUrl, window.location.origin);
+    u.hash = '';
+    return u.toString();
+  }
+
+  function inferTabFromUrl(rawUrl) {
+    const u = new URL(rawUrl, window.location.origin);
+    if (u.pathname.startsWith(dashboardPathname + '/interns/')) {
+      return 'intern-detail';
+    }
+    return u.searchParams.get('tab') || 'overview';
+  }
+
+  function isSameOriginDashboardUrl(rawUrl) {
+    try {
+      const u = new URL(rawUrl, window.location.origin);
+      if (u.origin !== window.location.origin) return false;
+      if (u.pathname === dashboardPathname) return true;
+      if (/^\/dashboard\/interns\/\d+\/?$/.test(u.pathname)) return true;
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function startNavProgress() {
+    const wrap = document.getElementById('dbNavProgress');
+    const bar = document.getElementById('dbNavProgressBar');
+    if (!wrap || !bar) return;
+    clearTimeout(progressHideTimer);
+    clearInterval(progressTrickleTimer);
+    bar.style.transition = 'none';
+    bar.style.transform = 'scaleX(0)';
+    void bar.offsetWidth;
+    wrap.classList.add('is-active');
+    bar.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)';
+    let pct = 0.22;
+    bar.style.transform = 'scaleX(' + pct + ')';
+    progressTrickleTimer = setInterval(function () {
+      pct = Math.min(0.88, pct + (0.88 - pct) * 0.24);
+      bar.style.transform = 'scaleX(' + pct + ')';
+    }, 180);
+  }
+
+  function finishNavProgress() {
+    const wrap = document.getElementById('dbNavProgress');
+    const bar = document.getElementById('dbNavProgressBar');
+    if (!wrap || !bar) return;
+    clearInterval(progressTrickleTimer);
+    bar.style.transition = 'transform 150ms var(--ease)';
+    bar.style.transform = 'scaleX(1)';
+    clearTimeout(progressHideTimer);
+    progressHideTimer = setTimeout(function () {
+      wrap.classList.remove('is-active');
+      setTimeout(function () {
+        if (!wrap.classList.contains('is-active')) {
+          bar.style.transition = 'none';
+          bar.style.transform = 'scaleX(0)';
+        }
+      }, 200);
+    }, 140);
+  }
+
+  function setOptimisticShellState(tabId, labelOverride) {
+    const navMatchTab = tabId === 'intern-detail' ? 'interns' : tabId;
+    document.querySelectorAll('[data-nav-id]').forEach(function (btn) {
+      const hit = btn.getAttribute('data-nav-id') === navMatchTab;
+      btn.classList.toggle('is-active', hit);
+      if (hit) btn.setAttribute('aria-current', 'page');
+      else btn.removeAttribute('aria-current');
+    });
+    const meta = tabMetaMap[tabId];
+    const groupEl = document.getElementById('dbTopGroup');
+    const titleEl = document.getElementById('dbTopTitle');
+    if (groupEl && meta && meta.group) groupEl.textContent = meta.group;
+    if (titleEl && (labelOverride || (meta && meta.title))) {
+      titleEl.textContent = labelOverride || meta.title;
+    }
+  }
+
+  function buildSkeletonHtml(tabId) {
+    if (tabId === 'overview') {
+      return '<div class="db-skel-wrap" aria-busy="true" aria-label="Memuat ringkasan...">'
+        + '<div class="db-skel-metrics">'
+        + '<div class="db-skel-card"><div class="db-skel-line db-skel-line--sm" style="width:48%;"></div><div class="db-skel-line db-skel-line--lg" style="width:36%;"></div></div>'
+        + '<div class="db-skel-card"><div class="db-skel-line db-skel-line--sm" style="width:52%;"></div><div class="db-skel-line db-skel-line--lg" style="width:42%;"></div></div>'
+        + '<div class="db-skel-card"><div class="db-skel-line db-skel-line--sm" style="width:56%;"></div><div class="db-skel-line db-skel-line--lg" style="width:50%;"></div></div>'
+        + '<div class="db-skel-card"><div class="db-skel-line db-skel-line--sm" style="width:60%;"></div><div class="db-skel-line db-skel-line--lg" style="width:46%;"></div></div>'
+        + '</div>'
+        + '<div class="db-skel-card" style="gap:14px;"><div class="db-skel-line" style="width:28%;"></div><div class="db-skel-box" style="height:124px;border-radius:10px;"></div></div>'
+        + '<div class="db-skel-grid-2">'
+        + '<div class="db-skel-card"><div class="db-skel-line" style="width:44%;"></div><div class="db-skel-box" style="height:180px;border-radius:10px;"></div></div>'
+        + '<div class="db-skel-card"><div class="db-skel-line" style="width:48%;"></div><div class="db-skel-box" style="height:180px;border-radius:10px;"></div></div>'
+        + '</div></div>';
+    }
+    if (tabId === 'archives' || tabId === 'projects' || tabId === 'mentors') {
+      let cards = '';
+      for (let i = 0; i < 6; i++) {
+        cards += '<div class="db-skel-card"><div class="db-skel-line db-skel-line--sm" style="width:38%;"></div><div class="db-skel-line" style="width:82%;"></div><div class="db-skel-line db-skel-line--sm" style="width:64%;"></div><div class="db-skel-box" style="height:28px;border-radius:7px;margin-top:4px;"></div></div>';
+      }
+      return '<div class="db-skel-wrap" aria-busy="true" aria-label="Memuat konten...">'
+        + '<div class="db-skel-toolbar"><div class="db-skel-box" style="width:240px;height:36px;border-radius:8px;"></div><div class="db-skel-box" style="width:140px;height:36px;border-radius:8px;"></div></div>'
+        + '<div class="db-skel-grid-3">' + cards + '</div></div>';
+    }
+    if (tabId === 'intern-detail' || tabId === 'profile' || tabId === 'settings') {
+      return '<div class="db-skel-wrap" aria-busy="true" aria-label="Memuat detail...">'
+        + '<div class="db-skel-card" style="display:flex;align-items:center;gap:14px;"><div class="db-skel-box" style="width:56px;height:56px;border-radius:12px;flex-shrink:0;"></div><div style="display:grid;gap:8px;flex:1;"><div class="db-skel-line" style="width:36%;"></div><div class="db-skel-line db-skel-line--sm" style="width:52%;"></div></div></div>'
+        + '<div class="db-skel-grid-2">'
+        + '<div class="db-skel-card"><div class="db-skel-line" style="width:40%;"></div><div class="db-skel-line db-skel-line--sm" style="width:92%;"></div><div class="db-skel-line db-skel-line--sm" style="width:80%;"></div><div class="db-skel-line db-skel-line--sm" style="width:70%;"></div></div>'
+        + '<div class="db-skel-card"><div class="db-skel-line" style="width:44%;"></div><div class="db-skel-line db-skel-line--sm" style="width:88%;"></div><div class="db-skel-line db-skel-line--sm" style="width:76%;"></div><div class="db-skel-line db-skel-line--sm" style="width:62%;"></div></div>'
+        + '</div></div>';
+    }
+    let rows = '';
+    for (let i = 0; i < 6; i++) {
+      rows += '<div class="db-skel-row"><div class="db-skel-line" style="width:78%;"></div><div class="db-skel-line db-skel-line--sm" style="width:66%;"></div><div class="db-skel-line db-skel-line--sm" style="width:54%;"></div><div class="db-skel-line db-skel-line--sm" style="width:60%;"></div><div class="db-skel-box" style="height:28px;border-radius:7px;"></div></div>';
+    }
+    return '<div class="db-skel-wrap" aria-busy="true" aria-label="Memuat tabel...">'
+      + '<div class="db-skel-toolbar"><div class="db-skel-box" style="width:260px;height:36px;border-radius:8px;"></div><div class="db-skel-box" style="width:150px;height:36px;border-radius:8px;"></div></div>'
+      + '<div class="db-skel-card" style="padding:0;gap:0;overflow:hidden;">' + rows + '</div></div>';
+  }
+
+  function cachePartialHtml(urlKey, html) {
+    if (navCache.has(urlKey)) navCache.delete(urlKey);
+    navCache.set(urlKey, { html: html, ts: Date.now() });
+    if (navCache.size > NAV_CACHE_MAX) {
+      const oldestKey = navCache.keys().next().value;
+      if (oldestKey) navCache.delete(oldestKey);
+    }
+  }
+
+  function getCachedPartialHtml(urlKey) {
+    const entry = navCache.get(urlKey);
+    if (!entry) return null;
+    if (Date.now() - entry.ts > NAV_CACHE_TTL_MS) {
+      navCache.delete(urlKey);
+      return null;
+    }
+    return entry.html;
+  }
+
+  function fetchPartialHtml(urlKey, options) {
+    const opts = options || {};
+    if (!opts.bypassCache) {
+      const cached = getCachedPartialHtml(urlKey);
+      if (cached) return Promise.resolve({ html: cached, fromCache: true });
+    }
+    if (navInflight.has(urlKey) && !opts.signal) {
+      return navInflight.get(urlKey);
+    }
+    const headers = {
+      'X-Prisma-Partial': '1',
+      'X-Requested-With': 'XMLHttpRequest',
+      'Accept': 'text/html',
+    };
+    if (opts.prefetch) headers['X-Prisma-Prefetch'] = '1';
+
+    const fetchOpts = {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: headers,
+    };
+    if (opts.signal) fetchOpts.signal = opts.signal;
+
+    const reqPromise = fetch(urlKey, fetchOpts).then(function (res) {
+      if (res.redirected || !res.ok) {
+        return { fallback: true, finalUrl: res.url || urlKey };
+      }
+      return res.text().then(function (html) {
+        if (!html || html.indexOf('data-prisma-partial="1"') === -1) {
+          return { fallback: true, finalUrl: urlKey };
+        }
+        cachePartialHtml(urlKey, html);
+        return { html: html, fromCache: false };
+      });
+    }).finally(function () {
+      if (navInflight.get(urlKey) === reqPromise) {
+        navInflight.delete(urlKey);
+      }
+    });
+
+    if (!opts.signal) {
+      navInflight.set(urlKey, reqPromise);
+    }
+    return reqPromise;
+  }
+
+  function executeInlineScripts(rootEl) {
+    if (!rootEl) return;
+    rootEl.querySelectorAll('script').forEach(function (oldScript) {
+      const newScript = document.createElement('script');
+      Array.from(oldScript.attributes).forEach(function (attr) {
+        newScript.setAttribute(attr.name, attr.value);
+      });
+      newScript.textContent = oldScript.textContent;
+      oldScript.parentNode.replaceChild(newScript, oldScript);
+    });
+  }
+
+  function resetTabLifecycle() {
+    if (window.__prismaTabAbort) {
+      try { window.__prismaTabAbort.abort(); } catch (_) {}
+    }
+    window.__prismaTabAbort = new AbortController();
+    window.__prismaTabSignal = window.__prismaTabAbort.signal;
+  }
+
+  async function navigateDashboard(targetUrl, options) {
+    const opts = options || {};
+    const urlKey = normalizeDashboardUrl(targetUrl);
+    const targetTab = opts.targetTab || inferTabFromUrl(urlKey);
+    const mainContainer = document.getElementById('dbMainContainer');
+    const modalsContainer = document.getElementById('dbTabModals');
+
+    if (!mainContainer || !modalsContainer) {
+      window.location.href = urlKey;
+      return;
+    }
+
+    closeMobileSidebar();
+    closeAccountMenu();
+    closeNotifMenu();
+    closeAllActionMenus();
+    closeCommandPalette();
+
+    const seq = ++activeNavSeq;
+    if (activeNavController) {
+      try { activeNavController.abort(); } catch (_) {}
+      activeNavController = null;
+    }
+
+    setOptimisticShellState(targetTab, opts.targetLabel);
+
+    const cachedHtml = opts.bypassCache ? null : getCachedPartialHtml(urlKey);
+    let skeletonTimer = null;
+
+    if (!cachedHtml) {
+      startNavProgress();
+      skeletonTimer = setTimeout(function () {
+        if (seq !== activeNavSeq) return;
+        mainContainer.innerHTML = buildSkeletonHtml(targetTab);
+        const scrollEl = document.getElementById('dbScroll');
+        if (scrollEl && !opts.preserveScroll) scrollEl.scrollTop = 0;
+      }, SKELETON_DELAY_MS);
+    }
+
+    try {
+      let result;
+      if (cachedHtml) {
+        result = { html: cachedHtml, fromCache: true };
+      } else if (navInflight.has(urlKey)) {
+        result = await navInflight.get(urlKey);
+      } else {
+        activeNavController = new AbortController();
+        result = await fetchPartialHtml(urlKey, {
+          signal: activeNavController.signal,
+          bypassCache: opts.bypassCache,
+        });
+      }
+
+      if (seq !== activeNavSeq) return;
+      clearTimeout(skeletonTimer);
+
+      if (!result || result.fallback) {
+        window.location.href = (result && result.finalUrl) ? result.finalUrl : urlKey;
+        return;
+      }
+
+      const tpl = document.createElement('template');
+      tpl.innerHTML = result.html.trim();
+      const rootPartial = tpl.content.querySelector('[data-prisma-partial="1"]');
+      const mainSlot = rootPartial ? rootPartial.querySelector('[data-prisma-slot="main"]') : null;
+      const modalsSlot = rootPartial ? rootPartial.querySelector('[data-prisma-slot="modals"]') : null;
+
+      if (!rootPartial || !mainSlot) {
+        window.location.href = urlKey;
+        return;
+      }
+
+      const resolvedTab = rootPartial.getAttribute('data-tab') || targetTab;
+      const resolvedGroup = rootPartial.getAttribute('data-group') || '';
+      const resolvedTitle = rootPartial.getAttribute('data-title') || '';
+      const resolvedPageTitle = rootPartial.getAttribute('data-page-title') || '';
+
+      resetTabLifecycle();
+
+      mainContainer.innerHTML = mainSlot.innerHTML;
+      modalsContainer.innerHTML = modalsSlot ? modalsSlot.innerHTML : '';
+
+      currentTab = resolvedTab;
+      setOptimisticShellState(resolvedTab, resolvedTitle);
+      const groupEl = document.getElementById('dbTopGroup');
+      if (groupEl && resolvedGroup) groupEl.textContent = resolvedGroup;
+      if (resolvedPageTitle) document.title = resolvedPageTitle;
+
+      if (!opts.skipPushState && urlKey !== normalizeDashboardUrl(window.location.href)) {
+        history.pushState({ prismaUrl: urlKey, tab: resolvedTab }, '', urlKey);
+      }
+
+      executeInlineScripts(mainContainer);
+      executeInlineScripts(modalsContainer);
+
+      bindLocalTabSearches(mainContainer);
+      if (typeof window.prismaEnhanceFields === 'function') {
+        window.prismaEnhanceFields(mainContainer);
+        window.prismaEnhanceFields(modalsContainer);
+      }
+      applyQuerySearchFromUrl(urlKey);
+
+      const panel = mainContainer.querySelector('[data-tab-panel]');
+      if (panel) {
+        panel.classList.add('db-panel-enter');
+      }
+
+      const scrollEl = document.getElementById('dbScroll');
+      if (scrollEl && !opts.preserveScroll) {
+        scrollEl.scrollTop = 0;
+      }
+
+      if (!cachedHtml) finishNavProgress();
+    } catch (err) {
+      clearTimeout(skeletonTimer);
+      if (err && err.name === 'AbortError') return;
+      finishNavProgress();
+      window.location.href = urlKey;
+    }
+  }
+
+  function switchTab(tabId, label, query) {
+    const url = new URL(dashboardBaseUrl, window.location.origin);
+    url.searchParams.set('tab', tabId);
+    if (query) url.searchParams.set('q', query);
+    const targetUrl = url.toString();
+
+    if (tabId === currentTab && !query && normalizeDashboardUrl(window.location.href) === normalizeDashboardUrl(targetUrl)) {
       closeMobileSidebar();
       return;
     }
-    const url = new URL(@json(route('dashboard')));
-    url.searchParams.set('tab', tabId);
-    if (query) url.searchParams.set('q', query);
-    window.location.href = url.toString();
+
+    navigateDashboard(targetUrl, { targetTab: tabId, targetLabel: label || null });
+  }
+
+  // Intent Prefetch on Hover / Focus (sidebar nav + internal dashboard links)
+  let hoverPrefetchTimer = null;
+  function schedulePrefetch(rawUrl) {
+    if (!rawUrl || !isSameOriginDashboardUrl(rawUrl)) return;
+    const urlKey = normalizeDashboardUrl(rawUrl);
+    if (urlKey === normalizeDashboardUrl(window.location.href)) return;
+    if (getCachedPartialHtml(urlKey) || navInflight.has(urlKey)) return;
+    clearTimeout(hoverPrefetchTimer);
+    hoverPrefetchTimer = setTimeout(function () {
+      fetchPartialHtml(urlKey, { prefetch: true }).catch(function () {});
+    }, PREFETCH_HOVER_MS);
+  }
+
+  document.addEventListener('pointerenter', function (e) {
+    const navBtn = e.target?.closest?.('[data-nav-id]');
+    if (navBtn) {
+      const tabId = navBtn.getAttribute('data-nav-id');
+      if (tabId) {
+        const u = new URL(dashboardBaseUrl, window.location.origin);
+        u.searchParams.set('tab', tabId);
+        schedulePrefetch(u.toString());
+      }
+      return;
+    }
+    const link = e.target?.closest?.('a[href]');
+    if (link && !link.hasAttribute('download') && !link.hasAttribute('data-no-pjax') && (!link.target || link.target === '_self')) {
+      schedulePrefetch(link.href);
+    }
+  }, true);
+
+  document.addEventListener('pointerleave', function (e) {
+    if (e.target?.closest?.('[data-nav-id], a[href]')) {
+      clearTimeout(hoverPrefetchTimer);
+    }
+  }, true);
+
+  document.addEventListener('focusin', function (e) {
+    const navBtn = e.target?.closest?.('[data-nav-id]');
+    if (navBtn) {
+      const tabId = navBtn.getAttribute('data-nav-id');
+      if (tabId) {
+        const u = new URL(dashboardBaseUrl, window.location.origin);
+        u.searchParams.set('tab', tabId);
+        schedulePrefetch(u.toString());
+      }
+    }
+  });
+
+  // Intercept klik link internal dashboard (pagination, filter pill, detail peserta, sub-view evaluasi)
+  document.addEventListener('click', function (e) {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const link = e.target?.closest?.('a[href]');
+    if (!link) return;
+    if (link.hasAttribute('download') || link.hasAttribute('data-no-pjax')) return;
+    if (link.target && link.target !== '_self') return;
+    if (!isSameOriginDashboardUrl(link.href)) return;
+
+    e.preventDefault();
+    navigateDashboard(link.href);
+  });
+
+  // Back / Forward browser navigation
+  window.addEventListener('popstate', function () {
+    if (isSameOriginDashboardUrl(window.location.href)) {
+      navigateDashboard(window.location.href, { skipPushState: true, preserveScroll: true });
+    } else {
+      window.location.reload();
+    }
+  });
+
+  // Bersihkan cache prefetch saat ada form mutasi data (POST/PATCH/DELETE)
+  document.addEventListener('submit', function () {
+    navCache.clear();
+  }, true);
+
+  // Simpan state awal agar popstate kembali ke halaman pertama bekerja mulus
+  if (!history.state || !history.state.prismaUrl) {
+    history.replaceState({ prismaUrl: normalizeDashboardUrl(window.location.href), tab: currentTab }, '', window.location.href);
   }
 
   function openModal(id) {
@@ -1424,6 +1854,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
       closeCommandPalette();
       closeAccountMenu();
       closeNotifMenu();
+      closeAllActionMenus();
       closePdfPreview();
       // modal kata sandi sementara hanya ditutup lewat tombolnya, supaya tidak hilang sebelum dicatat
       document.querySelectorAll('.db-modal.is-open:not(#modalCredential)').forEach(m => m.classList.remove('is-open'));

@@ -118,14 +118,35 @@
           <div style="display:flex;align-items:center;gap:6px;">
             <span class="ui-chip {{ $m->active_interns_count > 0 ? 'ui-chip--green' : '' }}">{{ $m->active_interns_count }} aktif</span>
 
-            @if ($user->isSuperAdmin())
-              <form action="{{ route('dashboard.mentors.destroy', $m) }}" method="POST" onsubmit="return openConfirmModal(this, 'Hapus akun pembimbing ini? Peserta di bawahnya akan otomatis dilepas tanpa menghapus data peserta.', true)">
-                @csrf
-                @method('DELETE')
-                <input type="hidden" name="redirect_tab" value="mentors">
-                <button type="submit" class="db-btn db-btn--danger db-btn--sm" title="Hapus Akun Mentor">Hapus</button>
-              </form>
-            @endif
+            <x-db.action-menu :compact="true" :aria-label="'Aksi pembimbing ' . $m->user->name" width="252px">
+              <x-db.action-item
+                icon="identification"
+                label="Lihat Profil Pembimbing"
+                description="NIP, jabatan, kontak, dan keahlian"
+                onclick="openMentorDetailModal({{ Js::from($m->detailPayload()) }})"
+              />
+              @if ($user->isSuperAdmin())
+                <x-db.action-item
+                  icon="user-plus"
+                  label="Tambah Anggota Bimbingan"
+                  description="Masukkan peserta ke fungsi ini"
+                  onclick="openAssignModalForMentor('{{ $m->id }}')"
+                />
+                <x-db.action-divider />
+                <form action="{{ route('dashboard.mentors.destroy', $m) }}" method="POST" onsubmit="return openConfirmModal(this, 'Hapus akun pembimbing ini? Peserta di bawahnya akan otomatis dilepas tanpa menghapus data peserta.', true)">
+                  @csrf
+                  @method('DELETE')
+                  <input type="hidden" name="redirect_tab" value="mentors">
+                  <x-db.action-item
+                    type="submit"
+                    icon="trash"
+                    label="Hapus Pembimbing"
+                    description="Peserta bimbingan otomatis dilepas"
+                    :danger="true"
+                  />
+                </form>
+              @endif
+            </x-db.action-menu>
           </div>
         </div>
 
@@ -156,7 +177,6 @@
                 @foreach ($m->interns as $member)
                   @php
                     $memInitials = collect(explode(' ', $member->user->name))->map(fn ($w) => mb_substr($w, 0, 1))->take(2)->implode('');
-                    $memPayload = $member->detailPayload('mentors', $user->isSuperAdmin() || $member->mentor_id === $user->mentorProfile?->id);
                     [$memStatusLabel, $memStatusTone] = $member->is_current ? ['Aktif', 'ui-chip--green'] : ['Alumni', 'ui-chip--sky'];
                   @endphp
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;border:1px solid var(--u-line-soft);background:var(--u-fill);">
@@ -167,11 +187,10 @@
                         <span class="ui-avatar" style="width:38px;height:38px;font-size:12px;border-radius:9px;flex-shrink:0;">{{ $memInitials }}</span>
                       @endif
                       <div style="min-width:0;">
-                        <button
-                          type="button"
-                          onclick="openInternDetailModal({{ Js::from($memPayload) }})"
-                          style="border:0;background:transparent;padding:0;font:500 13px/1.25 var(--font-text);color:var(--p-accent);cursor:pointer;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;max-width:100%;"
-                        >{{ $member->user->name }}</button>
+                        <a
+                          href="{{ route('dashboard.interns.show', $member) }}"
+                          style="font:500 13px/1.25 var(--font-text);color:var(--p-accent);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;max-width:100%;"
+                        >{{ $member->user->name }}</a>
                         <div style="font-size:11.5px;color:var(--u-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
                           {{ $member->institution?->canonical_name }} · {{ $memStatusLabel }}
                         </div>
@@ -179,14 +198,27 @@
                     </div>
 
                     @if ($user->isSuperAdmin())
-                      <form action="{{ route('dashboard.mentors.unassign', $member) }}" method="POST" style="flex-shrink:0;">
-                        @csrf
-                        @method('PATCH')
-                        <input type="hidden" name="redirect_tab" value="mentors">
-                        <button type="submit" class="db-btn db-btn--danger db-btn--sm" title="Keluarkan peserta dari bimbingan mentor ini">
-                          Keluarkan
-                        </button>
-                      </form>
+                      <x-db.action-menu :compact="true" :aria-label="'Aksi anggota ' . $member->user->name" width="248px">
+                        <x-db.action-item
+                          :href="route('dashboard.interns.show', $member)"
+                          icon="user"
+                          label="Lihat Detail Peserta"
+                          description="Biodata, evaluasi, dan proyek akhir"
+                        />
+                        <x-db.action-divider />
+                        <form action="{{ route('dashboard.mentors.unassign', $member) }}" method="POST">
+                          @csrf
+                          @method('PATCH')
+                          <input type="hidden" name="redirect_tab" value="mentors">
+                          <x-db.action-item
+                            type="submit"
+                            icon="user-minus"
+                            label="Keluarkan dari Bimbingan"
+                            description="Lepas peserta tanpa menghapus data"
+                            :danger="true"
+                          />
+                        </form>
+                      </x-db.action-menu>
                     @else
                       <span class="ui-chip {{ $memStatusTone }}" style="font-size:11px;">{{ $memStatusLabel }}</span>
                     @endif

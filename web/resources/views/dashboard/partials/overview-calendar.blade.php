@@ -63,7 +63,7 @@
   .cal-top { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 16px; padding:16px 20px 14px; border-bottom:1px solid var(--u-line-soft); }
   .cal-top__left { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; min-width:0; }
   .cal-top__left h2 { margin:0; font-size:15px; font-weight:600; color:var(--p-heading); letter-spacing:-0.01em; }
-  .cal-range { font-size:12px; font-family:var(--font-mono); color:var(--u-muted); font-variant-numeric:tabular-nums; }
+  .cal-range { font-size:12px; color:var(--u-muted); font-variant-numeric:tabular-nums; }
 
   .cal-controls { display:flex; align-items:center; gap:8px; }
   .cal-step, .cal-scale { display:inline-flex; align-items:center; border:1px solid var(--u-line); border-radius:7px; overflow:hidden; background:var(--p-surface); }
@@ -618,15 +618,11 @@
       if (m.division) topKids.push(h('span', { className: 'cal-m-div' }, m.division));
 
       const actKids = [];
-      if (m.detail && typeof openInternDetailModal === 'function') {
-        actKids.push(h('button', {
-          type: 'button',
+      if (m.detail && m.detail.detail_url) {
+        actKids.push(h('a', {
+          href: m.detail.detail_url,
           className: 'db-btn db-btn--sm',
-          onclick: () => {
-            closeModal('modalCalCohort');
-            openInternDetailModal(m.detail);
-          },
-        }, 'Biodata'));
+        }, 'Detail'));
       }
 
       return h('div', { className: 'cal-m-member' },

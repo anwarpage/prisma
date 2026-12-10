@@ -3,8 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\InternProfile;
+use App\Models\MentorFeedback;
 use App\Models\MentorProfile;
-use App\Models\Review;
+use App\Models\MonthlyEvaluation;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -158,21 +159,36 @@ class InternWorkflowTest extends TestCase
         ])->assertSessionHasNoErrors();
         $this->actingAs($admin)->delete(route('dashboard.projects.destroy', $adminProj))->assertSessionHasNoErrors();
 
-        // 4. Evaluasi tersimpan tanpa label "AI" palsu
-        $this->actingAs($intern)->post(route('dashboard.reviews.store'), ['intern_id' => $p->id, 'score_1' => 9, 'score_2' => 9, 'score_3' => 9, 'comment_text' => 'pembimbing jarang ada']);
-        $this->assertNull(Review::where('intern_id', $p->id)->first()->ai_sentiment);
+        // 4. Evaluasi akhir pembimbing belum terbuka di awal periode (H-14 sebelum selesai), namun terbuka saat mendekati akhir magang
+        $fbGrades = ['responsivitas' => 'SB', 'arahan' => 'B', 'umpan_balik' => 'SB', 'lingkungan' => 'B'];
+        $this->actingAs($intern)->post(route('dashboard.evaluations.feedback.store'), [
+            'grades' => $fbGrades,
+            'comment_text' => 'masih terlalu awal di bulan pertama',
+        ])->assertStatus(422);
 
-        // 5. Lewat tanggal selesai → otomatis alumni terkunci (tetap bisa login & baca, tapi semua aksi tulis 403)
+        $p->update(['end_date' => today()->addDays(7)]);
+        $intern->refresh();
+        $this->actingAs($intern)->post(route('dashboard.evaluations.feedback.store'), [
+            'grades' => $fbGrades,
+            'comment_text' => 'pembimbing memberi arahan jelas selama masa magang berlangsung',
+        ])->assertRedirect(route('dashboard', ['tab' => 'reviews']))->assertSessionHasNoErrors();
+        $fb = MentorFeedback::where('intern_id', $p->id)->firstOrFail();
+        $this->assertSame('SB', $fb->grade_summary);
+        $this->assertFalse($fb->isUnlockedFor($mentor)); // Masih aktif -> tersegel untuk pembimbing
+        $this->assertTrue($fb->isUnlockedFor($admin));   // Super Admin selalu dapat membaca
+
+        // 5. Lewat tanggal selesai → otomatis alumni terkunci (tetap bisa login & baca, tapi semua aksi tulis 403), dan feedback terbuka untuk pembimbing
         $p->update(['start_date' => today()->subMonths(3), 'end_date' => today()->subDay()]);
         $intern->refresh();
         $this->assertTrue($intern->isLockedIntern());
         $this->assertSame('alumni', $p->fresh()->stage);
+        $this->assertTrue($fb->fresh()->isUnlockedFor($mentor));
         $this->actingAs($intern)->get('/dashboard')->assertOk()->assertSee('Mode Arsip (Hanya Baca)');
         $this->actingAs($intern)->post(route('dashboard.letters.store'), ['letter_number' => 'X'])->assertForbidden();
         $this->actingAs($intern)->post(route('dashboard.projects.store'), ['title' => 'Edit', 'category' => 'LAINNYA', 'description' => 'Edit'])->assertForbidden();
         $this->actingAs($intern)->patch(route('dashboard.projects.update', $proj1), ['title' => 'Edit', 'category' => 'LAINNYA', 'description' => 'Edit'])->assertForbidden();
         $this->actingAs($intern)->delete(route('dashboard.projects.destroy', $proj1))->assertForbidden();
-        $this->actingAs($intern)->post(route('dashboard.reviews.store'), ['intern_id' => $p->id, 'score_1' => 8, 'score_2' => 8, 'score_3' => 8, 'comment_text' => 'coba kirim pasca selesai'])->assertForbidden();
+        $this->actingAs($intern)->post(route('dashboard.evaluations.feedback.store'), ['grades' => $fbGrades, 'comment_text' => 'coba kirim pasca selesai'])->assertForbidden();
         $this->actingAs($intern)->post(route('dashboard.profile.update'), ['name' => 'Ubah'])->assertForbidden();
         $this->actingAs($intern)->patch(route('dashboard.interns.metadata', $p), ['phone' => '0800'])->assertForbidden();
         $this->actingAs($intern)->post(route('dashboard.credentials.update'), ['email' => 'baru2@kampus.ac.id', 'current_password' => 'SandiPesertaBaru123'])->assertForbidden();
@@ -264,10 +280,10 @@ class InternWorkflowTest extends TestCase
         $ids = InternProfile::activeNow()->pluck('id')->all();
         $this->actingAs($admin)->post(route('dashboard.mentors.assign'), ['mentor_id' => $mp->id, 'intern_ids' => $ids])->assertSessionHasNoErrors();
 
-        $reviewed = Review::firstOrFail()->mentor;
-        $before = Review::where('mentor_id', $reviewed->id)->count();
+        $reviewed = MonthlyEvaluation::firstOrFail()->mentor;
+        $before = MonthlyEvaluation::where('mentor_id', $reviewed->id)->count();
         $this->actingAs($admin)->delete(route('dashboard.mentors.destroy', $reviewed))->assertSessionHasErrors('mentor');
-        $this->assertSame($before, Review::where('mentor_id', $reviewed->id)->count());
+        $this->assertSame($before, MonthlyEvaluation::where('mentor_id', $reviewed->id)->count());
     }
 
     public function test_session_guard_throttle_and_bad_query_params(): void
@@ -289,10 +305,11 @@ class InternWorkflowTest extends TestCase
     {
         $intern = $this->u('kaspul.anwar@mhs.ulm.ac.id');
         $p = $intern->internProfile;
-        Review::where('intern_id', $p->id)->delete();
+        MentorFeedback::where('intern_id', $p->id)->delete();
         $p->update(['start_date' => now()->addMonth(), 'end_date' => now()->addMonths(2)]);
-        $this->actingAs($intern)->post(route('dashboard.reviews.store'), [
-            'intern_id' => $p->id, 'score_1' => 9, 'score_2' => 9, 'score_3' => 9, 'comment_text' => 'belum mulai tapi sudah nilai',
+        $this->actingAs($intern)->post(route('dashboard.evaluations.feedback.store'), [
+            'grades' => ['responsivitas' => 'SB', 'arahan' => 'SB', 'umpan_balik' => 'SB', 'lingkungan' => 'SB'],
+            'comment_text' => 'belum mulai tapi sudah kirim umpan balik',
         ])->assertStatus(422);
     }
 

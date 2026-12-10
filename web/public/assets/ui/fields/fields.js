@@ -371,7 +371,22 @@
     }
   }
 
-  document.querySelectorAll('select.db-select').forEach(enhanceSelect);
-  document.querySelectorAll('input[data-suggest]').forEach(enhanceSuggest);
-  document.querySelectorAll('input[type="date"]').forEach(enhanceDate);
+  function enhanceRoot(root) {
+    const scope = root && typeof root.querySelectorAll === 'function' ? root : document;
+    scope.querySelectorAll('select.db-select:not([data-fx-done])').forEach(el => {
+      el.setAttribute('data-fx-done', '1');
+      enhanceSelect(el);
+    });
+    scope.querySelectorAll('input[data-suggest]:not([data-fx-done])').forEach(el => {
+      el.setAttribute('data-fx-done', '1');
+      enhanceSuggest(el);
+    });
+    scope.querySelectorAll('input[type="date"]:not([data-fx-done])').forEach(el => {
+      el.setAttribute('data-fx-done', '1');
+      enhanceDate(el);
+    });
+  }
+
+  window.prismaEnhanceFields = enhanceRoot;
+  enhanceRoot(document);
 })();

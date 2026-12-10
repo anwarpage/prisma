@@ -3,14 +3,18 @@
 namespace Database\Seeders;
 
 use App\Models\AppSetting;
+use App\Models\EvaluationAspect;
 use App\Models\Institution;
 use App\Models\InternProfile;
 use App\Models\InternProject;
 use App\Models\InternshipLetter;
 use App\Models\Major;
+use App\Models\MentorFeedback;
 use App\Models\MentorProfile;
-use App\Models\Review;
+use App\Models\MonthlyEvaluation;
 use App\Models\User;
+use App\Services\EvaluationScheduleService;
+use App\Support\EvaluationScale;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -501,94 +505,143 @@ class DatabaseSeeder extends Seeder
             }
         }
 
-        // 7. Two-Way Blind Reviews + Seeded AI Sentiment Data (UI Preview Ready, Skala 1-10)
-        // Pair 1: M. Kaspul Anwar <-> Andi Pratama (BOTH SUBMITTED -> UNLOCKED)
+        // 7. Master Aspek Penilaian Standar (8 Aspek Super Admin) + Capaian Kurikulum per Mentor (Maks 5)
+        EvaluationAspect::ensureDefaultGlobalAspects();
+        $globalAspects = EvaluationAspect::global()->active()->ordered()->get();
+
+        $curriculumSeed = [
+            'IPDS' => ['Pengembangan & Integrasi Sistem', 'Pengelolaan Basis Data'],
+            'SOSIAL' => ['Tabulasi & Validasi Data Susenas', 'Visualisasi Indikator Sosial'],
+            'PRODUKSI' => ['Rekapitulasi Survei KSA Padi'],
+            'DISTRIBUSI' => ['Pemantauan Data Harga & Inflasi'],
+            'NERACA' => ['Kompilasi Data Sektoral PDRB'],
+            'UMUM' => ['Pelayanan Administrasi'],
+        ];
+        $mentorCurriculum = [];
+        foreach ($curriculumSeed as $division => $names) {
+            $mp = $mentors[$division] ?? null;
+            if (! $mp) {
+                continue;
+            }
+            $mentorCurriculum[$mp->id] = collect();
+            foreach ($names as $idx => $aspectName) {
+                $mentorCurriculum[$mp->id]->push(EvaluationAspect::updateOrCreate(
+                    [
+                        'scope' => EvaluationAspect::SCOPE_CURRICULUM,
+                        'mentor_id' => $mp->id,
+                        'name' => $aspectName,
+                    ],
+                    [
+                        'sort_order' => $idx + 1,
+                        'is_active' => true,
+                    ]
+                ));
+            }
+        }
+
+        // Helper seeder evaluasi bulanan (snapshot immutable)
+        $seedMonthly = function (InternProfile $intern, int $periodNumber, array $gradesByIndex, string $comment) use ($globalAspects, $mentorCurriculum): void {
+            $slot = EvaluationScheduleService::periodsFor($intern)->firstWhere('period_number', $periodNumber);
+            if (! $slot || ! $intern->mentor_id) {
+                return;
+            }
+
+            $aspects = $globalAspects->concat($mentorCurriculum[$intern->mentor_id] ?? collect())->values();
+            $rows = [];
+            $sum = 0;
+            foreach ($aspects as $i => $asp) {
+                $grade = $gradesByIndex[$i] ?? 'B';
+                $num = EvaluationScale::scoreOf($grade);
+                $sum += $num;
+                $rows[] = [
+                    'aspect_id' => $asp->id,
+                    'aspect_name_snapshot' => $asp->name,
+                    'aspect_scope_snapshot' => $asp->scope,
+                    'sort_order' => $asp->sort_order ?: ($i + 1),
+                    'grade' => $grade,
+                    'numeric_score' => $num,
+                ];
+            }
+
+            $avg = round($sum / max(1, count($rows)), 2);
+            $eval = MonthlyEvaluation::updateOrCreate(
+                ['intern_id' => $intern->id, 'period_number' => $periodNumber],
+                [
+                    'mentor_id' => $intern->mentor_id,
+                    'period_start' => $slot['period_start']->toDateString(),
+                    'period_end' => $slot['period_end']->toDateString(),
+                    'score_avg' => $avg,
+                    'grade_summary' => EvaluationScale::gradeFromAverage($avg),
+                    'comment_text' => $comment,
+                    'submitted_at' => $slot['period_end']->copy()->setTime(15, 30),
+                ]
+            );
+            $eval->scores()->delete();
+            $eval->scores()->createMany($rows);
+        };
+
+        $seedFeedback = function (InternProfile $intern, array $gradesByKey, string $comment, \Carbon\Carbon $submittedAt): void {
+            if (! $intern->mentor_id) {
+                return;
+            }
+            $scores = [];
+            $sum = 0;
+            foreach (MentorFeedback::ASPECTS as $key => $label) {
+                $grade = $gradesByKey[$key] ?? 'B';
+                $num = EvaluationScale::scoreOf($grade);
+                $sum += $num;
+                $scores[] = [
+                    'key' => $key,
+                    'label' => $label,
+                    'grade' => $grade,
+                    'numeric_score' => $num,
+                ];
+            }
+            $avg = round($sum / count($scores), 2);
+            MentorFeedback::updateOrCreate(
+                ['intern_id' => $intern->id],
+                [
+                    'mentor_id' => $intern->mentor_id,
+                    'scores' => $scores,
+                    'score_avg' => $avg,
+                    'grade_summary' => EvaluationScale::gradeFromAverage($avg),
+                    'comment_text' => $comment,
+                    'submitted_at' => $submittedAt,
+                ]
+            );
+        };
+
+        // Kaspul (ACTIVE: 2026-10-01 s.d. 2027-01-29) -> Bulan 1 & 2 sudah dinilai
         $kaspul = $internProfiles['kaspul.anwar@mhs.ulm.ac.id'];
-        Review::updateOrCreate(
-            ['intern_id' => $kaspul->id, 'direction' => 'INTERN_TO_MENTOR'],
-            [
-                'mentor_id' => $kaspul->mentor_id,
-                'score_overall' => 10,
-                'rubric_scores' => ['bimbingan' => 10, 'arahan' => 10, 'fasilitas' => 9],
-                'comment_text' => 'Pembimbing fungsi IPDS memberikan arahan arsitektur database dan alur bisnis BPS yang sangat jelas, responsif saat diskusi sprint, serta fasilitas ruang kerja sangat kondusif.',
-                'ai_sentiment' => 'POSITIVE',
-                'ai_keywords' => ['arahan jelas', 'diskusi sprint responsif', 'ruang kerja kondusif'],
-            ]
-        );
-        Review::updateOrCreate(
-            ['intern_id' => $kaspul->id, 'direction' => 'MENTOR_TO_INTERN'],
-            [
-                'mentor_id' => $kaspul->mentor_id,
-                'score_overall' => 10,
-                'rubric_scores' => ['disiplin' => 10, 'komunikasi' => 9, 'kualitas_proyek' => 10],
-                'comment_text' => 'Sangat disiplin, proaktif merancang skema PostgreSQL dan keamanan kebijakan privasi review, serta mampu menerjemahkan kebutuhan kantor BPS menjadi solusi teknis yang rapi.',
-                'ai_sentiment' => 'POSITIVE',
-                'ai_keywords' => ['sangat disiplin', 'skema postgresql rapi', 'solusi teknis tepat'],
-            ]
-        );
+        $seedMonthly($kaspul, 1, ['SB', 'SB', 'B', 'SB', 'SB', 'SB', 'B', 'SB', 'SB', 'SB'], 'Adaptasi cepat terhadap alur kerja Fungsi IPDS, sangat disiplin dan rapi merancang fondasi basis data PostgreSQL.');
+        $seedMonthly($kaspul, 2, ['SB', 'SB', 'SB', 'SB', 'SB', 'SB', 'SB', 'SB', 'SB', 'SB'], 'Perkembangan signifikan di bulan kedua. Proaktif menyelesaikan kebijakan RBAC dan uji otomatis dengan kualitas sangat baik.');
 
-        // Pair 2: Achmad Fauzil Adhiem <-> Andi Pratama (ONLY INTERN SUBMITTED -> BLIND REVIEW LOCKED FOR PAIR, VISIBLE TO SUPER_ADMIN)
+        // Fauzil (ACTIVE: 2026-10-01 s.d. 2027-01-29) -> Bulan 1 sudah dinilai, Bulan 2 menunggu penilaian (untuk demo antrean mentor!)
         $fauzil = $internProfiles['fauzil.adhiem@mhs.ulm.ac.id'];
-        Review::updateOrCreate(
-            ['intern_id' => $fauzil->id, 'direction' => 'INTERN_TO_MENTOR'],
-            [
-                'mentor_id' => $fauzil->mentor_id,
-                'score_overall' => 9,
-                'rubric_scores' => ['bimbingan' => 10, 'arahan' => 9, 'fasilitas' => 8],
-                'comment_text' => 'Mentor sangat suportif dalam memberikan feedback desain UI/UX sesuai standar identitas visual BPS, meskipun jaringan Wi-Fi ruang tengah kadang melambat saat jam sibuk.',
-                'ai_sentiment' => 'POSITIVE',
-                'ai_keywords' => ['feedback desain suportif', 'standar visual bps', 'wifi kadang melambat'],
-            ]
-        );
+        $seedMonthly($fauzil, 1, ['SB', 'SB', 'B', 'SB', 'B', 'SB', 'B', 'SB', 'SB', 'B'], 'Peka terhadap estetika antarmuka dan konsisten mengikuti panduan visual BPS Kabupaten Banjar.');
 
-        // Pair 3: Nadia Putri <-> Hj. Rina Wulandari (BOTH SUBMITTED -> UNLOCKED FOR MENTOR SOSIAL, ISOLATED FROM MENTOR IPDS)
+        // Nadia (ACTIVE, MagangHub: 2026-09-15 s.d. 2026-12-15 -> sudah H-6 sebelum selesai!)
+        // Bulan 1 & 2 sudah dinilai, + Nadia sudah kirim Umpan Balik Akhir (tersegel untuk Mentor sampai 15 Des, terbuka untuk Super Admin!)
         $nadia = $internProfiles['nadia.putri@mhs.ulm.ac.id'];
-        Review::updateOrCreate(
-            ['intern_id' => $nadia->id, 'direction' => 'INTERN_TO_MENTOR'],
-            [
-                'mentor_id' => $nadia->mentor_id,
-                'score_overall' => 7,
-                'rubric_scores' => ['bimbingan' => 8, 'arahan' => 7, 'fasilitas' => 7],
-                'comment_text' => 'Bimbingan analisis Susenas sangat bermanfaat, namun pada minggu pertama sempat menunggu penyesuaian jadwal koordinasi karena tim sedang turun lapangan.',
-                'ai_sentiment' => 'NEUTRAL',
-                'ai_keywords' => ['bimbingan susenas bermanfaat', 'menunggu jadwal koordinasi', 'tugas lapangan'],
-            ]
-        );
-        Review::updateOrCreate(
-            ['intern_id' => $nadia->id, 'direction' => 'MENTOR_TO_INTERN'],
-            [
-                'mentor_id' => $nadia->mentor_id,
-                'score_overall' => 9,
-                'rubric_scores' => ['disiplin' => 9, 'komunikasi' => 9, 'kualitas_proyek' => 10],
-                'comment_text' => 'Teliti dalam mengolah tabulasi indikator sosial dan mampu menyajikan grafik ringkasan kemiskinan daerah dengan akurat.',
-                'ai_sentiment' => 'POSITIVE',
-                'ai_keywords' => ['teliti tabulasi sosial', 'grafik akurat'],
-            ]
+        $seedMonthly($nadia, 1, ['SB', 'SB', 'B', 'B', 'SB', 'B', 'B', 'SB', 'SB', 'B'], 'Teliti dalam pengecekan tabulasi Susenas dan aktif bertanya ketika menemukan anomali data.');
+        $seedMonthly($nadia, 2, ['SB', 'SB', 'SB', 'SB', 'SB', 'SB', 'B', 'SB', 'SB', 'SB'], 'Mampu menyusun ringkasan indikator kemiskinan makro daerah secara mandiri dengan grafik yang akurat.');
+        $seedFeedback(
+            $nadia,
+            ['responsivitas' => 'B', 'arahan' => 'SB', 'umpan_balik' => 'B', 'lingkungan' => 'B'],
+            'Bimbingan analisis Susenas sangat bermanfaat dan terarah, hanya di minggu pertama sempat menunggu jadwal koordinasi karena tim sedang dinas lapangan.',
+            \Carbon\Carbon::parse('2026-12-08 14:20:00')
         );
 
-        // Pair 4: Muhammad Rizky Pratama <-> Budi Santoso (COMPLETED, BOTH SUBMITTED)
+        // Rizky (COMPLETED / ALUMNI: 2026-07-01 s.d. 2026-10-01) -> 3 bulan lengkap + Umpan Balik Akhir (terbuka untuk Mentor & Super Admin)
         $rizky = $internProfiles['rizky.pratama@poliban.ac.id'];
-        Review::updateOrCreate(
-            ['intern_id' => $rizky->id, 'direction' => 'INTERN_TO_MENTOR'],
-            [
-                'mentor_id' => $rizky->mentor_id,
-                'score_overall' => 9,
-                'rubric_scores' => ['bimbingan' => 9, 'arahan' => 10, 'fasilitas' => 9],
-                'comment_text' => 'Pengalaman magang jalur Maganghub Kemnaker di Fungsi Produksi BPS Kabupaten Banjar sangat terarah dan menambah wawasan statistik pertanian.',
-                'ai_sentiment' => 'POSITIVE',
-                'ai_keywords' => ['maganghub terarah', 'wawasan statistik pertanian'],
-            ]
-        );
-        Review::updateOrCreate(
-            ['intern_id' => $rizky->id, 'direction' => 'MENTOR_TO_INTERN'],
-            [
-                'mentor_id' => $rizky->mentor_id,
-                'score_overall' => 8,
-                'rubric_scores' => ['disiplin' => 8, 'komunikasi' => 8, 'kualitas_proyek' => 9],
-                'comment_text' => 'Hasil aplikasi rekap KSA bekerja dengan baik dan mempercepat kompilasi laporan bulanan, hanya perlu sedikit merapikan dokumentasi instalasi.',
-                'ai_sentiment' => 'POSITIVE',
-                'ai_keywords' => ['aplikasi ksa baik', 'percepat kompilasi', 'perlu dokumentasi instalasi'],
-            ]
+        $seedMonthly($rizky, 1, ['B', 'SB', 'B', 'B', 'B', 'B', 'B', 'SB', 'B'], 'Menunjukkan sikap kerja sopan dan mulai memahami alur amatan lapangan KSA Padi.');
+        $seedMonthly($rizky, 2, ['SB', 'SB', 'B', 'SB', 'SB', 'SB', 'B', 'SB', 'SB'], 'Progres pengembangan rekapitulasi KSA sangat baik dan mempercepat verifikasi bulanan.');
+        $seedMonthly($rizky, 3, ['SB', 'SB', 'SB', 'SB', 'SB', 'SB', 'SB', 'SB', 'SB'], 'Menyelesaikan seluruh target pemagangan nasional dengan sangat baik, dokumentasi rapi dan siap dipakai tim.');
+        $seedFeedback(
+            $rizky,
+            ['responsivitas' => 'SB', 'arahan' => 'SB', 'umpan_balik' => 'SB', 'lingkungan' => 'B'],
+            'Pengalaman pemagangan nasional di Fungsi Produksi BPS Kabupaten Banjar sangat terarah dan menambah wawasan statistik pertanian.',
+            \Carbon\Carbon::parse('2026-09-29 11:00:00')
         );
     }
 }

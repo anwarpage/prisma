@@ -1,0 +1,79 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class MonthlyEvaluation extends Model
+{
+    protected $fillable = [
+        'intern_id',
+        'mentor_id',
+        'period_number',
+        'period_start',
+        'period_end',
+        'score_avg',
+        'grade_summary',
+        'comment_text',
+        'submitted_at',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'period_number' => 'integer',
+            'period_start' => 'date',
+            'period_end' => 'date',
+            'score_avg' => 'float',
+            'submitted_at' => 'datetime',
+        ];
+    }
+
+    public function intern(): BelongsTo
+    {
+        return $this->belongsTo(InternProfile::class, 'intern_id');
+    }
+
+    public function mentor(): BelongsTo
+    {
+        return $this->belongsTo(MentorProfile::class, 'mentor_id');
+    }
+
+    public function scores(): HasMany
+    {
+        return $this->hasMany(MonthlyEvaluationScore::class, 'monthly_evaluation_id')
+            ->orderByRaw("CASE WHEN aspect_scope_snapshot = 'GLOBAL' THEN 0 ELSE 1 END")
+            ->orderBy('sort_order')
+            ->orderBy('id');
+    }
+
+    /** Strict Server-Side RBAC Scope */
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        $with = ['intern.user', 'intern.institution', 'intern.major', 'mentor.user', 'scores'];
+
+        if ($user->isSuperAdmin()) {
+            return $query->with($with)->latest('submitted_at');
+        }
+
+        if ($user->isMentor()) {
+            $mentorId = $user->mentorProfile?->id ?? 0;
+
+            return $query->where(function (Builder $q) use ($mentorId) {
+                $q->where('mentor_id', $mentorId)
+                    ->orWhereHas('intern', fn (Builder $iq) => $iq->where('mentor_id', $mentorId));
+            })->with($with)->latest('submitted_at');
+        }
+
+        if ($user->isIntern()) {
+            return $query->whereHas('intern', fn (Builder $q) => $q->where('user_id', $user->id))
+                ->with($with)
+                ->latest('submitted_at');
+        }
+
+        return $query->whereRaw('1 = 0');
+    }
+}

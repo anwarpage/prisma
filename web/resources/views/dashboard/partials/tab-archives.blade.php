@@ -141,21 +141,40 @@
                 </div>
               </td>
               <td style="text-align:right;white-space:nowrap;">
-                <div style="display:inline-flex;gap:6px;">
+                <div style="display:inline-flex;align-items:center;gap:6px;">
                   <button
                     type="button"
                     onclick="openPdfPreview('{{ $previewUrl }}', 'Surat {{ addslashes($letter->letter_number) }}', '{{ $downloadUrl }}')"
                     class="db-btn db-btn--sm"
                   >Preview</button>
-                  <a href="{{ $downloadUrl }}" class="db-btn db-btn--primary db-btn--sm">Unduh</a>
-                  @if ($canManageLetter)
-                    <button type="button" onclick="openLetterFormModal({{ Js::from($letterPayload) }})" class="db-btn db-btn--sm">Edit</button>
-                    <form action="{{ route('dashboard.letters.destroy', $letter) }}" method="POST" style="display:inline;" onsubmit="return openConfirmModal(this, 'Hapus arsip surat {{ addslashes($letter->letter_number) }}? Berkas PDF terkait juga akan dihapus.', true)">
-                      @csrf
-                      @method('DELETE')
-                      <button type="submit" class="db-btn db-btn--sm db-btn--danger">Hapus</button>
-                    </form>
-                  @endif
+                  <x-db.action-menu :compact="true" :aria-label="'Aksi surat ' . $letter->letter_number" width="248px">
+                    <x-db.action-item
+                      :href="$downloadUrl"
+                      icon="arrow-down-tray"
+                      label="Unduh PDF"
+                      description="Simpan berkas surat ke perangkat"
+                    />
+                    @if ($canManageLetter)
+                      <x-db.action-item
+                        icon="pencil-square"
+                        label="Edit Surat"
+                        description="Ubah nomor, jenis, atau peserta terkait"
+                        onclick="openLetterFormModal({{ Js::from($letterPayload) }})"
+                      />
+                      <x-db.action-divider />
+                      <form action="{{ route('dashboard.letters.destroy', $letter) }}" method="POST" onsubmit="return openConfirmModal(this, 'Hapus arsip surat {{ addslashes($letter->letter_number) }}? Berkas PDF terkait juga akan dihapus.', true)">
+                        @csrf
+                        @method('DELETE')
+                        <x-db.action-item
+                          type="submit"
+                          icon="trash"
+                          label="Hapus Surat"
+                          description="Berkas PDF arsip juga akan dihapus"
+                          :danger="true"
+                        />
+                      </form>
+                    @endif
+                  </x-db.action-menu>
                 </div>
               </td>
             </tr>
@@ -238,20 +257,39 @@
             <button
               type="button"
               onclick="openPdfPreview('{{ $previewUrl }}', 'Surat {{ addslashes($letter->letter_number) }}', '{{ $downloadUrl }}')"
-              class="db-btn db-btn--sm"
-            >Preview</button>
-            <a href="{{ $downloadUrl }}" class="db-btn db-btn--primary db-btn--sm">Unduh</a>
+              class="db-btn db-btn--primary db-btn--sm"
+            >Preview PDF</button>
           </div>
-          @if ($canManageLetter)
-            <div class="db-item-card__actions">
-              <button type="button" onclick="openLetterFormModal({{ Js::from($letterPayload) }})" class="db-btn db-btn--sm">Edit</button>
-              <form action="{{ route('dashboard.letters.destroy', $letter) }}" method="POST" style="display:inline;" onsubmit="return openConfirmModal(this, 'Hapus arsip surat {{ addslashes($letter->letter_number) }}? Berkas PDF terkait juga akan dihapus.', true)">
-                @csrf
-                @method('DELETE')
-                <button type="submit" class="db-btn db-btn--sm db-btn--danger">Hapus</button>
-              </form>
-            </div>
-          @endif
+          <div class="db-item-card__actions">
+            <x-db.action-menu label="Aksi" :aria-label="'Aksi surat ' . $letter->letter_number" width="248px">
+              <x-db.action-item
+                :href="$downloadUrl"
+                icon="arrow-down-tray"
+                label="Unduh PDF"
+                description="Simpan berkas surat ke perangkat"
+              />
+              @if ($canManageLetter)
+                <x-db.action-item
+                  icon="pencil-square"
+                  label="Edit Surat"
+                  description="Ubah nomor, jenis, atau peserta terkait"
+                  onclick="openLetterFormModal({{ Js::from($letterPayload) }})"
+                />
+                <x-db.action-divider />
+                <form action="{{ route('dashboard.letters.destroy', $letter) }}" method="POST" onsubmit="return openConfirmModal(this, 'Hapus arsip surat {{ addslashes($letter->letter_number) }}? Berkas PDF terkait juga akan dihapus.', true)">
+                  @csrf
+                  @method('DELETE')
+                  <x-db.action-item
+                    type="submit"
+                    icon="trash"
+                    label="Hapus Surat"
+                    description="Berkas PDF arsip juga akan dihapus"
+                    :danger="true"
+                  />
+                </form>
+              @endif
+            </x-db.action-menu>
+          </div>
         </div>
       </article>
     @empty

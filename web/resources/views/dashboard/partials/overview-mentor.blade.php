@@ -28,23 +28,23 @@
 
   <div class="db-metric">
     <div class="db-metric__label">
-      <span>Skor Peserta</span>
-      <button type="button" class="db-info-tip" aria-label="Info Skor Peserta" data-tip="Rata-rata penilaian Anda ke peserta bimbingan ({{ $scores['MENTOR_TO_INTERN']['n'] }} ulasan terbuka, skala 1–10).">
+      <span>Indeks Peserta</span>
+      <button type="button" class="db-info-tip" aria-label="Info Indeks Peserta" data-tip="Rata-rata evaluasi bulanan Anda ke peserta bimbingan ({{ $scores['MENTOR_TO_INTERN']['n'] }} penilaian, skala SB=4 s.d. K=1).">
         <svg class="ic ic-svg ic-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
       </button>
     </div>
-    <div class="db-metric__val">{{ $fmtScore($scores['MENTOR_TO_INTERN']['avg']) }} <small>/ 10</small></div>
+    <div class="db-metric__val">{{ $fmtScore($scores['MENTOR_TO_INTERN']['avg']) }} <small>/ 4{{ $scores['MENTOR_TO_INTERN']['grade'] ? ' · ' . $scores['MENTOR_TO_INTERN']['grade'] : '' }}</small></div>
     <div class="db-bar db-metric__bar {{ $scoreTone($scores['MENTOR_TO_INTERN']['avg']) }}" aria-hidden="true"><span style="width:{{ $scorePct($scores['MENTOR_TO_INTERN']['avg']) }}%;"></span></div>
   </div>
 
   <div class="db-metric">
     <div class="db-metric__label">
-      <span>Skor Pembimbing</span>
-      <button type="button" class="db-info-tip" aria-label="Info Skor Pembimbing" data-tip="Rata-rata penilaian peserta terhadap pembimbingan Anda ({{ $scores['INTERN_TO_MENTOR']['n'] }} ulasan terbuka, skala 1–10).">
+      <span>Indeks Pembimbing</span>
+      <button type="button" class="db-info-tip" aria-label="Info Indeks Pembimbing" data-tip="Rata-rata umpan balik akhir peserta yang sudah terbuka setelah magang selesai ({{ $scores['INTERN_TO_MENTOR']['n'] }} ulasan).">
         <svg class="ic ic-svg ic-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
       </button>
     </div>
-    <div class="db-metric__val">{{ $fmtScore($scores['INTERN_TO_MENTOR']['avg']) }} <small>/ 10</small></div>
+    <div class="db-metric__val">{{ $fmtScore($scores['INTERN_TO_MENTOR']['avg']) }} <small>/ 4{{ $scores['INTERN_TO_MENTOR']['grade'] ? ' · ' . $scores['INTERN_TO_MENTOR']['grade'] : '' }}</small></div>
     <div class="db-bar db-metric__bar {{ $scoreTone($scores['INTERN_TO_MENTOR']['avg']) }}" aria-hidden="true"><span style="width:{{ $scorePct($scores['INTERN_TO_MENTOR']['avg']) }}%;"></span></div>
   </div>
 </section>
@@ -86,7 +86,8 @@
                 $miPct = $mi->stage === 'alumni' ? 100 : round(($miDone / $miTotal) * 100);
                 $miTone = $mi->stage === 'active' ? 'ui-chip--green' : 'ui-chip--sky';
                 $miInitials = collect(explode(' ', $mi->user->name))->map(fn ($w) => mb_substr($w, 0, 1))->take(2)->implode('');
-                $needsMentorReview = ! $mi->reviews->contains('direction', 'MENTOR_TO_INTERN');
+                $miEvalSum = $evaluationSummaries->get($mi->id);
+                $miNextDue = $miEvalSum['next_due'] ?? null;
               @endphp
               <tr>
                 <td>
@@ -97,22 +98,22 @@
                       <span class="ui-avatar" style="width:34px;height:34px;font-size:12px;border-radius:8px;flex-shrink:0;">{{ $miInitials }}</span>
                     @endif
                     <div style="min-width:0;">
-                      <div style="font-weight:600;color:var(--u-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ $mi->user->name }}</div>
+                      <a href="{{ route('dashboard.interns.show', $mi) }}" style="font-weight:600;color:var(--p-accent);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;">{{ $mi->user->name }}</a>
                       <div style="font-size:12px;color:var(--u-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ $mi->institution?->canonical_name ?? '-' }}</div>
                     </div>
                   </div>
                 </td>
                 <td style="width:96px;">
-                  <div style="font-size:11.5px;font-family:var(--font-mono);color:var(--u-muted);margin-bottom:4px;">{{ $miPct }}%</div>
+                  <div style="font-size:11.5px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--u-muted);margin-bottom:4px;">{{ $miPct }}%</div>
                   <div class="db-bar {{ $mi->stage === 'active' ? 'db-bar--ok' : '' }}"><span style="width:{{ $miPct }}%;"></span></div>
                 </td>
                 <td>
                   <span class="ui-chip {{ $miTone }}">{{ \App\Models\InternProfile::STAGES[$mi->stage] ?? $mi->status }}</span>
                 </td>
                 <td style="text-align:right;white-space:nowrap;">
-                  <button type="button" class="db-btn db-btn--sm" onclick="openInternDetailModal({{ Js::from($mi->detailPayload('overview', true)) }})">Biodata</button>
-                  @if ($needsMentorReview)
-                    <button type="button" class="db-btn db-btn--primary db-btn--sm" onclick="switchTab('reviews', 'Evaluasi')">Nilai</button>
+                  <a href="{{ route('dashboard.interns.show', $mi) }}" class="db-btn db-btn--sm">Detail</a>
+                  @if ($miNextDue)
+                    <a href="{{ route('dashboard.interns.show', ['intern' => $mi, 'section' => 'evaluations', 'period' => $miNextDue['period_number']]) }}" class="db-btn db-btn--primary db-btn--sm">Nilai {{ $miNextDue['label'] }}</a>
                   @endif
                 </td>
               </tr>
@@ -154,25 +155,25 @@
   <div class="db-card">
     <div class="db-card__head">
       <div>
-        <h2 class="db-card__title">Skor Evaluasi</h2>
-        <div class="db-card__sub">Skala 1–10 dari evaluasi yang sudah terbuka</div>
+        <h2 class="db-card__title">Indeks Evaluasi</h2>
+        <div class="db-card__sub">Skala SB (4) · B (3) · C (2) · K (1)</div>
       </div>
-      <span style="font-size:12px;color:var(--u-muted);font-family:var(--font-mono);">{{ $unlockedReviews->count() }} ulasan</span>
+      <span style="font-size:12px;color:var(--u-muted);font-variant-numeric:tabular-nums;">{{ $totalUnlockedEvaluations }} evaluasi</span>
     </div>
     <div class="db-card__body" style="display:grid;gap:14px;">
       @foreach ($scores as $group)
         <div style="display:grid;gap:7px;">
           <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:600;">
             <span>{{ $group['label'] }}</span>
-            <span style="font-family:var(--font-mono);">{{ $fmtScore($group['avg']) }} / 10</span>
+            <span style="font-variant-numeric:tabular-nums;">{{ $fmtScore($group['avg']) }} / 4.00{{ $group['grade'] ? ' · ' . $group['grade'] : '' }}</span>
           </div>
           @forelse ($group['aspects'] as $aspect => $avg)
             <div>
               <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px;color:var(--u-muted);">
-                <span style="text-transform:capitalize;">{{ str_replace('_', ' ', $aspect) }}</span>
-                <span style="font-family:var(--font-mono);">{{ number_format($avg, 1) }}</span>
+                <span>{{ $aspect }}</span>
+                <span style="font-variant-numeric:tabular-nums;">{{ \App\Support\EvaluationScale::gradeFromAverage($avg) }} ({{ number_format($avg, 2) }})</span>
               </div>
-              <div class="db-bar"><span style="width:{{ round($avg * 10) }}%;"></span></div>
+              <div class="db-bar {{ $scoreTone($avg) }}"><span style="width:{{ $scorePct($avg) }}%;"></span></div>
             </div>
           @empty
             <div style="font-size:12px;color:var(--u-faint);">Belum ada skor yang terbuka.</div>

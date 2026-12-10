@@ -58,8 +58,8 @@
             <strong>{{ $daysLeft }} <small>hari</small></strong>
           </div>
           <div class="db-journey__kpi">
-            <span>Skor Evaluasi</span>
-            <strong>{{ $fmtScore($scores['MENTOR_TO_INTERN']['avg']) }} <small>/ 10</small></strong>
+            <span>Indeks Evaluasi</span>
+            <strong>{{ $fmtScore($scores['MENTOR_TO_INTERN']['avg']) }} <small>/ 4{{ $scores['MENTOR_TO_INTERN']['grade'] ? ' · ' . $scores['MENTOR_TO_INTERN']['grade'] : '' }}</small></strong>
           </div>
         </div>
       </div>
@@ -108,7 +108,7 @@
               <h2 class="db-card__title">Penempatan &amp; Dokumen Saya</h2>
               <div class="db-card__sub">{{ $me->institution?->canonical_name }} · {{ $me->major?->canonical_name }}</div>
             </div>
-            <button type="button" onclick="openInternDetailModal({{ Js::from($me->detailPayload('overview', ! $me->is_locked)) }})" class="db-btn db-btn--sm">Biodata Saya</button>
+            <a href="{{ route('dashboard.interns.show', $me) }}" class="db-btn db-btn--sm">Detail &amp; Biodata</a>
           </div>
           <div class="db-card__body" style="display:grid;gap:14px;">
             <dl class="db-kv">
@@ -230,14 +230,14 @@
       </div>
     </div>
 
-    <!-- 3. Skor Evaluasi Dua Arah -->
+    <!-- 3. Ringkasan Evaluasi Bulanan & Umpan Balik -->
     <div class="db-card">
       <div class="db-card__head">
         <div>
-          <h2 class="db-card__title">Skor Evaluasi per Aspek</h2>
-          <div class="db-card__sub">Terbuka setelah Anda dan pembimbing sama-sama mengirim evaluasi</div>
+          <h2 class="db-card__title">Indeks Evaluasi per Aspek</h2>
+          <div class="db-card__sub">Hasil evaluasi bulanan pembimbing langsung tampil secara transparan (skala SB/B/C/K)</div>
         </div>
-        <span style="font-size:12px;color:var(--u-muted);font-family:var(--font-mono);">{{ $unlockedReviews->count() }} evaluasi</span>
+        <span style="font-size:12px;color:var(--u-muted);font-variant-numeric:tabular-nums;">{{ $totalUnlockedEvaluations }} evaluasi</span>
       </div>
       <div class="db-card__body">
         <div class="db-grid-2">
@@ -245,18 +245,18 @@
             <div style="display:grid;gap:7px;align-content:start;">
               <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:600;">
                 <span>{{ $group['label'] }}</span>
-                <span style="font-family:var(--font-mono);">{{ $fmtScore($group['avg']) }} / 10</span>
+                <span style="font-variant-numeric:tabular-nums;">{{ $fmtScore($group['avg']) }} / 4.00{{ $group['grade'] ? ' · ' . $group['grade'] : '' }}</span>
               </div>
               @forelse ($group['aspects'] as $aspect => $avg)
                 <div>
                   <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px;color:var(--u-muted);">
-                    <span style="text-transform:capitalize;">{{ str_replace('_', ' ', $aspect) }}</span>
-                    <span style="font-family:var(--font-mono);">{{ number_format($avg, 1) }}</span>
+                    <span>{{ $aspect }}</span>
+                    <span style="font-variant-numeric:tabular-nums;">{{ \App\Support\EvaluationScale::gradeFromAverage($avg) }} ({{ number_format($avg, 2) }})</span>
                   </div>
-                  <div class="db-bar"><span style="width:{{ round($avg * 10) }}%;"></span></div>
+                  <div class="db-bar {{ $scoreTone($avg) }}"><span style="width:{{ $scorePct($avg) }}%;"></span></div>
                 </div>
               @empty
-                <div style="font-size:12px;color:var(--u-faint);">Belum ada skor yang terbuka.</div>
+                <div style="font-size:12px;color:var(--u-faint);">Belum ada evaluasi yang tercatat.</div>
               @endforelse
             </div>
           @endforeach

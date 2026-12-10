@@ -3,14 +3,18 @@
 namespace Database\Seeders;
 
 use App\Http\Controllers\InternController;
+use App\Models\EvaluationAspect;
 use App\Models\Institution;
 use App\Models\InternProfile;
 use App\Models\InternProject;
 use App\Models\InternshipLetter;
 use App\Models\Major;
+use App\Models\MentorFeedback;
 use App\Models\MentorProfile;
-use App\Models\Review;
+use App\Models\MonthlyEvaluation;
 use App\Models\User;
+use App\Services\EvaluationScheduleService;
+use App\Support\EvaluationScale;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -831,126 +835,125 @@ class HistoricalDummySeeder extends Seeder
         Carbon $endDate,
         int $index
     ): void {
-        // Peserta aktif: hanya sebagian sudah mengisi evaluasi (termasuk kasus 1 arah / Blind Review terkunci)
-        if ($status === 'ACTIVE') {
-            $mode = $index % 3; // 0 = belum review, 1 = hanya intern (blind lock), 2 = keduanya (terbuka)
-            if ($mode === 0) {
-                return;
-            }
-            $reviewAt = Carbon::parse('2026-12-06 10:15:00')->subHours($index * 5);
-            $this->createReviewPair($intern, $mentor, $year, $division, $reviewAt, $mode === 2);
+        EvaluationAspect::ensureDefaultGlobalAspects();
+        $globalAspects = EvaluationAspect::global()->active()->ordered()->get();
+        $curriculumAspects = EvaluationAspect::curriculumForMentor($mentor->id)->active()->ordered()->get();
+        $allAspects = $globalAspects->concat($curriculumAspects)->values();
+
+        $periods = EvaluationScheduleService::periodsFor($intern, Carbon::parse('2026-12-09'));
+
+        // Alumni lama (2016-2018): sebagian kecil tanpa evaluasi agar realistis
+        if ($status !== 'ACTIVE' && $year <= 2018 && $this->randInt(1, 100) <= 12) {
             return;
         }
-
-        // Alumni (2016–2026): 92% memiliki evaluasi dua arah lengkap, 8% tanpa review (realistis arsip lama)
-        if ($year <= 2018 && $this->randInt(1, 100) <= 14) {
-            return;
-        }
-        if ($year > 2018 && $this->randInt(1, 100) <= 6) {
-            return;
-        }
-
-        $reviewAt = $endDate->copy()->subDays($this->randInt(0, 3))->setTime($this->randInt(9, 16), $this->randInt(0, 59));
-        $this->createReviewPair($intern, $mentor, $year, $division, $reviewAt, true);
-    }
-
-    private function createReviewPair(
-        InternProfile $intern,
-        MentorProfile $mentor,
-        int $year,
-        string $division,
-        Carbon $timestamp,
-        bool $includeMentorReview
-    ): void {
-        // Tren kualitas layanan membaik bertahap 2016 (~7.7) -> 2026 (~8.9), dengan variasi realistis 6–10
-        $yearBoost = ($year - 2016) * 0.11;
-        $baseInternToMentor = (int) round(min(10, max(6, 7.6 + $yearBoost + ($this->randInt(-16, 14) / 10))));
-        $baseMentorToIntern = (int) round(min(10, max(6, 7.8 + $yearBoost + ($this->randInt(-15, 14) / 10))));
-
-        $sentimentOf = fn (int $score): string => $score >= 8 ? 'POSITIVE' : ($score === 7 ? 'NEUTRAL' : 'NEGATIVE');
-
-        $i2mComments = [
-            'POSITIVE' => [
-                "Pembimbing di Fungsi {$division} sangat komunikatif, alur pekerjaan BPS dijelaskan runtut dari awal hingga akhir periode.",
-                "Suasana kerja di BPS Kabupaten Banjar kondusif, pembimbing rutin memberi masukan teknis dan ruang eksplorasi data.",
-                "Arahan pembimbing sangat terstruktur sehingga kami cepat memahami standar statistik resmi dan disiplin kerja kantor.",
-                "Pengalaman layanan pemagangan sangat memuaskan, fasilitas ruang kerja baik dan diskusi progres berjalan lancar.",
-            ],
-            'NEUTRAL' => [
-                "Bimbingan materi statistik di Fungsi {$division} cukup baik, namun jadwal konsultasi kadang padat saat periode survei lapangan.",
-                "Secara umum pengalaman magang bermanfaat, hanya saja jaringan internet ruangan sempat melambat saat pengolahan massal.",
-                "Arahan tugas jelas, tetapi di minggu awal perlu adaptasi mandiri karena tim pembimbing sedang dinas luar.",
-            ],
-            'NEGATIVE' => [
-                "Pembagian tugas di awal periode kurang terjadwal dan ruang kerja terasa cukup padat saat rombongan sensus datang bersamaan.",
-                "Koordinasi jadwal bimbingan perlu diperbaiki karena beberapa kali revisi laporan menunggu konfirmasi cukup lama.",
-            ],
-        ];
 
         $m2iComments = [
-            'POSITIVE' => [
-                "Peserta disiplin, cepat memahami alur pengolahan data Fungsi {$division}, dan proaktif menyelesaikan target mingguan.",
-                "Ketelitian verifikasi data sangat baik, mampu bekerja sama dalam tim serta menyajikan laporan akhir secara rapi.",
+            'SB' => [
+                "Peserta disiplin, cepat memahami alur pengolahan data Fungsi {$division}, dan proaktif menyelesaikan target bulanan.",
+                "Ketelitian verifikasi data sangat baik, mampu bekerja sama dalam tim serta menyajikan laporan secara rapi.",
                 "Inisiatif tinggi, komunikasi sopan, dan kontribusinya sangat membantu percepatan rekapitulasi kegiatan kantor.",
-                "Menunjukkan etos kerja profesional, tepat waktu, serta responsif menerima catatan perbaikan dari pembimbing.",
             ],
-            'NEUTRAL' => [
-                "Cukup kooperatif dalam menjalankan tugas harian Fungsi {$division}, namun ketelitian pengecekan ulang tabel masih perlu ditingkatkan.",
-                "Kehadiran dan sikap baik, hanya perlu lebih percaya diri saat mempresentasikan hasil pengolahan data.",
+            'B' => [
+                "Menunjukkan etos kerja baik dan responsif menerima catatan perbaikan dari pembimbing di Fungsi {$division}.",
+                "Kooperatif dalam menjalankan tugas harian Fungsi {$division}, progres bulanan berjalan sesuai jadwal.",
             ],
-            'NEGATIVE' => [
-                "Ketepatan waktu pengumpulan progres mingguan perlu diperbaiki dan masih sering memerlukan pendampingan berulang untuk tugas dasar.",
-                "Komunikasi kendala di lapangan kurang cepat disampaikan sehingga beberapa berkas sempat tertunda.",
+            'C' => [
+                "Kehadiran dan sikap cukup baik, namun ketelitian pengecekan ulang tabel dan ketepatan waktu perlu ditingkatkan.",
             ],
         ];
 
-        $i2mSent = $sentimentOf($baseInternToMentor);
-        $clamp = fn (int $v) => max(5, min(10, $v));
+        $gradeFromRoll = function (int $roll): string {
+            return match (true) {
+                $roll >= 62 => 'SB',
+                $roll >= 22 => 'B',
+                $roll >= 6 => 'C',
+                default => 'K',
+            };
+        };
 
-        $r1 = Review::create([
-            'intern_id' => $intern->id,
-            'mentor_id' => $mentor->id,
-            'direction' => 'INTERN_TO_MENTOR',
-            'score_overall' => $baseInternToMentor,
-            'rubric_scores' => [
-                'bimbingan' => $clamp($baseInternToMentor + $this->randInt(-1, 1)),
-                'arahan' => $clamp($baseInternToMentor + $this->randInt(-1, 1)),
-                'fasilitas' => $clamp($baseInternToMentor + $this->randInt(-1, 0)),
-            ],
-            'comment_text' => $this->pick($i2mComments[$i2mSent]),
-            'ai_sentiment' => $i2mSent,
-            'ai_keywords' => match ($i2mSent) {
-                'POSITIVE' => ['pembimbing komunikatif', "fungsi {$division}", 'arahan terstruktur'],
-                'NEUTRAL' => ['jadwal survei padat', 'adaptasi minggu awal', 'cukup bermanfaat'],
-                default => ['jadwal bimbingan padat', 'ruang kerja padat', 'perlu koordinasi'],
-            },
-        ]);
-        $r1->forceFill(['created_at' => $timestamp, 'updated_at' => $timestamp])->saveQuietly();
+        $yearBoost = (int) round(($year - 2016) * 2);
 
-        if (! $includeMentorReview) {
-            return;
+        foreach ($periods as $slot) {
+            // Untuk peserta aktif, hanya isi periode yang sudah lewat (biarkan sebagian OPEN/OVERDUE untuk antrean demo)
+            if ($status === 'ACTIVE' && $slot['period_end']->gt(Carbon::parse('2026-12-01'))) {
+                continue;
+            }
+            if ($status === 'ACTIVE' && $index % 4 === 0 && $slot['period_number'] > 1) {
+                continue;
+            }
+
+            $rows = [];
+            $sum = 0;
+            foreach ($allAspects as $idx => $asp) {
+                $grade = $gradeFromRoll($this->randInt(1, 100) + $yearBoost);
+                $num = EvaluationScale::scoreOf($grade);
+                $sum += $num;
+                $rows[] = [
+                    'aspect_id' => $asp->id,
+                    'aspect_name_snapshot' => $asp->name,
+                    'aspect_scope_snapshot' => $asp->scope,
+                    'sort_order' => $asp->sort_order ?: ($idx + 1),
+                    'grade' => $grade,
+                    'numeric_score' => $num,
+                ];
+            }
+
+            $avg = round($sum / max(1, count($rows)), 2);
+            $summary = EvaluationScale::gradeFromAverage($avg);
+            $submittedAt = $slot['period_end']->copy()->setTime($this->randInt(9, 16), $this->randInt(0, 59));
+
+            $eval = MonthlyEvaluation::create([
+                'intern_id' => $intern->id,
+                'mentor_id' => $mentor->id,
+                'period_number' => $slot['period_number'],
+                'period_start' => $slot['period_start']->toDateString(),
+                'period_end' => $slot['period_end']->toDateString(),
+                'score_avg' => $avg,
+                'grade_summary' => $summary,
+                'comment_text' => $this->pick($m2iComments[$summary] ?? $m2iComments['B']),
+                'submitted_at' => $submittedAt,
+            ]);
+            $eval->scores()->createMany($rows);
+            $eval->forceFill(['created_at' => $submittedAt, 'updated_at' => $submittedAt])->saveQuietly();
         }
 
-        $m2iSent = $sentimentOf($baseMentorToIntern);
-        $r2 = Review::create([
-            'intern_id' => $intern->id,
-            'mentor_id' => $mentor->id,
-            'direction' => 'MENTOR_TO_INTERN',
-            'score_overall' => $baseMentorToIntern,
-            'rubric_scores' => [
-                'disiplin' => $clamp($baseMentorToIntern + $this->randInt(-1, 1)),
-                'komunikasi' => $clamp($baseMentorToIntern + $this->randInt(-1, 1)),
-                'kualitas_proyek' => $clamp($baseMentorToIntern + $this->randInt(-1, 1)),
-            ],
-            'comment_text' => $this->pick($m2iComments[$m2iSent]),
-            'ai_sentiment' => $m2iSent,
-            'ai_keywords' => match ($m2iSent) {
-                'POSITIVE' => ['disiplin tinggi', 'olah data teliti', 'kontribusi baik'],
-                'NEUTRAL' => ['kooperatif', 'perlu ketelitian ulang', 'sikap baik'],
-                default => ['ketepatan waktu kurang', 'perlu pendampingan', 'komunikasi progres'],
-            },
-        ]);
-        $r2Time = $timestamp->copy()->addMinutes($this->randInt(15, 180));
-        $r2->forceFill(['created_at' => $r2Time, 'updated_at' => $r2Time])->saveQuietly();
+        // Umpan balik akhir (Intern -> Mentor, 1x di akhir periode untuk alumni)
+        if ($status !== 'ACTIVE' && $this->randInt(1, 100) <= 90) {
+            $i2mComments = [
+                'SB' => [
+                    "Pembimbing di Fungsi {$division} sangat komunikatif, alur pekerjaan BPS dijelaskan runtut dari awal hingga akhir periode.",
+                    "Suasana kerja di BPS Kabupaten Banjar kondusif, pembimbing rutin memberi masukan teknis dan ruang eksplorasi data.",
+                ],
+                'B' => [
+                    "Bimbingan materi statistik di Fungsi {$division} berjalan baik, arahan tugas jelas dan membantu pemahaman kerja lapangan.",
+                ],
+                'C' => [
+                    "Secara umum pengalaman magang bermanfaat, namun jadwal konsultasi kadang padat saat periode survei lapangan.",
+                ],
+            ];
+
+            $scores = [];
+            $sum = 0;
+            foreach (MentorFeedback::ASPECTS as $key => $label) {
+                $grade = $gradeFromRoll($this->randInt(1, 100) + $yearBoost);
+                $num = EvaluationScale::scoreOf($grade);
+                $sum += $num;
+                $scores[] = ['key' => $key, 'label' => $label, 'grade' => $grade, 'numeric_score' => $num];
+            }
+            $avg = round($sum / count($scores), 2);
+            $summary = EvaluationScale::gradeFromAverage($avg);
+            $fbAt = $endDate->copy()->subDays($this->randInt(0, 3))->setTime($this->randInt(9, 16), $this->randInt(0, 59));
+
+            $fb = MentorFeedback::create([
+                'intern_id' => $intern->id,
+                'mentor_id' => $mentor->id,
+                'scores' => $scores,
+                'score_avg' => $avg,
+                'grade_summary' => $summary,
+                'comment_text' => $this->pick($i2mComments[$summary] ?? $i2mComments['B']),
+                'submitted_at' => $fbAt,
+            ]);
+            $fb->forceFill(['created_at' => $fbAt, 'updated_at' => $fbAt])->saveQuietly();
+        }
     }
 }

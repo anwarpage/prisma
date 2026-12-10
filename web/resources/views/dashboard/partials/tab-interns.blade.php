@@ -72,15 +72,17 @@
             <th>Program</th>
             <th>Pembimbing</th>
             <th>Periode</th>
-            <th>Berkas & Detail</th>
             <th>Status</th>
+            <th style="text-align:right;">Aksi</th>
           </tr>
         </thead>
         <tbody>
           @forelse ($interns as $intern)
             @php
               $internInitials = collect(explode(' ', $intern->user->name))->map(fn ($w) => mb_substr($w, 0, 1))->take(2)->implode('');
-              $internDetailPayload = $intern->detailPayload('interns', $user->isSuperAdmin() || $intern->mentor_id === $user->mentorProfile?->id);
+              $internDetailUrl = route('dashboard.interns.show', $intern);
+              $internEvalSum = \App\Services\EvaluationScheduleService::summaryFor($intern);
+              $canSeeEval = $user->isSuperAdmin() || ($user->isMentor() && $user->mentorProfile?->id === $intern->mentor_id);
             @endphp
             <tr data-searchable-row="{{ $intern->user->name }} {{ $intern->nim_nisn }} {{ $intern->phone }} {{ $intern->institution?->canonical_name }} {{ $intern->major?->canonical_name }} {{ $intern->mentor?->bps_division }}">
               <td>
@@ -91,11 +93,10 @@
                     <span class="ui-avatar" style="width:44px;height:44px;font-size:13px;border-radius:10px;flex-shrink:0;">{{ $internInitials }}</span>
                   @endif
                   <div style="min-width:0;">
-                    <button
-                      type="button"
-                      onclick="openInternDetailModal({{ Js::from($internDetailPayload) }})"
-                      style="border:0;background:transparent;padding:0;font:500 13px/1.3 var(--font-text);color:var(--p-accent);cursor:pointer;text-align:left;"
-                    >{{ $intern->user->name }}</button>
+                    <a
+                      href="{{ $internDetailUrl }}"
+                      style="font:500 13px/1.3 var(--font-text);color:var(--p-accent);text-decoration:none;display:inline-block;"
+                    >{{ $intern->user->name }}</a>
                     <div style="font-size:11.5px;color:var(--u-muted);font-family:var(--font-mono);">
                       {{ $intern->nim_nisn }}{{ $intern->phone ? ' · ' . $intern->phone : '' }}
                     </div>
@@ -143,65 +144,87 @@
                 @endif
               </td>
               <td>
-                <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                  <button
-                    type="button"
-                    onclick="openInternDetailModal({{ Js::from($internDetailPayload) }})"
-                    class="db-btn db-btn--sm"
-                    title="Lihat Biodata & Detail Mahasiswa"
-                  >
-                    <span>Detail</span>
-                  </button>
-                  @if ($intern->cv_file_path)
-                    <button
-                      type="button"
-                      onclick="openPdfPreview('{{ route('dashboard.archives.preview', ['type' => 'cv', 'id' => $intern->id]) }}', 'CV — {{ addslashes($intern->user->name) }}', '{{ route('dashboard.archives.download', ['type' => 'cv', 'id' => $intern->id]) }}')"
-                      class="db-btn db-btn--sm"
-                      title="Preview & Unduh CV PDF"
-                    >
-                      <img class="ic ic-16" src="{{ asset('assets/icons/pdf.svg') }}" alt="">
-                      <span>CV</span>
-                    </button>
-                  @endif
-                  @foreach ($intern->letters as $l)
-                    <button
-                      type="button"
-                      onclick="openPdfPreview('{{ route('dashboard.archives.preview', ['type' => 'letter', 'id' => $l->id]) }}', '{{ \App\Models\InternshipLetter::TYPES[$l->type] }} — {{ addslashes($intern->user->name) }}', '{{ route('dashboard.archives.download', ['type' => 'letter', 'id' => $l->id]) }}')"
-                      class="db-btn db-btn--sm"
-                      title="Preview & unduh {{ \App\Models\InternshipLetter::TYPES[$l->type] }} PDF"
-                    >
-                      <img class="ic ic-16" src="{{ asset('assets/icons/pdf.svg') }}" alt="">
-                      <span>{{ $l->type === 'PENERIMAAN' ? 'Penerimaan' : 'Pengajuan' }}</span>
-                    </button>
-                  @endforeach
-                </div>
-              </td>
-              <td>
                 @php
                   $stageTone = $intern->stage === 'active' ? 'ui-chip--green' : 'ui-chip--sky';
-                  $mentorReview = $intern->reviews->firstWhere('direction', 'MENTOR_TO_INTERN');
+                  $evalGrade = ($canSeeEval && $internEvalSum['avg'] !== null) ? \App\Support\EvaluationScale::gradeFromAverage($internEvalSum['avg']) : null;
                 @endphp
                 <div style="display:grid;gap:6px;justify-items:start;">
                   <span class="ui-chip {{ $stageTone }}"><span class="ui-dot"></span>{{ \App\Models\InternProfile::STAGES[$intern->stage] }}</span>
                   @if (! $intern->submitted_at && $intern->is_current)
                     <span style="font-size:11.5px;color:var(--db-orange-ink);">Belum lengkapi biodata</span>
                   @endif
-                  @if ($intern->stage === 'alumni')
-                    <span style="font-size:11.5px;color:var(--u-muted);line-height:1.4;">
-                      Nilai {{ $mentorReview && $user->isSuperAdmin() ? $mentorReview->score_overall . '/10' : '–' }} · Evaluasi {{ $intern->reviews->count() }}/2
-                      @if ($intern->has_project)<br>Proyek {{ $intern->projects->contains('status', 'APPROVED') ? 'disetujui' : ($intern->projects->isNotEmpty() ? 'belum disetujui' : 'tidak diisi') }}@endif
+                  @if ($canSeeEval && $internEvalSum['total'] > 0)
+                    <span style="font-size:11.5px;color:var(--u-muted);line-height:1.4;font-variant-numeric:tabular-nums;">
+                      Evaluasi {{ $internEvalSum['completed'] }}/{{ $internEvalSum['total'] }} bln{{ $evalGrade ? ' · ' . $evalGrade . ' (' . number_format($internEvalSum['avg'], 1) . ')' : '' }}
+                      @if ($intern->stage === 'alumni' && $intern->has_project)<br>Proyek {{ $intern->projects->contains('status', 'APPROVED') ? 'disetujui' : ($intern->projects->isNotEmpty() ? 'belum disetujui' : 'tidak diisi') }}@endif
                     </span>
                   @endif
-                  @if ($user->isSuperAdmin() && (! $intern->end_date || $intern->end_date->gte(today())))
-                    <form action="{{ route('dashboard.interns.status', $intern) }}" method="POST">
-                      @csrf
-                      @method('PATCH')
-                      <select aria-label="Ubah status {{ $intern->user->name }}" name="status" onchange="this.form.submit()" class="db-select" style="height:28px;font-size:12px;width:124px;">
-                        @foreach (['ACTIVE' => 'Aktif', 'COMPLETED' => 'Alumni'] as $st => $stLabel)
-                          <option value="{{ $st }}" @selected(($intern->is_current ? 'ACTIVE' : 'COMPLETED') === $st)>{{ $stLabel }}</option>
-                        @endforeach
-                      </select>
-                    </form>
+                </div>
+              </td>
+              <td style="text-align:right;white-space:nowrap;">
+                @php
+                  $canSwitchInternStatus = $user->isSuperAdmin() && (! $intern->end_date || $intern->end_date->gte(today()));
+                  $hasInternMenu = (bool) $intern->cv_file_path || $intern->letters->isNotEmpty() || $canSwitchInternStatus;
+                @endphp
+                <div style="display:inline-flex;align-items:center;gap:6px;">
+                  <a
+                    href="{{ $internDetailUrl }}"
+                    class="db-btn db-btn--sm"
+                    title="Buka Halaman Detail & Histori Evaluasi Peserta"
+                  >
+                    <span>Detail</span>
+                  </a>
+                  @if ($hasInternMenu)
+                    <x-db.action-menu :compact="true" :aria-label="'Aksi dan berkas ' . $intern->user->name" width="252px">
+                      @if ($intern->cv_file_path)
+                        <x-db.action-item
+                          :img="asset('assets/icons/pdf.svg')"
+                          label="Pratinjau CV"
+                          description="Lihat atau unduh berkas CV PDF"
+                          onclick="openPdfPreview('{{ route('dashboard.archives.preview', ['type' => 'cv', 'id' => $intern->id]) }}', 'CV — {{ addslashes($intern->user->name) }}', '{{ route('dashboard.archives.download', ['type' => 'cv', 'id' => $intern->id]) }}')"
+                        />
+                      @endif
+                      @foreach ($intern->letters as $l)
+                        @php
+                          $lLabel = \App\Models\InternshipLetter::TYPES[$l->type] ?? $l->type;
+                        @endphp
+                        <x-db.action-item
+                          :img="asset('assets/icons/pdf.svg')"
+                          :label="$lLabel"
+                          description="Pratinjau & unduh berkas surat PDF"
+                          onclick="openPdfPreview('{{ route('dashboard.archives.preview', ['type' => 'letter', 'id' => $l->id]) }}', '{{ addslashes($lLabel) }} — {{ addslashes($intern->user->name) }}', '{{ route('dashboard.archives.download', ['type' => 'letter', 'id' => $l->id]) }}')"
+                        />
+                      @endforeach
+                      @if ($canSwitchInternStatus)
+                        @if ($intern->cv_file_path || $intern->letters->isNotEmpty())
+                          <x-db.action-divider />
+                        @endif
+                        <form
+                          action="{{ route('dashboard.interns.status', $intern) }}"
+                          method="POST"
+                          @if ($intern->is_current) onsubmit="return openConfirmModal(this, 'Tandai {{ addslashes($intern->user->name) }} sebagai Alumni? Akun peserta akan beralih ke mode arsip.', false)" @endif
+                        >
+                          @csrf
+                          @method('PATCH')
+                          <input type="hidden" name="status" value="{{ $intern->is_current ? 'COMPLETED' : 'ACTIVE' }}">
+                          @if ($intern->is_current)
+                            <x-db.action-item
+                              type="submit"
+                              icon="academic-cap"
+                              label="Tandai Sebagai Alumni"
+                              description="Selesaikan masa magang peserta ini"
+                            />
+                          @else
+                            <x-db.action-item
+                              type="submit"
+                              icon="arrow-path"
+                              label="Aktifkan Kembali"
+                              description="Kembalikan status magang menjadi aktif"
+                            />
+                          @endif
+                        </form>
+                      @endif
+                    </x-db.action-menu>
                   @endif
                 </div>
               </td>

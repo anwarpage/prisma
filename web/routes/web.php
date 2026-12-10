@@ -4,10 +4,10 @@ use App\Http\Controllers\AccountController;
 use App\Http\Controllers\ArchiveController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\EvaluationController;
 use App\Http\Controllers\InternController;
 use App\Http\Controllers\MentorController;
 use App\Http\Controllers\ProjectController;
-use App\Http\Controllers\ReviewController;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'marketing.home')->name('landing');
@@ -24,6 +24,7 @@ Route::middleware(['auth', 'active', 'workflow'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/dashboard/photos/{type}/{id}', [ArchiveController::class, 'showPhoto'])->name('dashboard.photos.show');
 
+    Route::get('/dashboard/interns/{intern}', [DashboardController::class, 'showIntern'])->name('dashboard.interns.show');
     Route::post('/dashboard/interns', [InternController::class, 'storeIntern'])->name('dashboard.interns.store');
     Route::patch('/dashboard/interns/{intern}/status', [InternController::class, 'updateInternStatus'])->name('dashboard.interns.status');
     Route::post('/dashboard/onboarding', [InternController::class, 'submitOnboarding'])->name('dashboard.onboarding');
@@ -47,7 +48,11 @@ Route::middleware(['auth', 'active', 'workflow'])->group(function () {
     Route::get('/dashboard/archives/{type}/{id}/preview', [ArchiveController::class, 'previewArchive'])->name('dashboard.archives.preview');
     Route::get('/dashboard/archives/{type}/{id}/download', [ArchiveController::class, 'downloadArchive'])->name('dashboard.archives.download');
 
-    Route::post('/dashboard/reviews', [ReviewController::class, 'storeReview'])->name('dashboard.reviews.store');
+    Route::post('/dashboard/evaluation-aspects', [EvaluationController::class, 'storeAspect'])->name('dashboard.evaluation-aspects.store');
+    Route::patch('/dashboard/evaluation-aspects/{aspect}', [EvaluationController::class, 'updateAspect'])->name('dashboard.evaluation-aspects.update');
+    Route::delete('/dashboard/evaluation-aspects/{aspect}', [EvaluationController::class, 'destroyAspect'])->name('dashboard.evaluation-aspects.destroy');
+    Route::post('/dashboard/interns/{intern}/evaluations/{period}', [EvaluationController::class, 'storeMonthlyEvaluation'])->whereNumber('period')->name('dashboard.evaluations.monthly.store');
+    Route::post('/dashboard/mentor-feedback', [EvaluationController::class, 'storeMentorFeedback'])->name('dashboard.evaluations.feedback.store');
 
     Route::post('/dashboard/master-entity', [AccountController::class, 'storeMasterEntity'])->name('dashboard.master.store');
     Route::post('/dashboard/profile', [AccountController::class, 'updateProfile'])->name('dashboard.profile.update');

@@ -3,8 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\InternProfile;
+use App\Models\MentorFeedback;
 use App\Models\MentorProfile;
-use App\Models\Review;
+use App\Models\MonthlyEvaluation;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -129,7 +130,10 @@ class MentorController extends Controller
         abort_unless(Auth::user()->isSuperAdmin(), 403);
 
         $mentorName = $mentor->user->name;
-        if (Review::where('mentor_id', $mentor->id)->exists()) {
+        if (
+            MonthlyEvaluation::where('mentor_id', $mentor->id)->exists()
+            || MentorFeedback::where('mentor_id', $mentor->id)->exists()
+        ) {
             return back()->withErrors(['mentor' => $mentorName . ' sudah punya riwayat evaluasi. Nonaktifkan akunnya di Manajemen Pengguna, jangan dihapus.']);
         }
 
