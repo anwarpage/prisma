@@ -25,7 +25,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
 <link rel="stylesheet" href="{{ asset('assets/ui/fields/fields.css') }}">
 <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}">
 </head>
-<body class="ui">
+<body class="ui{{ session('login_welcome') ? ' is-login-arrival' : '' }}">
 <div id="dbNavProgress" class="db-nav-progress" aria-hidden="true">
   <div id="dbNavProgressBar" class="db-nav-progress__bar"></div>
 </div>
@@ -1006,6 +1006,9 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
   }
   window.showToast = showToast;
 
+  @if (session('login_welcome'))
+    showToast('Berhasil masuk sebagai ' + @json(session('login_welcome')) + '.', 'ok', 4200);
+  @endif
   @if (session('status'))
     showToast(@json(session('status')), 'ok', 4800);
   @endif

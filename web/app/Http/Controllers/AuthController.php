@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -19,7 +20,7 @@ class AuthController extends Controller
         return view('auth.login');
     }
 
-    public function login(Request $request): RedirectResponse
+    public function login(Request $request): RedirectResponse|JsonResponse
     {
         $rawEmail = $request->input('email');
         $request->merge(['email' => is_string($rawEmail) ? strtolower(trim($rawEmail)) : $rawEmail]);
@@ -33,7 +34,15 @@ class AuthController extends Controller
         $throttleKey = 'login:' . $credentials['email'] . '|' . $request->ip();
         if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
             $seconds = RateLimiter::availableIn($throttleKey);
-            abort(429, "Terlalu banyak percobaan masuk. Coba lagi dalam {$seconds} detik.");
+            $throttleMessage = "Terlalu banyak percobaan masuk. Coba lagi dalam {$seconds} detik.";
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => $throttleMessage,
+                ], 429);
+            }
+
+            abort(429, $throttleMessage);
         }
 
         if (Auth::attempt([
@@ -44,14 +53,42 @@ class AuthController extends Controller
             RateLimiter::clear($throttleKey);
             $request->session()->regenerate();
 
-            return redirect()->intended(route('dashboard'));
+            $user = Auth::user();
+            if ($user) {
+                $request->session()->flash('login_welcome', $user->name);
+            }
+
+            $intended = redirect()->intended(route('dashboard'));
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'ok' => true,
+                    'redirect' => $intended->getTargetUrl(),
+                    'user' => [
+                        'name' => $user?->name,
+                    ],
+                ]);
+            }
+
+            return $intended;
         }
 
         RateLimiter::hit($throttleKey, 60);
 
+        $errorMessage = 'Kredensial email atau kata sandi tidak sesuai.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => $errorMessage,
+                'errors' => [
+                    'email' => [$errorMessage],
+                ],
+            ], 422);
+        }
+
         return back()
             ->withInput($request->only('email', 'remember'))
-            ->withErrors(['email' => 'Kredensial email atau kata sandi tidak sesuai.']);
+            ->withErrors(['email' => $errorMessage]);
     }
 
     public function logout(Request $request): RedirectResponse

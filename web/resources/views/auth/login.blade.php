@@ -36,14 +36,47 @@ html, body { margin: 0; font: 400 16px/1.5 var(--font-text); background: #ffffff
 a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--bps-blue); outline-offset: 2px; }
 .skip-link { position: absolute; left: -9999px; top: 8px; z-index: 50; padding: 10px 14px; border-radius: 8px; background: var(--bps-navy); color: #ffffff; font: 600 14px/1 var(--font-text); text-decoration: none; }
 .skip-link:focus { left: 12px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* Hairline progress bar di tepi atas, selaras dengan .db-nav-progress di dashboard */
+.login-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 180ms var(--ease);
+}
+.login-progress.is-active {
+  opacity: 1;
+}
+.login-progress__bar {
+  height: 100%;
+  width: 100%;
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, var(--bps-blue), var(--bps-sky));
+  box-shadow: 0 0 10px rgb(0 147 221 / .5);
+  transition: transform 240ms cubic-bezier(.22, 1, .36, 1), background-color 200ms var(--ease);
+}
+.login-progress.is-success .login-progress__bar {
+  background: linear-gradient(90deg, #15803d, var(--bps-green));
+  box-shadow: 0 0 10px rgb(108 190 69 / .55);
+}
+
 .form { display: grid; }
 .field { display: grid; }
 .field :is(input)[aria-invalid="true"] { border-color: var(--error) !important; box-shadow: 0 0 0 3px rgb(185 28 28 / .12); }
 .field__error { margin: 2px 0 0; font: 500 13.5px/1.4 var(--font-text); color: var(--error); }
-.btn { display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; font: 600 15.5px/1 var(--font-text); cursor: pointer; transition: background-color 140ms var(--ease), border-color 140ms var(--ease), transform 90ms var(--ease); }
+.field__error[hidden],
+.login-alert[hidden] { display: none; }
+.btn { display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; font: 600 15.5px/1 var(--font-text); cursor: pointer; transition: background-color 180ms var(--ease), border-color 180ms var(--ease), box-shadow 180ms var(--ease), transform 90ms var(--ease); }
 .btn:active:not([disabled]) { transform: scale(.985); }
 .btn--primary { background: var(--bps-blue); color: #ffffff; }
-.btn--primary:hover { background: var(--bps-navy); }
+.btn--primary:hover:not([disabled]) { background: var(--bps-navy); }
 .btn--secondary { background: #ffffff; color: var(--p-ink); border-color: var(--il-line); }
 
 /* Desktop (>= 1024px): bingkai foto kiri dikunci setinggi viewport, hanya kolom form kanan yang scroll */
@@ -358,7 +391,7 @@ main > section.login-shell,
   font-weight: 500;
 }
 
-/* Tombol CTA utama & opsi SSO BPS */
+/* Tombol CTA utama (3-state morph: idle -> loading -> success) & opsi SSO BPS */
 .login-card .btn {
   width: 100%;
   height: 46px;
@@ -366,9 +399,161 @@ main > section.login-shell,
   padding-inline: var(--s-4);
   font-weight: 600;
 }
+.login-form .field,
+.login-form .login-meta {
+  transition: opacity 180ms var(--ease);
+}
+.login-form[data-submitting="true"] .field,
+.login-form[data-submitting="true"] .login-meta {
+  opacity: .64;
+  pointer-events: none;
+}
 .login-submit {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .18), 0 1px 2px rgb(0 51 102 / .14);
   border-color: color-mix(in srgb, var(--bps-navy) 32%, var(--bps-blue));
+}
+.login-submit::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 22%, rgb(255 255 255 / .16) 50%, transparent 78%);
+  transform: translateX(-110%);
+  opacity: 0;
+  pointer-events: none;
+}
+.login-submit[data-state="loading"] {
+  background: var(--bps-navy);
+  border-color: var(--bps-navy);
+  cursor: progress;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .12), 0 2px 8px rgb(0 51 102 / .2);
+}
+.login-submit[data-state="loading"]::after {
+  opacity: 1;
+  animation: login-sheen 1.25s var(--ease) infinite;
+}
+.login-submit[data-state="success"] {
+  background: #15803d;
+  border-color: #166534;
+  cursor: default;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), 0 4px 12px rgb(21 128 61 / .28);
+}
+.login-submit__state {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(9px);
+  pointer-events: none;
+  transition: opacity 180ms var(--ease), transform 220ms cubic-bezier(.22, 1, .36, 1);
+}
+.login-submit[data-state="idle"] .login-submit__state--idle,
+.login-submit[data-state="loading"] .login-submit__state--loading,
+.login-submit[data-state="success"] .login-submit__state--success {
+  opacity: 1;
+  transform: translateY(0);
+}
+.login-submit[data-state="loading"] .login-submit__state--idle,
+.login-submit[data-state="success"] .login-submit__state--idle,
+.login-submit[data-state="success"] .login-submit__state--loading {
+  transform: translateY(-9px);
+}
+.login-submit__arrow {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  transition: transform 150ms var(--ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .login-submit[data-state="idle"]:hover .login-submit__arrow {
+    transform: translateX(3px);
+  }
+}
+.login-spinner {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border-radius: 999px;
+  border: 2px solid rgb(255 255 255 / .32);
+  border-top-color: #ffffff;
+  animation: login-spin 640ms linear infinite;
+}
+.login-check {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.login-check path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  transition: stroke-dashoffset 280ms cubic-bezier(.22, 1, .36, 1) 70ms;
+}
+.login-submit[data-state="success"] .login-check path {
+  stroke-dashoffset: 0;
+}
+
+@keyframes login-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes login-sheen {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(110%); }
+}
+@keyframes login-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  45% { transform: translateX(4px); }
+  70% { transform: translateX(-3px); }
+  88% { transform: translateX(2px); }
+}
+@keyframes login-card-enter {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes login-media-enter {
+  from { transform: scale(1.035); }
+  to { transform: scale(1); }
+}
+@keyframes login-brand-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.login-form.is-shake {
+  animation: login-shake 320ms var(--ease);
+}
+.login-card.is-leaving {
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 200ms var(--ease), transform 200ms var(--ease);
+}
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+  .login-frame__img {
+    animation: login-media-enter 720ms cubic-bezier(.22, 1, .36, 1) both;
+  }
+  .login-frame__brand {
+    animation: login-brand-enter 420ms cubic-bezier(.22, 1, .36, 1) 80ms both;
+  }
+  .login-card {
+    animation: login-card-enter 380ms cubic-bezier(.22, 1, .36, 1) both;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-submit::after { display: none; }
+  .login-submit__state,
+  .login-submit__arrow,
+  .login-check path,
+  .login-card.is-leaving { transition: opacity 120ms linear; transform: none !important; }
+  .login-form.is-shake { animation: none; }
+  .login-check path { stroke-dashoffset: 0; }
 }
 .login-sep {
   display: flex;
@@ -586,6 +771,9 @@ main > section.login-shell,
 </style>
 </head>
 <body>
+<div id="loginProgress" class="login-progress" aria-hidden="true">
+  <div id="loginProgressBar" class="login-progress__bar"></div>
+</div>
 <a class="skip-link" href="#login-main">Lewati ke formulir masuk</a>
 
 <main id="login-main">
@@ -640,14 +828,16 @@ main > section.login-shell,
         @endif
 
         @if ($errors->any() && !$errors->has('email') && !$errors->has('password'))
-          <div class="login-alert login-alert--err" role="alert">
+          <div class="login-alert login-alert--err" id="loginAlertGeneral" role="alert">
             @foreach ($errors->all() as $error)
               <div>{{ $error }}</div>
             @endforeach
           </div>
+        @else
+          <div class="login-alert login-alert--err" id="loginAlertGeneral" role="alert" hidden></div>
         @endif
 
-        <form action="{{ route('login.submit') }}" method="POST" class="form login-form">
+        <form id="loginForm" action="{{ route('login.submit') }}" method="POST" class="form login-form">
           @csrf
           <div class="field">
             <label for="email">Email</label>
@@ -662,9 +852,7 @@ main > section.login-shell,
               placeholder="nama@bps.go.id"
               @error('email') aria-invalid="true" aria-describedby="email-err" @enderror
             >
-            @error('email')
-              <p class="field__error" id="email-err">{{ $message }}</p>
-            @enderror
+            <p class="field__error" id="email-err" @unless($errors->has('email')) hidden @endunless>@error('email'){{ $message }}@enderror</p>
           </div>
 
           <div class="field">
@@ -698,9 +886,7 @@ main > section.login-shell,
                 </svg>
               </button>
             </div>
-            @error('password')
-              <p class="field__error" id="password-err">{{ $message }}</p>
-            @enderror
+            <p class="field__error" id="password-err" @unless($errors->has('password')) hidden @endunless>@error('password'){{ $message }}@enderror</p>
           </div>
 
           <div class="login-meta">
@@ -711,7 +897,26 @@ main > section.login-shell,
             <a class="login-link login-forgot" href="{{ route('panduan') }}#faq">Lupa kata sandi?</a>
           </div>
 
-          <button type="submit" class="btn btn--primary login-submit">Masuk</button>
+          <button type="submit" id="loginSubmitBtn" class="btn btn--primary login-submit" data-state="idle" aria-busy="false">
+            <span class="login-submit__state login-submit__state--idle">
+              <span>Masuk</span>
+              <svg class="login-submit__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14"/>
+                <path d="m13 6 6 6-6 6"/>
+              </svg>
+            </span>
+            <span class="login-submit__state login-submit__state--loading" aria-hidden="true">
+              <span class="login-spinner"></span>
+              <span>Memverifikasi...</span>
+            </span>
+            <span class="login-submit__state login-submit__state--success" aria-hidden="true">
+              <svg class="login-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 12.5 9.8 17.3 19 8"/>
+              </svg>
+              <span>Berhasil masuk</span>
+            </span>
+          </button>
+          <span class="sr-only" id="loginLiveStatus" role="status" aria-live="polite"></span>
         </form>
 
         <div class="login-sep" role="separator"><span>atau</span></div>
@@ -779,6 +984,256 @@ main > section.login-shell,
       panel.scrollBy({ top: e.deltaY, behavior: 'auto' });
     }
   }, { passive: true });
+
+  (() => {
+    const form = document.getElementById('loginForm');
+    const btn = document.getElementById('loginSubmitBtn');
+    const card = document.querySelector('.login-card');
+    const emailInput = document.getElementById('email');
+    const passwordInput = document.getElementById('password');
+    const emailErr = document.getElementById('email-err');
+    const passwordErr = document.getElementById('password-err');
+    const generalAlert = document.getElementById('loginAlertGeneral');
+    const liveStatus = document.getElementById('loginLiveStatus');
+    const progressWrap = document.getElementById('loginProgress');
+    const progressBar = document.getElementById('loginProgressBar');
+
+    if (!form || !btn || typeof window.fetch !== 'function') return;
+
+    const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    let isSubmitting = false;
+    let trickleTimer = null;
+    let hideTimer = null;
+
+    function startProgress() {
+      if (!progressWrap || !progressBar) return;
+      clearTimeout(hideTimer);
+      clearInterval(trickleTimer);
+      progressWrap.classList.remove('is-success');
+      progressBar.style.transition = 'none';
+      progressBar.style.transform = 'scaleX(0)';
+      void progressBar.offsetWidth;
+      progressWrap.classList.add('is-active');
+      progressBar.style.transition = 'transform 220ms cubic-bezier(.22, 1, .36, 1)';
+      let pct = 0.24;
+      progressBar.style.transform = `scaleX(${pct})`;
+      trickleTimer = setInterval(() => {
+        pct = Math.min(0.86, pct + (0.86 - pct) * 0.22);
+        progressBar.style.transform = `scaleX(${pct})`;
+      }, 160);
+    }
+
+    function finishProgress(success) {
+      if (!progressWrap || !progressBar) return;
+      clearInterval(trickleTimer);
+      if (success) {
+        progressWrap.classList.add('is-success');
+        progressBar.style.transition = 'transform 160ms var(--ease)';
+        progressBar.style.transform = 'scaleX(1)';
+        return;
+      }
+      progressBar.style.transition = 'transform 140ms var(--ease)';
+      progressBar.style.transform = 'scaleX(1)';
+      hideTimer = setTimeout(() => {
+        progressWrap.classList.remove('is-active', 'is-success');
+        setTimeout(() => {
+          if (!progressWrap.classList.contains('is-active')) {
+            progressBar.style.transition = 'none';
+            progressBar.style.transform = 'scaleX(0)';
+          }
+        }, 180);
+      }, 120);
+    }
+
+    function setButtonState(state) {
+      btn.dataset.state = state;
+      btn.setAttribute('aria-busy', state === 'loading' ? 'true' : 'false');
+      btn.disabled = state !== 'idle';
+      form.dataset.submitting = state === 'idle' ? 'false' : 'true';
+    }
+
+    function clearFieldError(input, errEl) {
+      if (!input || !errEl) return;
+      input.removeAttribute('aria-invalid');
+      input.removeAttribute('aria-describedby');
+      errEl.textContent = '';
+      errEl.hidden = true;
+    }
+
+    function setFieldError(input, errEl, message) {
+      if (!input || !errEl) return;
+      input.setAttribute('aria-invalid', 'true');
+      input.setAttribute('aria-describedby', errEl.id);
+      errEl.textContent = message;
+      errEl.hidden = false;
+    }
+
+    function clearAllErrors() {
+      clearFieldError(emailInput, emailErr);
+      clearFieldError(passwordInput, passwordErr);
+      if (generalAlert) {
+        generalAlert.textContent = '';
+        generalAlert.hidden = true;
+      }
+    }
+
+    function showGeneralError(message) {
+      if (!generalAlert) return;
+      generalAlert.textContent = message;
+      generalAlert.hidden = false;
+    }
+
+    function triggerShake() {
+      if (prefersReducedMotion()) return;
+      form.classList.remove('is-shake');
+      void form.offsetWidth;
+      form.classList.add('is-shake');
+    }
+
+    function resetToIdle() {
+      isSubmitting = false;
+      clearInterval(trickleTimer);
+      clearTimeout(hideTimer);
+      setButtonState('idle');
+      card?.classList.remove('is-leaving');
+      progressWrap?.classList.remove('is-active', 'is-success');
+      if (progressBar) {
+        progressBar.style.transition = 'none';
+        progressBar.style.transform = 'scaleX(0)';
+      }
+    }
+
+    emailInput?.addEventListener('input', () => {
+      if (emailInput.getAttribute('aria-invalid') === 'true') {
+        clearFieldError(emailInput, emailErr);
+      }
+    });
+    passwordInput?.addEventListener('input', () => {
+      if (passwordInput.getAttribute('aria-invalid') === 'true') {
+        clearFieldError(passwordInput, passwordErr);
+      }
+    });
+
+    window.addEventListener('pageshow', () => {
+      if (isSubmitting || btn.dataset.state !== 'idle' || card?.classList.contains('is-leaving')) {
+        resetToIdle();
+      }
+    });
+
+    form.addEventListener('submit', async (event) => {
+      if (isSubmitting) {
+        event.preventDefault();
+        return;
+      }
+      if (!form.checkValidity()) {
+        return;
+      }
+
+      event.preventDefault();
+      isSubmitting = true;
+      clearAllErrors();
+
+      const payload = new FormData(form);
+      const startedAt = performance.now();
+      const minVerifyMs = prefersReducedMotion() ? 0 : 320;
+      const successHoldMs = prefersReducedMotion() ? 60 : 340;
+      const leaveFadeMs = prefersReducedMotion() ? 0 : 180;
+
+      setButtonState('loading');
+      startProgress();
+      if (liveStatus) liveStatus.textContent = 'Memverifikasi kredensial akun Anda...';
+
+      try {
+        const response = await fetch(form.action, {
+          method: 'POST',
+          headers: {
+            'Accept': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+          body: payload,
+          credentials: 'same-origin',
+        });
+
+        const elapsed = performance.now() - startedAt;
+        if (elapsed < minVerifyMs) {
+          await wait(minVerifyMs - elapsed);
+        }
+
+        const contentType = response.headers.get('content-type') || '';
+        const data = contentType.includes('application/json') ? await response.json() : null;
+
+        if (response.ok && data?.ok && data.redirect) {
+          finishProgress(true);
+          setButtonState('success');
+          if (liveStatus) liveStatus.textContent = 'Berhasil masuk. Membuka dashboard PRISMA...';
+
+          await wait(successHoldMs);
+          if (leaveFadeMs > 0) {
+            card?.classList.add('is-leaving');
+            await wait(leaveFadeMs);
+          }
+          window.location.assign(data.redirect);
+          return;
+        }
+
+        if (response.status === 419) {
+          finishProgress(false);
+          setButtonState('idle');
+          isSubmitting = false;
+          showGeneralError('Sesi halaman telah kedaluwarsa. Memuat ulang halaman...');
+          if (liveStatus) liveStatus.textContent = 'Sesi halaman kedaluwarsa, memuat ulang.';
+          await wait(700);
+          window.location.reload();
+          return;
+        }
+
+        finishProgress(false);
+        setButtonState('idle');
+        isSubmitting = false;
+
+        if (response.status === 422 && data?.errors) {
+          const emailMsg = data.errors.email?.[0];
+          const passMsg = data.errors.password?.[0];
+          if (emailMsg) setFieldError(emailInput, emailErr, emailMsg);
+          if (passMsg) setFieldError(passwordInput, passwordErr, passMsg);
+          if (!emailMsg && !passMsg) {
+            showGeneralError(data.message || 'Email atau kata sandi tidak valid.');
+          }
+          if (liveStatus) liveStatus.textContent = emailMsg || passMsg || data.message || 'Gagal masuk.';
+          triggerShake();
+
+          if (passMsg) {
+            passwordInput?.focus();
+            passwordInput?.select();
+          } else if (emailMsg && emailInput?.value) {
+            passwordInput?.focus();
+            passwordInput?.select();
+          } else {
+            emailInput?.focus();
+          }
+          return;
+        }
+
+        const fallbackMsg = data?.message
+          || (response.status === 429
+            ? 'Terlalu banyak percobaan masuk. Coba lagi sebentar lagi.'
+            : 'Terjadi kendala saat memproses permintaan masuk. Silakan coba lagi.');
+        showGeneralError(fallbackMsg);
+        if (liveStatus) liveStatus.textContent = fallbackMsg;
+        triggerShake();
+      } catch (_) {
+        finishProgress(false);
+        setButtonState('idle');
+        isSubmitting = false;
+        const netMsg = 'Tidak dapat terhubung ke server. Periksa koneksi Anda lalu coba lagi.';
+        showGeneralError(netMsg);
+        if (liveStatus) liveStatus.textContent = netMsg;
+        triggerShake();
+      }
+    });
+  })();
 </script>
 </body>
 </html>
