@@ -116,7 +116,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
       }
   }
   if ($showProjects) {
-      foreach ($projects->take(40) as $cp) {
+      foreach ($cmdProjects as $cp) {
           $cmdItems[] = [
               'group' => 'Proyek Akhir',
               'title' => $cp->title,
@@ -127,7 +127,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
           ];
       }
   }
-  foreach ($letters->take(40) as $cl) {
+  foreach ($cmdLetters as $cl) {
       $cmdItems[] = [
           'group' => 'Arsip Surat',
           'title' => $cl->letter_number ?: ($cl->type_label ?? $cl->type),
@@ -359,160 +359,6 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
         @include('dashboard.partials.active-content')
       </div>
     </main>
-  </div>
-</div>
-
-<!-- GLOBAL MODAL: DETAIL BIODATA PESERTA MAGANG -->
-<div id="modalInternDetail" class="db-modal" onclick="if(event.target===this)closeModal('modalInternDetail')">
-  <div class="db-modal__panel" style="max-width:660px;">
-    <div class="db-card__head">
-      <div style="display:flex;align-items:center;gap:14px;min-width:0;">
-        <img id="internDetailPhoto" src="" alt="" onclick="openPhotoLightbox(this.src, this.alt)" title="Klik untuk memperbesar" style="width:84px;height:84px;border-radius:14px;object-fit:cover;border:1px solid var(--u-line);display:none;cursor:zoom-in;flex-shrink:0;">
-        <span id="internDetailInitials" class="ui-avatar" style="width:84px;height:84px;font-size:24px;border-radius:14px;flex-shrink:0;">M</span>
-        <div style="min-width:0;">
-          <h3 id="internDetailName" class="db-card__title" style="font-size:16px;">Detail Peserta Magang</h3>
-          <div id="internDetailSub" class="db-card__sub" style="font-family:var(--font-mono);margin-top:2px;">NIM —</div>
-        </div>
-      </div>
-      <div style="display:flex;align-items:center;gap:8px;">
-        <span id="internDetailStatus" class="ui-chip">Aktif</span>
-        <button type="button" class="db-collapse-btn" onclick="closeModal('modalInternDetail')" aria-label="Tutup">&times;</button>
-      </div>
-    </div>
-
-    <div class="db-card__body" style="display:grid;gap:14px;">
-      <!-- Ringkasan Baca: Identitas, Akademik, Kontak & Darurat -->
-      <div class="db-grid-2" style="padding:14px;border-radius:10px;background:var(--u-fill);border:1px solid var(--u-line-soft);font-size:12.5px;gap:12px 16px;">
-        <div>
-          <div style="color:var(--u-muted);font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">Institusi & Program Studi</div>
-          <div id="internDetailInst" style="font-weight:500;margin-top:2px;">-</div>
-          <div id="internDetailMajor" style="color:var(--u-muted);margin-top:1px;">-</div>
-        </div>
-        <div>
-          <div style="color:var(--u-muted);font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">Pembimbing & Periode</div>
-          <div id="internDetailMentor" style="font-weight:500;margin-top:2px;">-</div>
-          <div id="internDetailPeriod" style="color:var(--u-muted);margin-top:1px;font-variant-numeric:tabular-nums;">-</div>
-        </div>
-        <div>
-          <div style="color:var(--u-muted);font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">Kontak Peserta</div>
-          <div id="internDetailEmail" style="font-weight:500;margin-top:2px;word-break:break-word;">-</div>
-          <div id="internDetailPhoneView" style="color:var(--u-muted);margin-top:2px;font-family:var(--font-mono);">-</div>
-        </div>
-        <div>
-          <div style="color:var(--u-muted);font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">Jalur & Dokumen Arsip</div>
-          <div id="internDetailTrack" style="font-weight:500;margin-top:2px;">-</div>
-          <div id="internDetailDocs" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:5px;"></div>
-        </div>
-        <div>
-          <div style="color:var(--u-muted);font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">Tempat & Tanggal Lahir</div>
-          <div id="internDetailBirthView" style="margin-top:2px;">-</div>
-        </div>
-        <div>
-          <div style="color:var(--u-muted);font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">Alamat Domisili</div>
-          <div id="internDetailAddressView" style="margin-top:2px;">-</div>
-        </div>
-        <div>
-          <div style="color:var(--u-muted);font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">Kontak Darurat (Orang Tua / Wali)</div>
-          <div id="internDetailEmgNameView" style="font-weight:500;margin-top:2px;">-</div>
-          <div id="internDetailEmgPhoneView" style="color:var(--u-muted);margin-top:1px;font-family:var(--font-mono);">-</div>
-        </div>
-        <div>
-          <div style="color:var(--u-muted);font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">Dosen / Guru Pembimbing</div>
-          <div id="internDetailSupNameView" style="font-weight:500;margin-top:2px;">-</div>
-          <div id="internDetailSupContactView" style="color:var(--u-muted);margin-top:1px;word-break:break-word;">-</div>
-        </div>
-      </div>
-
-      <div id="internDetailReadActions" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
-        <div style="display:flex;flex-wrap:wrap;gap:6px;">
-          <a id="internDetailWaBtn" href="#" target="_blank" rel="noopener noreferrer" class="db-btn db-btn--sm" style="display:none;">Chat WhatsApp</a>
-          <a id="internDetailMailBtn" href="#" class="db-btn db-btn--sm" style="display:none;">Kirim Email</a>
-        </div>
-        <div style="display:flex;gap:8px;">
-          <button type="button" id="internDetailEditToggle" class="db-btn db-btn--sm" onclick="toggleInternEditForm(true)" style="display:none;">Edit Biodata</button>
-          <button type="button" class="db-btn db-btn--primary db-btn--sm" onclick="closeModal('modalInternDetail')">Tutup</button>
-        </div>
-      </div>
-
-      <!-- Form Perbarui Biodata (tersembunyi secara default, dibuka hanya saat tombol Edit Biodata diklik) -->
-      <form id="internDetailForm" action="#" method="POST" enctype="multipart/form-data" style="display:none;gap:12px;border-top:1px solid var(--u-line);padding-top:14px;">
-        @csrf
-        @method('PATCH')
-        <input type="hidden" name="redirect_tab" id="internDetailRedirectTab" value="interns">
-
-        <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;color:var(--u-muted);">
-          Edit Biodata Peserta
-        </div>
-
-        <div class="db-grid-3">
-          <div class="db-field">
-            <label class="db-label">No. WhatsApp / Telepon</label>
-            <input type="tel" name="phone" id="internDetailPhoneInput" placeholder="0812-xxxx-xxxx" class="db-input">
-          </div>
-          <div class="db-field">
-            <label class="db-label">Jenis Kelamin</label>
-            <select name="gender" id="internDetailGenderInput" class="db-select">
-              <option value="">-- Pilih --</option>
-              <option value="L">Laki-laki (L)</option>
-              <option value="P">Perempuan (P)</option>
-            </select>
-          </div>
-          <div class="db-field">
-            <label class="db-label">Semester / Kelas</label>
-            <input type="number" name="semester" id="internDetailSemesterInput" min="1" max="14" placeholder="Opsional" class="db-input">
-          </div>
-        </div>
-
-        <div class="db-grid-2">
-          <div class="db-field">
-            <label class="db-label">Tempat Lahir</label>
-            <input type="text" name="birth_place" id="internDetailBirthPlaceInput" maxlength="100" placeholder="Contoh: Martapura" class="db-input">
-          </div>
-          <div class="db-field">
-            <label class="db-label">Tanggal Lahir</label>
-            <input type="date" name="birth_date" id="internDetailBirthDateInput" class="db-input">
-          </div>
-        </div>
-
-        <div class="db-grid-2">
-          <div class="db-field">
-            <label class="db-label">Alamat Domisili</label>
-            <input type="text" name="address" id="internDetailAddressInput" maxlength="255" placeholder="Alamat domisili selama magang..." class="db-input">
-          </div>
-          <div class="db-field">
-            <label class="db-label">Perbarui Foto Profil (Maks 2MB)</label>
-            <input type="file" name="photo_file" accept="image/*" class="db-input" style="padding-top:5px;font-size:12px;">
-          </div>
-        </div>
-
-        <div class="db-grid-2">
-          <div class="db-field">
-            <label class="db-label">Kontak Darurat (Orang Tua / Wali)</label>
-            <input type="text" name="emergency_contact_name" id="internDetailEmgNameInput" maxlength="120" placeholder="Nama & hubungan" class="db-input">
-          </div>
-          <div class="db-field">
-            <label class="db-label">No. HP Kontak Darurat</label>
-            <input type="tel" name="emergency_contact_phone" id="internDetailEmgPhoneInput" maxlength="32" placeholder="0812-xxxx-xxxx" class="db-input">
-          </div>
-        </div>
-
-        <div class="db-grid-2">
-          <div class="db-field">
-            <label class="db-label">Dosen / Guru Pembimbing</label>
-            <input type="text" name="supervisor_name" id="internDetailSupNameInput" maxlength="120" placeholder="Nama dosen/guru pembimbing" class="db-input">
-          </div>
-          <div class="db-field">
-            <label class="db-label">Kontak Dosen / Guru (WA / Email)</label>
-            <input type="text" name="supervisor_contact" id="internDetailSupContactInput" maxlength="120" placeholder="No. WA atau email" class="db-input">
-          </div>
-        </div>
-
-        <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:4px;">
-          <button type="button" class="db-btn" onclick="toggleInternEditForm(false)">Batal</button>
-          <button type="submit" class="db-btn db-btn--primary">Simpan Biodata</button>
-        </div>
-      </form>
-    </div>
   </div>
 </div>
 
@@ -790,7 +636,9 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     const spaceBelow = vh - tr.bottom - pad;
     const spaceAbove = tr.top - pad;
     const flipUp = spaceBelow < popH + gap && spaceAbove > spaceBelow;
-    const top = flipUp ? Math.max(pad, tr.top - popH - gap) : Math.min(vh - pad - popH, tr.bottom + gap);
+    const top = flipUp
+      ? Math.max(pad, tr.top - popH - gap)
+      : Math.max(pad, Math.min(vh - pad - popH, tr.bottom + gap));
 
     pop.classList.toggle('is-up', flipUp);
     pop.style.left = (left / zoom) + 'px';
@@ -872,29 +720,6 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
       closeAllActionMenus();
     }
   }, true);
-
-  function toggleQuickTheme() {
-    const root = document.documentElement;
-    const nextTheme = root.dataset.theme === 'dark' ? 'light' : 'dark';
-    root.dataset.theme = nextTheme;
-    const radio = document.querySelector('input[name="theme"][value="' + nextTheme + '"]');
-    if (radio) radio.checked = true;
-
-    const isLocked = @json($isLockedIntern);
-    if (!isLocked) {
-      const token = @json(csrf_token());
-      const fontScale = root.dataset.font || 'normal';
-      fetch(@json(route('dashboard.settings.update')), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-          'X-CSRF-TOKEN': token
-        },
-        body: JSON.stringify({ theme: nextTheme, font_scale: fontScale })
-      }).catch(function () {});
-    }
-  }
 
   document.addEventListener('click', function (e) {
     const menu = document.getElementById('acctMenu');
@@ -1489,6 +1314,9 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
       const panel = mainContainer.querySelector('[data-tab-panel]');
       if (panel) {
         panel.classList.add('db-panel-enter');
+        panel.addEventListener('animationend', function () {
+          panel.classList.remove('db-panel-enter');
+        }, { once: true });
       }
 
       const scrollEl = document.getElementById('dbScroll');
@@ -1624,106 +1452,6 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     if (!digits) return null;
     const normalized = digits.startsWith('0') ? '62' + digits.slice(1) : digits;
     return 'https://wa.me/' + normalized;
-  }
-
-  function toggleInternEditForm(show) {
-    document.getElementById('internDetailForm').style.display = show ? 'grid' : 'none';
-    document.getElementById('internDetailReadActions').style.display = show ? 'none' : 'flex';
-  }
-
-  function openInternDetailModal(data) {
-    if (!data) return;
-    const photoEl = document.getElementById('internDetailPhoto');
-    const initialsEl = document.getElementById('internDetailInitials');
-    if (data.photo_url) {
-      photoEl.src = data.photo_url;
-      photoEl.alt = data.name || '';
-      photoEl.style.display = 'block';
-      initialsEl.style.display = 'none';
-    } else {
-      photoEl.style.display = 'none';
-      initialsEl.style.display = 'inline-grid';
-      initialsEl.textContent = (data.name || 'M').split(' ').map(w => w[0]).slice(0, 2).join('');
-    }
-
-    document.getElementById('internDetailName').textContent = data.name || '-';
-    const genderLabel = data.gender === 'L' ? 'Laki-laki' : (data.gender === 'P' ? 'Perempuan' : '');
-    document.getElementById('internDetailSub').textContent = 'NIM/NISN ' + (data.nim_nisn || '-') + (genderLabel ? ' · ' + genderLabel : '');
-
-    const stageTone = { active: 'ui-chip--green', alumni: 'ui-chip--sky' }[data.stage] || '';
-    const statusEl = document.getElementById('internDetailStatus');
-    statusEl.className = 'ui-chip' + (stageTone ? ' ' + stageTone : '');
-    statusEl.textContent = data.status || '-';
-
-    document.getElementById('internDetailInst').textContent = data.institution || '-';
-    document.getElementById('internDetailMajor').textContent = (data.major || '-') + (data.semester ? ' · Semester ' + data.semester : '');
-    document.getElementById('internDetailMentor').textContent = (data.mentor || '-') + ' (Fungsi ' + (data.division || '-') + ')';
-    document.getElementById('internDetailPeriod').textContent = (data.period || '-') + (data.duration_days ? ' (' + data.duration_days + ' hari)' : '');
-    document.getElementById('internDetailEmail').textContent = data.email || '-';
-    document.getElementById('internDetailPhoneView').textContent = data.phone || 'Belum diisi';
-    document.getElementById('internDetailTrack').textContent = data.admission_track || '-';
-
-    const birthParts = [data.birth_place, data.birth_date_label].filter(Boolean);
-    document.getElementById('internDetailBirthView').textContent = birthParts.length ? birthParts.join(', ') : 'Belum diisi';
-    document.getElementById('internDetailAddressView').textContent = data.address || 'Belum diisi';
-    document.getElementById('internDetailEmgNameView').textContent = data.emergency_contact_name || 'Belum diisi';
-    document.getElementById('internDetailEmgPhoneView').textContent = data.emergency_contact_phone || '-';
-    document.getElementById('internDetailSupNameView').textContent = data.supervisor_name || 'Belum diisi';
-    document.getElementById('internDetailSupContactView').textContent = data.supervisor_contact || '-';
-
-    const waBtn = document.getElementById('internDetailWaBtn');
-    const waHref = waUrl(data.phone);
-    waBtn.style.display = waHref ? '' : 'none';
-    if (waHref) waBtn.href = waHref;
-
-    const mailBtn = document.getElementById('internDetailMailBtn');
-    mailBtn.style.display = data.email ? '' : 'none';
-    if (data.email) mailBtn.href = 'mailto:' + data.email;
-
-    const docsWrap = document.getElementById('internDetailDocs');
-    docsWrap.innerHTML = '';
-    if (data.cv_preview_url) {
-      const cvBtn = document.createElement('button');
-      cvBtn.type = 'button';
-      cvBtn.className = 'db-btn db-btn--sm';
-      cvBtn.textContent = 'Preview CV PDF';
-      cvBtn.onclick = function () {
-        closeModal('modalInternDetail');
-        openPdfPreview(data.cv_preview_url, 'CV — ' + (data.name || ''), data.cv_download_url);
-      };
-      docsWrap.appendChild(cvBtn);
-    }
-    (data.letters || []).forEach(function (letter) {
-      const letBtn = document.createElement('button');
-      letBtn.type = 'button';
-      letBtn.className = 'db-btn db-btn--sm';
-      letBtn.textContent = letter.label;
-      letBtn.onclick = function () {
-        closeModal('modalInternDetail');
-        openPdfPreview(letter.preview_url, letter.label + ' — ' + (data.name || ''), letter.download_url);
-      };
-      docsWrap.appendChild(letBtn);
-    });
-
-    const form = document.getElementById('internDetailForm');
-    if (form && data.update_url) {
-      form.action = data.update_url;
-    }
-    document.getElementById('internDetailRedirectTab').value = data.redirect_tab || 'interns';
-    document.getElementById('internDetailPhoneInput').value = data.phone || '';
-    document.getElementById('internDetailGenderInput').value = data.gender || '';
-    document.getElementById('internDetailSemesterInput').value = data.semester || '';
-    document.getElementById('internDetailBirthPlaceInput').value = data.birth_place || '';
-    document.getElementById('internDetailBirthDateInput').value = data.birth_date || '';
-    document.getElementById('internDetailAddressInput').value = data.address || '';
-    document.getElementById('internDetailEmgNameInput').value = data.emergency_contact_name || '';
-    document.getElementById('internDetailEmgPhoneInput').value = data.emergency_contact_phone || '';
-    document.getElementById('internDetailSupNameInput').value = data.supervisor_name || '';
-    document.getElementById('internDetailSupContactInput').value = data.supervisor_contact || '';
-
-    document.getElementById('internDetailEditToggle').style.display = data.can_edit ? '' : 'none';
-    toggleInternEditForm(false);
-    openModal('modalInternDetail');
   }
 
   function openMentorDetailModal(data) {

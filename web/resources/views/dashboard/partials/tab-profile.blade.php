@@ -159,7 +159,7 @@
       </div>
     </div>
     <div class="db-card__body">
-      @if ($isLockedIntern)
+      @if ($isLockedIntern && ! $user->must_change_password)
         <div style="font-size:13px;color:var(--u-muted);">Akun alumni dalam mode baca (arsip). Email dan kata sandi tidak dapat diubah lagi.</div>
       @else
       <form action="{{ route('dashboard.credentials.update') }}" method="POST" style="display:grid;gap:16px;">

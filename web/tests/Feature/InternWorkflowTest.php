@@ -411,7 +411,12 @@ class InternWorkflowTest extends TestCase
         $this->assertTrue($alumni->isLockedIntern());
         $this->assertTrue($alumni->must_change_password);
 
-        // 2. Alumni yang wajib ganti sandi tetap bisa ganti sandi, lalu kembali terkunci read-only
+        // 2. Alumni yang wajib ganti sandi tetap melihat form & bisa ganti sandi, lalu kembali terkunci read-only
+        $this->actingAs($alumni)->get('/dashboard?tab=profile')
+            ->assertOk()
+            ->assertSee(route('dashboard.credentials.update'), false)
+            ->assertDontSee('Email dan kata sandi tidak dapat diubah lagi');
+
         $this->actingAs($alumni)->post(route('dashboard.credentials.update'), [
             'email' => '  ALUMNI.LAMA@KAMPUS.AC.ID ',
             'current_password' => User::DEFAULT_PASSWORD,
@@ -422,6 +427,9 @@ class InternWorkflowTest extends TestCase
         $alumni->refresh();
         $this->assertFalse($alumni->must_change_password);
         $this->assertSame('alumni.lama@kampus.ac.id', $alumni->email);
+        $this->actingAs($alumni)->get('/dashboard?tab=profile')
+            ->assertOk()
+            ->assertSee('Email dan kata sandi tidak dapat diubah lagi');
         $this->actingAs($alumni)->post(route('dashboard.credentials.update'), [
             'email' => $alumni->email,
             'current_password' => 'SandiAlumniBaru123',

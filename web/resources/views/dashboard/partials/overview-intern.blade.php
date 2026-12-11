@@ -16,10 +16,11 @@
     @include('dashboard.partials.onboarding-form')
   @else
     @php
-      $totalDays = max(1, $days($me->start_date, $me->end_date) + 1);
-      $dayNo = max(0, min($totalDays, $days($me->start_date, $today) + 1));
-      $daysLeft = max(0, min($totalDays, $days($today, $me->end_date)));
-      $progPct = (int) round(($dayNo / $totalDays) * 100);
+      $hasDates = (bool) ($me->start_date && $me->end_date);
+      $totalDays = $hasDates ? max(1, $days($me->start_date, $me->end_date) + 1) : 0;
+      $dayNo = $hasDates ? max(0, min($totalDays, $days($me->start_date, $today) + 1)) : 0;
+      $daysLeft = $hasDates ? max(0, min($totalDays, $days($today, $me->end_date))) : 0;
+      $progPct = $totalDays > 0 ? (int) round(($dayNo / $totalDays) * 100) : 0;
       $mentor = $me->mentor;
       $mentorInitials = $mentor ? collect(explode(' ', $mentor->user->name))->map(fn ($w) => mb_substr($w, 0, 1))->take(2)->implode('') : 'P';
       $mentorWa = $mentor?->user?->phone ? 'https://wa.me/' . preg_replace('/^0/', '62', preg_replace('/\D+/', '', $mentor->user->phone)) : null;
@@ -39,16 +40,20 @@
           </div>
 
           <div class="db-journey__headline">
-            Hari ke-{{ $dayNo }} <small>dari {{ $totalDays }} hari ({{ $progPct }}%)</small>
+            @if ($hasDates)
+              Hari ke-{{ $dayNo }} <small>dari {{ $totalDays }} hari ({{ $progPct }}%)</small>
+            @else
+              Periode belum ditetapkan
+            @endif
           </div>
 
-          <div class="db-bar {{ $me->stage === 'alumni' ? 'db-bar--ok' : '' }}" style="margin-top:10px;height:8px;" role="progressbar" aria-label="Progres magang" aria-valuemin="0" aria-valuemax="{{ $totalDays }}" aria-valuenow="{{ $dayNo }}">
+          <div class="db-bar {{ $me->stage === 'alumni' ? 'db-bar--ok' : '' }}" style="margin-top:10px;height:8px;" role="progressbar" aria-label="Progres magang" aria-valuemin="0" aria-valuemax="{{ max(1, $totalDays) }}" aria-valuenow="{{ $dayNo }}">
             <span style="width:{{ $progPct }}%;"></span>
           </div>
 
           <div class="db-journey__dates">
-            <span>Mulai {{ $me->start_date->format('d M Y') }}</span>
-            <span>Berakhir {{ $me->end_date->format('d M Y') }}</span>
+            <span>Mulai {{ $me->start_date?->format('d M Y') ?? '-' }}</span>
+            <span>Berakhir {{ $me->end_date?->format('d M Y') ?? '-' }}</span>
           </div>
         </div>
 
@@ -118,7 +123,7 @@
               </div>
               <div>
                 <dt>Periode Magang</dt>
-                <dd style="font-variant-numeric:tabular-nums;">{{ $me->start_date->format('d M Y') }} – {{ $me->end_date->format('d M Y') }}</dd>
+                <dd style="font-variant-numeric:tabular-nums;">{{ $me->start_date?->format('d M Y') ?? '-' }} – {{ $me->end_date?->format('d M Y') ?? '-' }}</dd>
               </div>
               <div>
                 <dt>Jalur Masuk</dt>
@@ -138,16 +143,17 @@
               @if ($me->cv_file_path)
                 <button
                   type="button"
-                  onclick="openPdfPreview('{{ route('dashboard.archives.preview', ['type' => 'cv', 'id' => $me->id]) }}', 'CV — {{ $user->name }}', '{{ route('dashboard.archives.download', ['type' => 'cv', 'id' => $me->id]) }}')"
+                  onclick="openPdfPreview({{ Js::from(route('dashboard.archives.preview', ['type' => 'cv', 'id' => $me->id])) }}, {{ Js::from('CV — ' . $user->name) }}, {{ Js::from(route('dashboard.archives.download', ['type' => 'cv', 'id' => $me->id])) }})"
                   class="db-btn db-btn--sm"
                 >Preview CV PDF</button>
               @endif
               @foreach ($me->letters as $l)
+                @php $lTypeLabel = \App\Models\InternshipLetter::TYPES[$l->type] ?? $l->type; @endphp
                 <button
                   type="button"
-                  onclick="openPdfPreview('{{ route('dashboard.archives.preview', ['type' => 'letter', 'id' => $l->id]) }}', '{{ \App\Models\InternshipLetter::TYPES[$l->type] }}', '{{ route('dashboard.archives.download', ['type' => 'letter', 'id' => $l->id]) }}')"
+                  onclick="openPdfPreview({{ Js::from(route('dashboard.archives.preview', ['type' => 'letter', 'id' => $l->id])) }}, {{ Js::from($lTypeLabel) }}, {{ Js::from(route('dashboard.archives.download', ['type' => 'letter', 'id' => $l->id])) }})"
                   class="db-btn db-btn--sm"
-                >{{ \App\Models\InternshipLetter::TYPES[$l->type] }}</button>
+                >{{ $lTypeLabel }}</button>
               @endforeach
               @if (! $me->cv_file_path && $me->letters->isEmpty())
                 <span style="font-size:12.5px;color:var(--u-faint);">Belum ada dokumen yang diunggah.</span>

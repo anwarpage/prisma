@@ -618,9 +618,9 @@
       if (m.division) topKids.push(h('span', { className: 'cal-m-div' }, m.division));
 
       const actKids = [];
-      if (m.detail && m.detail.detail_url) {
+      if (m.detail_url) {
         actKids.push(h('a', {
-          href: m.detail.detail_url,
+          href: m.detail_url,
           className: 'db-btn db-btn--sm',
         }, 'Detail'));
       }

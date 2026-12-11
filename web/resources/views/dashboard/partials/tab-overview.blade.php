@@ -83,7 +83,7 @@
           'division' => $i->mentor?->bps_division,
           'institution' => $i->institution?->canonical_name ?? 'Institusi belum diisi',
           'major' => $i->major?->canonical_name ?? '-',
-          'detail' => $staff ? $i->detailPayload('overview', $user->isSuperAdmin() || $i->mentor_id === $user->mentorProfile?->id) : null,
+          'detail_url' => $staff ? route('dashboard.interns.show', $i) : null,
       ])->all(),
   ];
 

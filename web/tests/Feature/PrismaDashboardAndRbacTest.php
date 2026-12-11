@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\EvaluationAspect;
 use App\Models\InternProfile;
+use App\Models\InternProject;
 use App\Models\MentorFeedback;
 use App\Models\MonthlyEvaluation;
 use App\Models\User;
@@ -566,8 +567,8 @@ class PrismaDashboardAndRbacTest extends TestCase
         $mentor = User::where('email', 'andi.ipds@bps.go.id')->firstOrFail();
         $intern = User::where('email', 'kaspul.anwar@mhs.ulm.ac.id')->firstOrFail();
 
-        // Super Admin: tab pengguna, arsip, proyek, peserta, mentor, aspek evaluasi
-        foreach (['users', 'archives', 'projects', 'interns', 'mentors'] as $tab) {
+        // Super Admin: tab pengguna, arsip, proyek, mentor, aspek evaluasi
+        foreach (['users', 'archives', 'projects', 'mentors'] as $tab) {
             $this->actingAs($admin)->get('/dashboard?tab=' . $tab)
                 ->assertOk()
                 ->assertSee('data-action-menu', false)
@@ -578,8 +579,8 @@ class PrismaDashboardAndRbacTest extends TestCase
             ->assertOk()
             ->assertSee('data-action-menu', false);
 
-        // Pembimbing BPS: tab arsip, proyek, peserta, kurikulum
-        foreach (['archives', 'projects', 'interns', 'mentors'] as $tab) {
+        // Pembimbing BPS: tab arsip, proyek, kurikulum
+        foreach (['archives', 'projects', 'mentors'] as $tab) {
             $this->actingAs($mentor)->get('/dashboard?tab=' . $tab)
                 ->assertOk()
                 ->assertSee('data-action-menu', false);
@@ -643,5 +644,70 @@ class PrismaDashboardAndRbacTest extends TestCase
             ->assertSee('data-prisma-partial="1"', false)
             ->assertSee('data-tab="reviews"', false)
             ->assertDontSee('<!doctype html>', false);
+    }
+
+    public function test_dashboard_audit_fixes_popover_css_filters_cmd_index_and_intern_overview_safety(): void
+    {
+        // 1. CSS animasi panel/login tidak boleh menahan transform lewat both/forwards (agar position:fixed popover aksi tidak terdorong keluar layar)
+        $css = file_get_contents(public_path('css/dashboard.css'));
+        $this->assertNotFalse($css);
+        $this->assertDoesNotMatchRegularExpression('/\.db-panel-enter\s*\{[^}]*\bboth\b/i', $css);
+        $this->assertDoesNotMatchRegularExpression('/body\.is-login-arrival\s+\.db-main\s*\{[^}]*\bboth\b/i', $css);
+        $this->assertStringContainsString('max-height: calc((100dvh - 24px) / var(--db-zoom));', $css);
+
+        $admin = User::where('email', 'kepala.banjar@bps.go.id')->firstOrFail();
+        $intern = User::where('email', 'kaspul.anwar@mhs.ulm.ac.id')->firstOrFail();
+        $internProfile = $intern->internProfile()->firstOrFail();
+
+        // 2. Proyek Akhir terindeks di Ctrl+K saat mendarat di overview; modal mati & PII tidak bocor ke JSON overview
+        $internProfile->update(['emergency_contact_phone' => '0819-9999-8888']);
+        $revProject = InternProject::create([
+            'intern_id' => $internProfile->id,
+            'title' => 'Proyek Revisi Halaman Dua',
+            'category' => 'APLIKASI_WEB',
+            'description' => 'Deskripsi proyek uji filter server-side.',
+            'status' => 'REVISION',
+        ]);
+        for ($i = 1; $i <= 13; $i++) {
+            InternProject::create([
+                'intern_id' => $internProfile->id,
+                'title' => 'Proyek Approved #' . $i,
+                'category' => 'ANALISIS_DATA',
+                'description' => 'Deskripsi proyek disetujui #' . $i,
+                'status' => 'APPROVED',
+                'updated_at' => now()->addMinutes($i),
+            ]);
+        }
+
+        $this->actingAs($admin)->get('/dashboard')
+            ->assertOk()
+            ->assertSee('Proyek Revisi Halaman Dua')
+            ->assertDontSee('id="modalInternDetail"', false)
+            ->assertDontSee('0819-9999-8888');
+
+        // 3. Filter server-side proyek & angka "Semua" konsisten melampaui paginasi 12 item + init view tanpa DOMContentLoaded
+        $totalProjects = InternProject::count();
+        $this->actingAs($admin)
+            ->withHeader('X-Prisma-Partial', '1')
+            ->get('/dashboard?tab=projects&filter_status=REVISION')
+            ->assertOk()
+            ->assertSee('Semua (' . $totalProjects . ')')
+            ->assertSee($revProject->title)
+            ->assertDontSee('Proyek Approved #13')
+            ->assertDontSee("addEventListener('DOMContentLoaded'", false);
+
+        // 4. Filter server-side arsip surat & init view tanpa DOMContentLoaded
+        $this->actingAs($admin)->get('/dashboard?tab=archives&filter_type=PENERIMAAN')
+            ->assertOk()
+            ->assertDontSee("addEventListener('DOMContentLoaded'", false);
+
+        // 5. Ringkasan peserta aman terhadap nama berapostrof dan tanggal kosong
+        $intern->update(['name' => "Syafi'i Mu'min"]);
+        $internProfile->update(['start_date' => null, 'end_date' => null, 'cv_file_path' => 'private/pdfs/dummy.pdf']);
+
+        $this->actingAs($intern)->get('/dashboard')
+            ->assertOk()
+            ->assertSee('Periode belum ditetapkan')
+            ->assertDontSee("'CV — Syafi'i", false);
     }
 }

@@ -7,6 +7,46 @@
   ];
   $canUploadLetter = $user->isSuperAdmin() || (! $isLockedIntern && $user->internProfile?->institution_id);
   $ownInternId = $user->isIntern() ? $user->internProfile?->id : null;
+  $archiveFilters = $archiveFilters ?? ['type' => '', 'institution' => '', 'year' => ''];
+  $hasArchiveFilter = (bool) ($archiveFilters['type'] || $archiveFilters['institution'] || $archiveFilters['year']);
+  $archiveFilterParams = fn (array $overrides = []) => array_filter(array_merge([
+      'tab' => 'archives',
+      'filter_type' => $archiveFilters['type'],
+      'filter_institution' => $archiveFilters['institution'],
+      'filter_year' => $archiveFilters['year'],
+  ], $overrides), fn ($v) => $v !== null && $v !== '');
+
+  $letterRows = $letters->map(function ($letter) use ($typeTones, $user, $ownInternId, $isLockedIntern) {
+      $typeLabel = \App\Models\InternshipLetter::TYPES[$letter->type] ?? $letter->type;
+      $canManage = $user->isSuperAdmin()
+          || ($ownInternId && ! $isLockedIntern && (int) $letter->interns_count === 1 && $letter->interns->contains('id', $ownInternId));
+
+      return [
+          'letter' => $letter,
+          'previewUrl' => route('dashboard.archives.preview', ['type' => 'letter', 'id' => $letter->id]),
+          'downloadUrl' => route('dashboard.archives.download', ['type' => 'letter', 'id' => $letter->id]),
+          'typeLabel' => $typeLabel,
+          'typeTone' => $typeTones[$letter->type] ?? '',
+          'canManage' => $canManage,
+          'payload' => [
+              'id' => $letter->id,
+              'letter_number' => $letter->letter_number,
+              'type' => $letter->type,
+              'institution_id' => $letter->institution_id,
+              'letter_date' => $letter->letter_date?->toDateString(),
+              'notes' => $letter->notes,
+              'intern_ids' => $letter->interns->pluck('id')->values()->all(),
+              'update_url' => route('dashboard.letters.update', $letter),
+          ],
+          'search' => mb_strtolower(implode(' ', [
+              $letter->letter_number,
+              $typeLabel,
+              $letter->interns->pluck('user.name')->implode(' '),
+              $letter->institution?->canonical_name ?? '',
+              $letter->notes ?? '',
+          ])),
+      ];
+  });
 @endphp
 
 <div style="display:grid;gap:20px;">
@@ -23,28 +63,28 @@
   <!-- Filter & View Mode Toolbar -->
   <div class="db-toolbar">
     <div class="db-toolbar__group">
-      <div class="db-seg-nav" role="group" aria-label="Filter jenis surat" id="archiveTypeFilter">
-        <button type="button" class="is-active" data-type="" onclick="setArchiveTypeFilter('')">Semua ({{ $letterTotalCount }})</button>
+      <nav class="db-seg-nav" aria-label="Filter jenis surat" id="archiveTypeFilter">
+        <a href="{{ route('dashboard', $archiveFilterParams(['filter_type' => ''])) }}" class="{{ $archiveFilters['type'] === '' ? 'is-active' : '' }}" @if ($archiveFilters['type'] === '') aria-current="page" @endif>Semua ({{ $letterTotalCount }})</a>
         @foreach (\App\Models\InternshipLetter::TYPES as $typeKey => $typeLabel)
           @php $cnt = (int) ($letterTypeCounts[$typeKey] ?? 0); @endphp
-          <button type="button" data-type="{{ $typeKey }}" onclick="setArchiveTypeFilter('{{ $typeKey }}')">{{ str_replace('Surat ', '', $typeLabel) }} ({{ $cnt }})</button>
+          <a href="{{ route('dashboard', $archiveFilterParams(['filter_type' => $typeKey])) }}" class="{{ $archiveFilters['type'] === $typeKey ? 'is-active' : '' }}" @if ($archiveFilters['type'] === $typeKey) aria-current="page" @endif>{{ str_replace('Surat ', '', $typeLabel) }} ({{ $cnt }})</a>
         @endforeach
-      </div>
+      </nav>
 
       @unless ($user->isIntern())
-        <select id="archiveInstFilter" class="db-select" style="width:auto;min-width:170px;height:34px;" onchange="applyArchiveFilters()" aria-label="Filter institusi">
+        <select id="archiveInstFilter" class="db-select" style="width:auto;min-width:170px;height:34px;" onchange="applyArchiveServerFilters()" aria-label="Filter institusi">
           <option value="">Semua Institusi</option>
           @foreach ($institutions as $inst)
-            <option value="{{ $inst->id }}">{{ $inst->canonical_name }}</option>
+            <option value="{{ $inst->id }}" @selected($archiveFilters['institution'] === (string) $inst->id)>{{ $inst->canonical_name }}</option>
           @endforeach
         </select>
       @endunless
 
       @if ($letterYears->isNotEmpty())
-        <select id="archiveYearFilter" class="db-select" style="width:auto;min-width:110px;height:34px;" onchange="applyArchiveFilters()" aria-label="Filter tahun surat">
+        <select id="archiveYearFilter" class="db-select" style="width:auto;min-width:110px;height:34px;" onchange="applyArchiveServerFilters()" aria-label="Filter tahun surat">
           <option value="">Semua Tahun</option>
           @foreach ($letterYears as $yr)
-            <option value="{{ $yr }}">{{ $yr }}</option>
+            <option value="{{ $yr }}" @selected($archiveFilters['year'] === (string) $yr)>{{ $yr }}</option>
           @endforeach
         </select>
       @endif
@@ -84,39 +124,9 @@
           </tr>
         </thead>
         <tbody>
-          @forelse ($letters as $letter)
-            @php
-              $previewUrl = route('dashboard.archives.preview', ['type' => 'letter', 'id' => $letter->id]);
-              $downloadUrl = route('dashboard.archives.download', ['type' => 'letter', 'id' => $letter->id]);
-              $typeLabel = \App\Models\InternshipLetter::TYPES[$letter->type] ?? $letter->type;
-              $typeTone = $typeTones[$letter->type] ?? '';
-              $canManageLetter = $user->isSuperAdmin()
-                  || ($ownInternId && ! $isLockedIntern && (int) $letter->interns_count === 1 && $letter->interns->contains('id', $ownInternId));
-              $letterPayload = [
-                  'id' => $letter->id,
-                  'letter_number' => $letter->letter_number,
-                  'type' => $letter->type,
-                  'institution_id' => $letter->institution_id,
-                  'letter_date' => $letter->letter_date?->toDateString(),
-                  'notes' => $letter->notes,
-                  'intern_ids' => $letter->interns->pluck('id')->values()->all(),
-                  'update_url' => route('dashboard.letters.update', $letter),
-              ];
-              $searchBlob = implode(' ', [
-                  $letter->letter_number,
-                  $typeLabel,
-                  $letter->interns->pluck('user.name')->implode(' '),
-                  $letter->institution?->canonical_name ?? '',
-                  $letter->notes ?? '',
-              ]);
-            @endphp
-            <tr
-              data-archive-item
-              data-type="{{ $letter->type }}"
-              data-institution="{{ $letter->institution_id }}"
-              data-year="{{ $letter->letter_date?->format('Y') }}"
-              data-search="{{ mb_strtolower($searchBlob) }}"
-            >
+          @forelse ($letterRows as $row)
+            @php $letter = $row['letter']; @endphp
+            <tr data-archive-item data-search="{{ $row['search'] }}">
               <td>
                 <div style="display:flex;align-items:center;gap:10px;">
                   <img class="ic ic-24" src="{{ asset('assets/icons/pdf.svg') }}" alt="PDF">
@@ -128,7 +138,7 @@
                   </div>
                 </div>
               </td>
-              <td><span class="ui-chip {{ $typeTone }}"><span class="ui-dot"></span>{{ $typeLabel }}</span></td>
+              <td><span class="ui-chip {{ $row['typeTone'] }}"><span class="ui-dot"></span>{{ $row['typeLabel'] }}</span></td>
               <td style="font-weight:500;">{{ $letter->institution?->canonical_name }}</td>
               <td style="font-variant-numeric:tabular-nums;color:var(--u-muted);">{{ $letter->letter_date?->format('d M Y') }}</td>
               <td>
@@ -144,25 +154,25 @@
                 <div style="display:inline-flex;align-items:center;gap:6px;">
                   <button
                     type="button"
-                    onclick="openPdfPreview('{{ $previewUrl }}', 'Surat {{ addslashes($letter->letter_number) }}', '{{ $downloadUrl }}')"
+                    onclick="openPdfPreview({{ Js::from($row['previewUrl']) }}, {{ Js::from('Surat ' . $letter->letter_number) }}, {{ Js::from($row['downloadUrl']) }})"
                     class="db-btn db-btn--sm"
                   >Preview</button>
                   <x-db.action-menu :compact="true" :aria-label="'Aksi surat ' . $letter->letter_number" width="248px">
                     <x-db.action-item
-                      :href="$downloadUrl"
+                      :href="$row['downloadUrl']"
                       icon="arrow-down-tray"
                       label="Unduh PDF"
                       description="Simpan berkas surat ke perangkat"
                     />
-                    @if ($canManageLetter)
+                    @if ($row['canManage'])
                       <x-db.action-item
                         icon="pencil-square"
                         label="Edit Surat"
                         description="Ubah nomor, jenis, atau peserta terkait"
-                        onclick="openLetterFormModal({{ Js::from($letterPayload) }})"
+                        onclick="openLetterFormModal({{ Js::from($row['payload']) }})"
                       />
                       <x-db.action-divider />
-                      <form action="{{ route('dashboard.letters.destroy', $letter) }}" method="POST" onsubmit="return openConfirmModal(this, 'Hapus arsip surat {{ addslashes($letter->letter_number) }}? Berkas PDF terkait juga akan dihapus.', true)">
+                      <form action="{{ route('dashboard.letters.destroy', $letter) }}" method="POST" onsubmit="return openConfirmModal(this, {{ Js::from('Hapus arsip surat ' . $letter->letter_number . '? Berkas PDF terkait juga akan dihapus.') }}, true)">
                         @csrf
                         @method('DELETE')
                         <x-db.action-item
@@ -180,7 +190,7 @@
             </tr>
           @empty
             <tr>
-              <td colspan="6" style="text-align:center;padding:32px;color:var(--u-muted);">Belum ada berkas surat yang dapat diakses.</td>
+              <td colspan="6" style="text-align:center;padding:32px;color:var(--u-muted);">{{ $hasArchiveFilter ? 'Tidak ada surat yang cocok dengan filter.' : 'Belum ada berkas surat yang dapat diakses.' }}</td>
             </tr>
           @endforelse
         </tbody>
@@ -190,45 +200,14 @@
 
   <!-- GRID CARD VIEW -->
   <div id="archivesGridView" class="db-card-grid" style="display:none;">
-    @forelse ($letters as $letter)
-      @php
-        $previewUrl = route('dashboard.archives.preview', ['type' => 'letter', 'id' => $letter->id]);
-        $downloadUrl = route('dashboard.archives.download', ['type' => 'letter', 'id' => $letter->id]);
-        $typeLabel = \App\Models\InternshipLetter::TYPES[$letter->type] ?? $letter->type;
-        $typeTone = $typeTones[$letter->type] ?? '';
-        $canManageLetter = $user->isSuperAdmin()
-            || ($ownInternId && ! $isLockedIntern && (int) $letter->interns_count === 1 && $letter->interns->contains('id', $ownInternId));
-        $letterPayload = [
-            'id' => $letter->id,
-            'letter_number' => $letter->letter_number,
-            'type' => $letter->type,
-            'institution_id' => $letter->institution_id,
-            'letter_date' => $letter->letter_date?->toDateString(),
-            'notes' => $letter->notes,
-            'intern_ids' => $letter->interns->pluck('id')->values()->all(),
-            'update_url' => route('dashboard.letters.update', $letter),
-        ];
-        $searchBlob = implode(' ', [
-            $letter->letter_number,
-            $typeLabel,
-            $letter->interns->pluck('user.name')->implode(' '),
-            $letter->institution?->canonical_name ?? '',
-            $letter->notes ?? '',
-        ]);
-      @endphp
-      <article
-        class="db-item-card"
-        data-archive-item
-        data-type="{{ $letter->type }}"
-        data-institution="{{ $letter->institution_id }}"
-        data-year="{{ $letter->letter_date?->format('Y') }}"
-        data-search="{{ mb_strtolower($searchBlob) }}"
-      >
+    @forelse ($letterRows as $row)
+      @php $letter = $row['letter']; @endphp
+      <article class="db-item-card" data-archive-item data-search="{{ $row['search'] }}">
         <div class="db-item-card__body">
           <div class="db-item-card__top">
             <div style="display:flex;align-items:center;gap:8px;">
               <img class="ic ic-24" src="{{ asset('assets/icons/pdf.svg') }}" alt="PDF">
-              <span class="ui-chip {{ $typeTone }}"><span class="ui-dot"></span>{{ $typeLabel }}</span>
+              <span class="ui-chip {{ $row['typeTone'] }}"><span class="ui-dot"></span>{{ $row['typeLabel'] }}</span>
             </div>
             <span style="font-size:11.5px;color:var(--u-muted);font-variant-numeric:tabular-nums;">{{ $letter->letter_date?->format('d M Y') }}</span>
           </div>
@@ -256,27 +235,27 @@
           <div class="db-item-card__actions">
             <button
               type="button"
-              onclick="openPdfPreview('{{ $previewUrl }}', 'Surat {{ addslashes($letter->letter_number) }}', '{{ $downloadUrl }}')"
+              onclick="openPdfPreview({{ Js::from($row['previewUrl']) }}, {{ Js::from('Surat ' . $letter->letter_number) }}, {{ Js::from($row['downloadUrl']) }})"
               class="db-btn db-btn--primary db-btn--sm"
             >Preview PDF</button>
           </div>
           <div class="db-item-card__actions">
             <x-db.action-menu label="Aksi" :aria-label="'Aksi surat ' . $letter->letter_number" width="248px">
               <x-db.action-item
-                :href="$downloadUrl"
+                :href="$row['downloadUrl']"
                 icon="arrow-down-tray"
                 label="Unduh PDF"
                 description="Simpan berkas surat ke perangkat"
               />
-              @if ($canManageLetter)
+              @if ($row['canManage'])
                 <x-db.action-item
                   icon="pencil-square"
                   label="Edit Surat"
                   description="Ubah nomor, jenis, atau peserta terkait"
-                  onclick="openLetterFormModal({{ Js::from($letterPayload) }})"
+                  onclick="openLetterFormModal({{ Js::from($row['payload']) }})"
                 />
                 <x-db.action-divider />
-                <form action="{{ route('dashboard.letters.destroy', $letter) }}" method="POST" onsubmit="return openConfirmModal(this, 'Hapus arsip surat {{ addslashes($letter->letter_number) }}? Berkas PDF terkait juga akan dihapus.', true)">
+                <form action="{{ route('dashboard.letters.destroy', $letter) }}" method="POST" onsubmit="return openConfirmModal(this, {{ Js::from('Hapus arsip surat ' . $letter->letter_number . '? Berkas PDF terkait juga akan dihapus.') }}, true)">
                   @csrf
                   @method('DELETE')
                   <x-db.action-item
@@ -295,8 +274,8 @@
     @empty
       <div class="db-card" style="grid-column:1/-1;">
         <div class="db-empty">
-          <strong>Belum ada arsip surat</strong>
-          <span>{{ $canUploadLetter ? 'Klik tombol unggah di kanan atas untuk menambahkan arsip PDF pertama.' : 'Belum ada berkas surat yang dapat diakses.' }}</span>
+          <strong>{{ $hasArchiveFilter ? 'Tidak ada surat yang cocok dengan filter' : 'Belum ada arsip surat' }}</strong>
+          <span>{{ $hasArchiveFilter ? 'Coba ubah filter jenis surat, institusi, atau tahun.' : ($canUploadLetter ? 'Klik tombol unggah di kanan atas untuk menambahkan arsip PDF pertama.' : 'Belum ada berkas surat yang dapat diakses.') }}</span>
         </div>
       </div>
     @endforelse
@@ -319,7 +298,7 @@
 <script>
   (function () {
     const VIEW_KEY = 'prisma_archives_view';
-    let activeType = '';
+    const activeType = @json($archiveFilters['type']);
     let activeView = localStorage.getItem(VIEW_KEY) || 'list';
 
     window.setArchiveView = function (mode) {
@@ -335,17 +314,22 @@
       applyArchiveFilters();
     };
 
-    window.setArchiveTypeFilter = function (type) {
-      activeType = type || '';
-      document.querySelectorAll('#archiveTypeFilter button').forEach(btn => {
-        btn.classList.toggle('is-active', (btn.getAttribute('data-type') || '') === activeType);
-      });
-      applyArchiveFilters();
+    window.applyArchiveServerFilters = function () {
+      const url = new URL(@json(route('dashboard')), window.location.origin);
+      url.searchParams.set('tab', 'archives');
+      if (activeType) url.searchParams.set('filter_type', activeType);
+      const inst = document.getElementById('archiveInstFilter')?.value || '';
+      const yr = document.getElementById('archiveYearFilter')?.value || '';
+      if (inst) url.searchParams.set('filter_institution', inst);
+      if (yr) url.searchParams.set('filter_year', yr);
+      if (typeof navigateDashboard === 'function') {
+        navigateDashboard(url.toString(), { targetTab: 'archives' });
+      } else {
+        window.location.href = url.toString();
+      }
     };
 
     window.applyArchiveFilters = function () {
-      const inst = document.getElementById('archiveInstFilter')?.value || '';
-      const yr = document.getElementById('archiveYearFilter')?.value || '';
       const q = (document.getElementById('archiveLocalSearch')?.value || '').trim().toLowerCase();
       const containerId = activeView === 'grid' ? 'archivesGridView' : 'archivesListView';
       const container = document.getElementById(containerId);
@@ -354,11 +338,7 @@
       const items = container.querySelectorAll('[data-archive-item]');
       let shown = 0;
       items.forEach(el => {
-        const hitType = !activeType || el.getAttribute('data-type') === activeType;
-        const hitInst = !inst || el.getAttribute('data-institution') === inst;
-        const hitYear = !yr || el.getAttribute('data-year') === yr;
-        const hitQ = !q || (el.getAttribute('data-search') || '').includes(q);
-        const show = hitType && hitInst && hitYear && hitQ;
+        const show = !q || (el.getAttribute('data-search') || '').includes(q);
         el.style.display = show ? '' : 'none';
         if (show) shown++;
       });
@@ -367,8 +347,7 @@
       if (empty) empty.style.display = (items.length > 0 && shown === 0) ? '' : 'none';
     };
 
-    document.addEventListener('DOMContentLoaded', function () {
-      setArchiveView(activeView);
-    });
+    // Panggil langsung karena navigasi parsial App-Shell menyisipkan tab setelah DOMContentLoaded
+    setArchiveView(activeView);
   })();
 </script>

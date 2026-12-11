@@ -11,6 +11,37 @@
   $missingInternsCount = $eligibleInterns->filter(fn ($i) => $i->has_project && $i->projects->isEmpty())->count();
 
   $divisions = $mentors->pluck('bps_division')->filter()->unique()->sort()->values();
+  $projectFilters = $projectFilters ?? ['status' => '', 'category' => '', 'division' => ''];
+  $projectFilterParams = fn (array $overrides = []) => array_filter(array_merge([
+      'tab' => 'projects',
+      'filter_status' => $projectFilters['status'],
+      'filter_category' => $projectFilters['category'],
+      'filter_division' => $projectFilters['division'],
+  ], $overrides), fn ($v) => $v !== null && $v !== '');
+
+  $projectRows = $projects->map(function ($proj) use ($user) {
+      $payload = $proj->payload($user);
+      $hasLinks = (bool) ($proj->repo_url || $proj->demo_url || $proj->document_path);
+      $searchBlob = mb_strtolower(implode(' ', [
+          $proj->title,
+          $proj->category_label,
+          $proj->description,
+          implode(' ', $proj->tech_stack ?? []),
+          $proj->intern?->user?->name ?? '',
+          $proj->intern?->institution?->canonical_name ?? '',
+          $proj->intern?->mentor?->bps_division ?? '',
+      ]));
+
+      return [
+          'proj' => $proj,
+          'payload' => $payload,
+          'hasLinks' => $hasLinks,
+          'hasMenu' => $hasLinks || $payload['can_manage'],
+          'search' => $searchBlob,
+          'docPreviewUrl' => $proj->document_path ? route('dashboard.archives.preview', ['type' => 'project', 'id' => $proj->id]) : null,
+          'docDownloadUrl' => $proj->document_path ? route('dashboard.archives.download', ['type' => 'project', 'id' => $proj->id]) : null,
+      ];
+  });
 @endphp
 
 <div style="display:grid;gap:20px;">
@@ -71,25 +102,25 @@
   <!-- Filter & View Mode Toolbar -->
   <div class="db-toolbar">
     <div class="db-toolbar__group">
-      <div class="db-seg-nav" role="group" aria-label="Filter status proyek" id="projectStatusFilter">
-        <button type="button" class="is-active" data-status="" onclick="setProjectStatusFilter('')">Semua ({{ $projects->count() }})</button>
-        <button type="button" data-status="SUBMITTED" onclick="setProjectStatusFilter('SUBMITTED')">Menunggu ({{ $submittedCount }})</button>
-        <button type="button" data-status="REVISION" onclick="setProjectStatusFilter('REVISION')">Revisi ({{ $revisionCount }})</button>
-        <button type="button" data-status="APPROVED" onclick="setProjectStatusFilter('APPROVED')">Disetujui ({{ $approvedCount }})</button>
-      </div>
+      <nav class="db-seg-nav" aria-label="Filter status proyek" id="projectStatusFilter">
+        <a href="{{ route('dashboard', $projectFilterParams(['filter_status' => ''])) }}" class="{{ $projectFilters['status'] === '' ? 'is-active' : '' }}" @if ($projectFilters['status'] === '') aria-current="page" @endif>Semua ({{ $totalProjectsCount }})</a>
+        <a href="{{ route('dashboard', $projectFilterParams(['filter_status' => 'SUBMITTED'])) }}" class="{{ $projectFilters['status'] === 'SUBMITTED' ? 'is-active' : '' }}" @if ($projectFilters['status'] === 'SUBMITTED') aria-current="page" @endif>Menunggu ({{ $submittedCount }})</a>
+        <a href="{{ route('dashboard', $projectFilterParams(['filter_status' => 'REVISION'])) }}" class="{{ $projectFilters['status'] === 'REVISION' ? 'is-active' : '' }}" @if ($projectFilters['status'] === 'REVISION') aria-current="page" @endif>Revisi ({{ $revisionCount }})</a>
+        <a href="{{ route('dashboard', $projectFilterParams(['filter_status' => 'APPROVED'])) }}" class="{{ $projectFilters['status'] === 'APPROVED' ? 'is-active' : '' }}" @if ($projectFilters['status'] === 'APPROVED') aria-current="page" @endif>Disetujui ({{ $approvedCount }})</a>
+      </nav>
 
-      <select id="projectCategoryFilter" class="db-select" style="width:auto;min-width:160px;height:34px;" onchange="applyProjectFilters()" aria-label="Filter kategori proyek">
+      <select id="projectCategoryFilter" class="db-select" style="width:auto;min-width:160px;height:34px;" onchange="applyProjectServerFilters()" aria-label="Filter kategori proyek">
         <option value="">Semua Kategori</option>
         @foreach (\App\Models\InternProject::CATEGORIES as $catKey => $catLabel)
-          <option value="{{ $catKey }}">{{ $catLabel }}</option>
+          <option value="{{ $catKey }}" @selected($projectFilters['category'] === $catKey)>{{ $catLabel }}</option>
         @endforeach
       </select>
 
       @if ($user->isSuperAdmin())
-        <select id="projectDivisionFilter" class="db-select" style="width:auto;min-width:150px;height:34px;" onchange="applyProjectFilters()" aria-label="Filter fungsi BPS">
+        <select id="projectDivisionFilter" class="db-select" style="width:auto;min-width:150px;height:34px;" onchange="applyProjectServerFilters()" aria-label="Filter fungsi BPS">
           <option value="">Semua Fungsi BPS</option>
           @foreach ($divisions as $div)
-            <option value="{{ $div }}">Fungsi {{ $div }}</option>
+            <option value="{{ $div }}" @selected($projectFilters['division'] === $div)>Fungsi {{ $div }}</option>
           @endforeach
         </select>
       @endif
@@ -116,26 +147,15 @@
 
   <!-- GRID CARD VIEW -->
   <div id="projectsGridView" class="db-card-grid">
-    @forelse ($projects as $proj)
+    @forelse ($projectRows as $row)
       @php
-        $payload = $proj->payload($user);
-        $searchBlob = implode(' ', [
-            $proj->title,
-            $proj->category_label,
-            $proj->description,
-            implode(' ', $proj->tech_stack ?? []),
-            $proj->intern?->user?->name ?? '',
-            $proj->intern?->institution?->canonical_name ?? '',
-            $proj->intern?->mentor?->bps_division ?? '',
-        ]);
+        $proj = $row['proj'];
+        $payload = $row['payload'];
       @endphp
       <article
         class="db-item-card"
         data-project-item
-        data-status="{{ $proj->status }}"
-        data-category="{{ $proj->category }}"
-        data-division="{{ $proj->intern?->mentor?->bps_division ?? '' }}"
-        data-search="{{ mb_strtolower($searchBlob) }}"
+        data-search="{{ $row['search'] }}"
       >
         <div class="db-item-card__body">
           <div class="db-item-card__top">
@@ -183,10 +203,6 @@
           </div>
         </div>
 
-        @php
-          $hasProjectLinks = (bool) ($proj->repo_url || $proj->demo_url || $proj->document_path);
-          $hasProjectMenu = $hasProjectLinks || $payload['can_manage'];
-        @endphp
         <div class="db-item-card__foot">
           <div class="db-item-card__actions">
             <button type="button" onclick="openProjectDetailModal({{ Js::from($payload) }})" class="db-btn db-btn--sm {{ $payload['can_review'] && $proj->status !== 'APPROVED' ? 'db-btn--primary' : '' }}">
@@ -194,7 +210,7 @@
             </button>
           </div>
 
-          @if ($hasProjectMenu)
+          @if ($row['hasMenu'])
             <div class="db-item-card__actions">
               <x-db.action-menu label="Aksi" :aria-label="'Aksi proyek ' . $proj->title" width="252px">
                 @if ($proj->repo_url)
@@ -215,15 +231,15 @@
                     description="Lihat pratinjau langsung aplikasi"
                   />
                 @endif
-                @if ($proj->document_path)
+                @if ($row['docPreviewUrl'])
                   <x-db.action-item
                     :img="asset('assets/icons/pdf.svg')"
                     label="Laporan PDF"
                     description="Pratinjau & unduh dokumen laporan"
-                    onclick="openPdfPreview('{{ route('dashboard.archives.preview', ['type' => 'project', 'id' => $proj->id]) }}', 'Laporan — {{ addslashes($proj->title) }}', '{{ route('dashboard.archives.download', ['type' => 'project', 'id' => $proj->id]) }}')"
+                    onclick="openPdfPreview({{ Js::from($row['docPreviewUrl']) }}, {{ Js::from('Laporan — ' . $proj->title) }}, {{ Js::from($row['docDownloadUrl']) }})"
                   />
                 @endif
-                @if ($hasProjectLinks && $payload['can_manage'])
+                @if ($row['hasLinks'] && $payload['can_manage'])
                   <x-db.action-divider />
                 @endif
                 @if ($payload['can_manage'])
@@ -234,7 +250,7 @@
                     onclick="openProjectFormModal({{ Js::from($payload) }})"
                   />
                   <x-db.action-divider />
-                  <form action="{{ route('dashboard.projects.destroy', $proj) }}" method="POST" onsubmit="return openConfirmModal(this, 'Hapus proyek &quot;{{ addslashes($proj->title) }}&quot;? Tindakan ini tidak dapat dibatalkan.', true)">
+                  <form action="{{ route('dashboard.projects.destroy', $proj) }}" method="POST" onsubmit="return openConfirmModal(this, {{ Js::from('Hapus proyek "' . $proj->title . '"? Tindakan ini tidak dapat dibatalkan.') }}, true)">
                     @csrf
                     @method('DELETE')
                     <x-db.action-item
@@ -254,8 +270,8 @@
     @empty
       <div class="db-card" style="grid-column:1/-1;">
         <div class="db-empty">
-          <strong>Belum ada proyek akhir</strong>
-          <span>{{ $canAddProject ? 'Klik tombol "Tambah Proyek" di kanan atas untuk menambahkan proyek pertama.' : 'Belum ada proyek yang diajukan oleh peserta.' }}</span>
+          <strong>{{ ($projectFilters['status'] || $projectFilters['category'] || $projectFilters['division']) ? 'Tidak ada proyek yang cocok dengan filter' : 'Belum ada proyek akhir' }}</strong>
+          <span>{{ ($projectFilters['status'] || $projectFilters['category'] || $projectFilters['division']) ? 'Coba ubah filter status, kategori, atau fungsi BPS.' : ($canAddProject ? 'Klik tombol "Tambah Proyek" di kanan atas untuk menambahkan proyek pertama.' : 'Belum ada proyek yang diajukan oleh peserta.') }}</span>
         </div>
       </div>
     @endforelse
@@ -275,25 +291,14 @@
           </tr>
         </thead>
         <tbody>
-          @forelse ($projects as $proj)
+          @forelse ($projectRows as $row)
             @php
-              $payload = $proj->payload($user);
-              $searchBlob = implode(' ', [
-                  $proj->title,
-                  $proj->category_label,
-                  $proj->description,
-                  implode(' ', $proj->tech_stack ?? []),
-                  $proj->intern?->user?->name ?? '',
-                  $proj->intern?->institution?->canonical_name ?? '',
-                  $proj->intern?->mentor?->bps_division ?? '',
-              ]);
+              $proj = $row['proj'];
+              $payload = $row['payload'];
             @endphp
             <tr
               data-project-item
-              data-status="{{ $proj->status }}"
-              data-category="{{ $proj->category }}"
-              data-division="{{ $proj->intern?->mentor?->bps_division ?? '' }}"
-              data-search="{{ mb_strtolower($searchBlob) }}"
+              data-search="{{ $row['search'] }}"
             >
               <td style="max-width:360px;">
                 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px;">
@@ -323,14 +328,14 @@
                   @if ($proj->demo_url)
                     <a href="{{ $proj->demo_url }}" target="_blank" rel="noopener noreferrer" class="db-btn db-btn--sm">Demo</a>
                   @endif
-                  @if ($proj->document_path)
+                  @if ($row['docPreviewUrl'])
                     <button
                       type="button"
-                      onclick="openPdfPreview('{{ route('dashboard.archives.preview', ['type' => 'project', 'id' => $proj->id]) }}', 'Laporan — {{ addslashes($proj->title) }}', '{{ route('dashboard.archives.download', ['type' => 'project', 'id' => $proj->id]) }}')"
+                      onclick="openPdfPreview({{ Js::from($row['docPreviewUrl']) }}, {{ Js::from('Laporan — ' . $proj->title) }}, {{ Js::from($row['docDownloadUrl']) }})"
                       class="db-btn db-btn--sm"
                     >PDF</button>
                   @endif
-                  @if (! $proj->repo_url && ! $proj->demo_url && ! $proj->document_path)
+                  @if (! $row['hasLinks'])
                     <span style="font-size:12px;color:var(--u-muted);">-</span>
                   @endif
                 </div>
@@ -355,7 +360,7 @@
                         onclick="openProjectFormModal({{ Js::from($payload) }})"
                       />
                       <x-db.action-divider />
-                      <form action="{{ route('dashboard.projects.destroy', $proj) }}" method="POST" onsubmit="return openConfirmModal(this, 'Hapus proyek &quot;{{ addslashes($proj->title) }}&quot;? Tindakan ini tidak dapat dibatalkan.', true)">
+                      <form action="{{ route('dashboard.projects.destroy', $proj) }}" method="POST" onsubmit="return openConfirmModal(this, {{ Js::from('Hapus proyek "' . $proj->title . '"? Tindakan ini tidak dapat dibatalkan.') }}, true)">
                         @csrf
                         @method('DELETE')
                         <x-db.action-item
@@ -373,7 +378,7 @@
             </tr>
           @empty
             <tr>
-              <td colspan="5" style="text-align:center;padding:32px;color:var(--u-muted);">Belum ada proyek akhir yang tersimpan.</td>
+              <td colspan="{{ $user->isIntern() ? 4 : 5 }}" style="text-align:center;padding:32px;color:var(--u-muted);">{{ ($projectFilters['status'] || $projectFilters['category'] || $projectFilters['division']) ? 'Tidak ada proyek yang cocok dengan filter.' : 'Belum ada proyek akhir yang tersimpan.' }}</td>
             </tr>
           @endforelse
         </tbody>
@@ -471,7 +476,7 @@
   (function () {
     const VIEW_KEY = 'prisma_projects_view';
     const defaultView = @json($user->isIntern() ? 'grid' : 'list');
-    let activeStatus = '';
+    const activeStatus = @json($projectFilters['status']);
     let activeView = localStorage.getItem(VIEW_KEY) || defaultView;
 
     window.setProjectView = function (mode) {
@@ -487,17 +492,22 @@
       applyProjectFilters();
     };
 
-    window.setProjectStatusFilter = function (st) {
-      activeStatus = st || '';
-      document.querySelectorAll('#projectStatusFilter button').forEach(btn => {
-        btn.classList.toggle('is-active', (btn.getAttribute('data-status') || '') === activeStatus);
-      });
-      applyProjectFilters();
+    window.applyProjectServerFilters = function () {
+      const url = new URL(@json(route('dashboard')), window.location.origin);
+      url.searchParams.set('tab', 'projects');
+      if (activeStatus) url.searchParams.set('filter_status', activeStatus);
+      const cat = document.getElementById('projectCategoryFilter')?.value || '';
+      const div = document.getElementById('projectDivisionFilter')?.value || '';
+      if (cat) url.searchParams.set('filter_category', cat);
+      if (div) url.searchParams.set('filter_division', div);
+      if (typeof navigateDashboard === 'function') {
+        navigateDashboard(url.toString(), { targetTab: 'projects' });
+      } else {
+        window.location.href = url.toString();
+      }
     };
 
     window.applyProjectFilters = function () {
-      const cat = document.getElementById('projectCategoryFilter')?.value || '';
-      const div = document.getElementById('projectDivisionFilter')?.value || '';
       const q = (document.getElementById('projectLocalSearch')?.value || '').trim().toLowerCase();
       const containerId = activeView === 'list' ? 'projectsListView' : 'projectsGridView';
       const container = document.getElementById(containerId);
@@ -506,11 +516,7 @@
       const items = container.querySelectorAll('[data-project-item]');
       let shown = 0;
       items.forEach(el => {
-        const hitStatus = !activeStatus || el.getAttribute('data-status') === activeStatus;
-        const hitCat = !cat || el.getAttribute('data-category') === cat;
-        const hitDiv = !div || el.getAttribute('data-division') === div;
-        const hitQ = !q || (el.getAttribute('data-search') || '').includes(q);
-        const show = hitStatus && hitCat && hitDiv && hitQ;
+        const show = !q || (el.getAttribute('data-search') || '').includes(q);
         el.style.display = show ? '' : 'none';
         if (show) shown++;
       });
@@ -519,8 +525,7 @@
       if (empty) empty.style.display = (items.length > 0 && shown === 0) ? '' : 'none';
     };
 
-    document.addEventListener('DOMContentLoaded', function () {
-      setProjectView(activeView);
-    });
+    // Panggil langsung karena navigasi parsial App-Shell menyisipkan tab setelah DOMContentLoaded
+    setProjectView(activeView);
   })();
 </script>

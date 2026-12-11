@@ -59,11 +59,7 @@ class DashboardController extends Controller
                 'user',
                 'institution',
                 'major',
-                'letters',
-                'mentor.user',
-                'monthlyEvaluations',
-                'mentorFeedback',
-                'projects:id,intern_id,status',
+                'mentor:id,bps_division',
             ])
                 ->when($user->isIntern(), fn ($q) => $q->where('user_id', $user->id))
                 ->orderByDesc('start_date');
@@ -109,6 +105,7 @@ class DashboardController extends Controller
         $letterTypeCounts = collect();
         $letterYears = collect();
         $letterTotalCount = 0;
+        $archiveFilters = ['type' => '', 'institution' => '', 'year' => ''];
         if (in_array($activeTab, ['overview', 'archives'], true)) {
             $lettersBase = InternshipLetter::query()
                 ->when($user->isIntern(), fn ($q) => $q->whereHas('interns', fn ($iq) => $iq->where('user_id', $user->id)));
@@ -126,16 +123,36 @@ class DashboardController extends Controller
                 $letterYears = (clone $lettersBase)->whereNotNull('letter_date')->pluck('letter_date')
                     ->map(fn ($d) => \Carbon\Carbon::parse($d)->format('Y'))->unique()->sortDesc()->values();
 
-                $letters = (clone $lettersBase)->with([
-                    'institution',
-                    'interns' => fn ($q) => $q->when($user->isIntern(), fn ($q) => $q->where('user_id', $user->id))->with('user'),
-                ])->withCount('interns')->orderByDesc('letter_date')->paginate(12)->withQueryString();
+                $filterType = in_array($request->query('filter_type'), array_keys(InternshipLetter::TYPES), true)
+                    ? (string) $request->query('filter_type')
+                    : '';
+                $filterInstitution = (! $user->isIntern() && $request->filled('filter_institution'))
+                    ? (string) $request->integer('filter_institution')
+                    : '';
+                $filterYear = preg_match('/^\d{4}$/', (string) $request->query('filter_year'))
+                    ? (string) $request->query('filter_year')
+                    : '';
+                $archiveFilters = [
+                    'type' => $filterType,
+                    'institution' => $filterInstitution,
+                    'year' => $filterYear,
+                ];
+
+                $letters = (clone $lettersBase)
+                    ->when($filterType !== '', fn ($q) => $q->where('type', $filterType))
+                    ->when($filterInstitution !== '', fn ($q) => $q->where('institution_id', (int) $filterInstitution))
+                    ->when($filterYear !== '', fn ($q) => $q->whereYear('letter_date', (int) $filterYear))
+                    ->with([
+                        'institution',
+                        'interns' => fn ($q) => $q->when($user->isIntern(), fn ($q) => $q->where('user_id', $user->id))->with('user'),
+                    ])->withCount('interns')->orderByDesc('letter_date')->paginate(12)->withQueryString();
             }
         }
 
         // Proyek Akhir
         $projects = collect();
         $projectStats = ['total' => 0, 'submitted' => 0, 'approved' => 0, 'revision' => 0];
+        $projectFilters = ['status' => '', 'category' => '', 'division' => ''];
         if ($showProjects && $activeTab === 'projects') {
             $projectsBase = InternProject::query()
                 ->when($user->isIntern(), fn ($q) => $q->where('intern_id', $user->internProfile?->id ?? 0))
@@ -149,7 +166,25 @@ class DashboardController extends Controller
                 'revision' => (int) ($byStatus['REVISION'] ?? 0),
             ];
 
+            $filterStatus = in_array($request->query('filter_status'), array_keys(InternProject::STATUSES), true)
+                ? (string) $request->query('filter_status')
+                : '';
+            $filterCategory = in_array($request->query('filter_category'), array_keys(InternProject::CATEGORIES), true)
+                ? (string) $request->query('filter_category')
+                : '';
+            $filterDivision = ($user->isSuperAdmin() && is_string($request->query('filter_division')))
+                ? trim((string) $request->query('filter_division'))
+                : '';
+            $projectFilters = [
+                'status' => $filterStatus,
+                'category' => $filterCategory,
+                'division' => $filterDivision,
+            ];
+
             $projects = (clone $projectsBase)
+                ->when($filterStatus !== '', fn ($q) => $q->where('status', $filterStatus))
+                ->when($filterCategory !== '', fn ($q) => $q->where('category', $filterCategory))
+                ->when($filterDivision !== '', fn ($q) => $q->whereHas('intern.mentor', fn ($mq) => $mq->where('bps_division', $filterDivision)))
                 ->with(['intern.user', 'intern.institution', 'intern.mentor.user', 'reviewer'])
                 ->latest('updated_at')
                 ->paginate(12)
@@ -262,8 +297,10 @@ class DashboardController extends Controller
             'letterTypeCounts',
             'letterYears',
             'letterTotalCount',
+            'archiveFilters',
             'projects',
             'projectStats',
+            'projectFilters',
             'visibleMonthlyEvaluations',
             'visibleMentorFeedbacks',
             'unlockedMentorFeedbacks',
@@ -478,7 +515,6 @@ class DashboardController extends Controller
                 'major:id,canonical_name',
                 'mentor.user:id,name,email,photo_path,phone',
                 'projects:id,intern_id,status,reviewed_at',
-                'letters',
             ];
             if ($user->isMentor() || $user->isIntern()) {
                 $internRelations[] = 'monthlyEvaluations:id,intern_id,mentor_id,period_number,score_avg,grade_summary,submitted_at';
@@ -617,18 +653,37 @@ class DashboardController extends Controller
             $badges = $todos->groupBy('tab')->map(fn ($g) => $g->sum(fn ($t) => $t['n'] ?? 1));
         }
 
-        // Daftar cepat Command Palette (maks 60 peserta, hanya saat full load)
+        // Daftar cepat Command Palette (hanya saat full load, terlepas dari tab awal)
         $cmdInterns = collect();
-        if (! $isPartial && ($user->isSuperAdmin() || $user->isMentor())) {
-            if ($allInterns->isNotEmpty()) {
-                $cmdInterns = $allInterns->take(60);
-            } else {
-                $cmdInterns = InternProfile::select(['id', 'user_id', 'institution_id', 'nim_nisn'])
-                    ->with(['user:id,name', 'institution:id,canonical_name'])
-                    ->orderByDesc('start_date')
-                    ->take(60)
+        $cmdProjects = collect();
+        $cmdLetters = collect();
+        if (! $isPartial) {
+            if ($user->isSuperAdmin() || $user->isMentor()) {
+                $cmdInterns = $allInterns->isNotEmpty()
+                    ? $allInterns->take(60)
+                    : InternProfile::select(['id', 'user_id', 'institution_id', 'nim_nisn'])
+                        ->with(['user:id,name', 'institution:id,canonical_name'])
+                        ->orderByDesc('start_date')
+                        ->take(60)
+                        ->get();
+            }
+            if ($showProjects) {
+                $cmdProjects = InternProject::query()
+                    ->select(['id', 'intern_id', 'title'])
+                    ->when($user->isIntern(), fn ($q) => $q->where('intern_id', $user->internProfile?->id ?? 0))
+                    ->when($user->isMentor(), fn ($q) => $q->whereHas('intern', fn ($iq) => $iq->where('mentor_id', $user->mentorProfile?->id ?? 0)))
+                    ->with('intern.user:id,name')
+                    ->latest('updated_at')
+                    ->take(40)
                     ->get();
             }
+            $cmdLetters = InternshipLetter::query()
+                ->select(['id', 'institution_id', 'letter_number', 'type', 'letter_date'])
+                ->when($user->isIntern(), fn ($q) => $q->whereHas('interns', fn ($iq) => $iq->where('user_id', $user->id)))
+                ->with('institution:id,canonical_name')
+                ->orderByDesc('letter_date')
+                ->take(40)
+                ->get();
         }
 
         return compact(
@@ -650,7 +705,9 @@ class DashboardController extends Controller
             'tabMeta',
             'todos',
             'badges',
-            'cmdInterns'
+            'cmdInterns',
+            'cmdProjects',
+            'cmdLetters'
         );
     }
 
