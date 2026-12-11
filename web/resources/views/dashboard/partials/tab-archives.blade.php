@@ -7,24 +7,34 @@
   ];
   $canUploadLetter = $user->isSuperAdmin() || (! $isLockedIntern && $user->internProfile?->institution_id);
   $ownInternId = $user->isIntern() ? $user->internProfile?->id : null;
-  $archiveFilters = $archiveFilters ?? ['type' => '', 'institution' => '', 'year' => ''];
-  $hasArchiveFilter = (bool) ($archiveFilters['type'] || $archiveFilters['institution'] || $archiveFilters['year']);
+  $archiveFilters = $archiveFilters ?? ['type' => '', 'institution' => '', 'year' => '', 'mode' => ''];
+  $hasArchiveFilter = (bool) ($archiveFilters['type'] || $archiveFilters['institution'] || $archiveFilters['year'] || ($archiveFilters['mode'] ?? ''));
   $archiveFilterParams = fn (array $overrides = []) => array_filter(array_merge([
       'tab' => 'archives',
       'filter_type' => $archiveFilters['type'],
       'filter_institution' => $archiveFilters['institution'],
       'filter_year' => $archiveFilters['year'],
+      'filter_mode' => $archiveFilters['mode'] ?? '',
   ], $overrides), fn ($v) => $v !== null && $v !== '');
 
   $letterRows = $letters->map(function ($letter) use ($typeTones, $user, $ownInternId, $isLockedIntern) {
       $typeLabel = \App\Models\InternshipLetter::TYPES[$letter->type] ?? $letter->type;
       $canManage = $user->isSuperAdmin()
           || ($ownInternId && ! $isLockedIntern && (int) $letter->interns_count === 1 && $letter->interns->contains('id', $ownInternId));
+      $hasFile = $letter->hasLocalFile();
+      $hasDrive = $letter->hasExternalUrl();
+      $storageMode = $letter->storage_mode ?: \App\Models\InternshipLetter::resolveStorageMode($letter->file_path, $letter->external_url);
 
       return [
           'letter' => $letter,
-          'previewUrl' => route('dashboard.archives.preview', ['type' => 'letter', 'id' => $letter->id]),
-          'downloadUrl' => route('dashboard.archives.download', ['type' => 'letter', 'id' => $letter->id]),
+          'hasFile' => $hasFile,
+          'hasDrive' => $hasDrive,
+          'storageMode' => $storageMode,
+          'storageLabel' => $letter->storage_label,
+          'storageTone' => $letter->storage_tone,
+          'previewUrl' => $hasFile ? route('dashboard.archives.preview', ['type' => 'letter', 'id' => $letter->id]) : null,
+          'downloadUrl' => $hasFile ? route('dashboard.archives.download', ['type' => 'letter', 'id' => $letter->id]) : null,
+          'driveUrl' => $hasDrive ? $letter->external_url : null,
           'typeLabel' => $typeLabel,
           'typeTone' => $typeTones[$letter->type] ?? '',
           'canManage' => $canManage,
@@ -35,12 +45,16 @@
               'institution_id' => $letter->institution_id,
               'letter_date' => $letter->letter_date?->toDateString(),
               'notes' => $letter->notes,
+              'has_file' => $hasFile,
+              'external_url' => $letter->external_url,
+              'storage_mode' => $storageMode,
               'intern_ids' => $letter->interns->pluck('id')->values()->all(),
               'update_url' => route('dashboard.letters.update', $letter),
           ],
           'search' => mb_strtolower(implode(' ', [
               $letter->letter_number,
               $typeLabel,
+              $letter->storage_label,
               $letter->interns->pluck('user.name')->implode(' '),
               $letter->institution?->canonical_name ?? '',
               $letter->notes ?? '',
@@ -51,11 +65,16 @@
 
 <div style="display:grid;gap:20px;">
   <div class="db-page-head">
-    <h1>Arsip Surat</h1>
+    <div>
+      <h1>Arsip Surat</h1>
+      <div style="font-size:13px;color:var(--u-muted);margin-top:2px;">
+        Mendukung penyimpanan hybrid: unggah PDF lokal, tautan Google Drive, atau keduanya sekaligus.
+      </div>
+    </div>
     @if ($canUploadLetter)
       <button type="button" onclick="openLetterFormModal(null)" class="db-btn db-btn--primary">
         <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-        <span>{{ $user->isIntern() ? 'Unggah Surat Saya' : 'Unggah Surat PDF' }}</span>
+        <span>{{ $user->isIntern() ? 'Tambah Arsip Surat' : 'Tambah Arsip Surat' }}</span>
       </button>
     @endif
   </div>
@@ -70,6 +89,13 @@
           <a href="{{ route('dashboard', $archiveFilterParams(['filter_type' => $typeKey])) }}" class="{{ $archiveFilters['type'] === $typeKey ? 'is-active' : '' }}" @if ($archiveFilters['type'] === $typeKey) aria-current="page" @endif>{{ str_replace('Surat ', '', $typeLabel) }} ({{ $cnt }})</a>
         @endforeach
       </nav>
+
+      <select id="archiveModeFilter" class="db-select" style="width:auto;min-width:145px;height:34px;" onchange="applyArchiveServerFilters()" aria-label="Filter mode penyimpanan">
+        <option value="">Semua Sumber</option>
+        @foreach (\App\Models\InternshipLetter::STORAGE_MODES as $mKey => $mLabel)
+          <option value="{{ $mKey }}" @selected(($archiveFilters['mode'] ?? '') === $mKey)>{{ $mLabel }}</option>
+        @endforeach
+      </select>
 
       @unless ($user->isIntern())
         <select id="archiveInstFilter" class="db-select" style="width:auto;min-width:170px;height:34px;" onchange="applyArchiveServerFilters()" aria-label="Filter institusi">
@@ -116,7 +142,7 @@
         <thead>
           <tr>
             <th>Dokumen Surat</th>
-            <th>Jenis</th>
+            <th>Jenis &amp; Sumber</th>
             <th>Institusi</th>
             <th>Tanggal Surat</th>
             <th>Peserta Terkait</th>
@@ -129,7 +155,11 @@
             <tr data-archive-item data-search="{{ $row['search'] }}">
               <td>
                 <div style="display:flex;align-items:center;gap:10px;">
-                  <img class="ic ic-24" src="{{ asset('assets/icons/pdf.svg') }}" alt="PDF">
+                  @if ($row['hasFile'])
+                    <img class="ic ic-24" src="{{ asset('assets/icons/pdf.svg') }}" alt="PDF">
+                  @else
+                    <span class="ui-avatar" style="width:26px;height:26px;border-radius:6px;font-size:10.5px;background:color-mix(in oklab, var(--p-accent) 14%, var(--p-surface));color:var(--p-accent);">GD</span>
+                  @endif
                   <div>
                     <div style="font-weight:500;font-family:var(--font-mono);font-size:12px;">{{ $letter->letter_number }}</div>
                     @if ($letter->notes)
@@ -138,7 +168,12 @@
                   </div>
                 </div>
               </td>
-              <td><span class="ui-chip {{ $row['typeTone'] }}"><span class="ui-dot"></span>{{ $row['typeLabel'] }}</span></td>
+              <td>
+                <div style="display:flex;flex-wrap:wrap;gap:5px;">
+                  <span class="ui-chip {{ $row['typeTone'] }}"><span class="ui-dot"></span>{{ $row['typeLabel'] }}</span>
+                  <span class="ui-chip {{ $row['storageTone'] }}" style="font-size:11px;">{{ $row['storageLabel'] }}</span>
+                </div>
+              </td>
               <td style="font-weight:500;">{{ $letter->institution?->canonical_name }}</td>
               <td style="font-variant-numeric:tabular-nums;color:var(--u-muted);">{{ $letter->letter_date?->format('d M Y') }}</td>
               <td>
@@ -152,34 +187,50 @@
               </td>
               <td style="text-align:right;white-space:nowrap;">
                 <div style="display:inline-flex;align-items:center;gap:6px;">
-                  <button
-                    type="button"
-                    onclick="openPdfPreview({{ Js::from($row['previewUrl']) }}, {{ Js::from('Surat ' . $letter->letter_number) }}, {{ Js::from($row['downloadUrl']) }})"
-                    class="db-btn db-btn--sm"
-                  >Preview</button>
-                  <x-db.action-menu :compact="true" :aria-label="'Aksi surat ' . $letter->letter_number" width="248px">
-                    <x-db.action-item
-                      :href="$row['downloadUrl']"
-                      icon="arrow-down-tray"
-                      label="Unduh PDF"
-                      description="Simpan berkas surat ke perangkat"
-                    />
+                  @if ($row['previewUrl'])
+                    <button
+                      type="button"
+                      onclick="openPdfPreview({{ Js::from($row['previewUrl']) }}, {{ Js::from('Surat ' . $letter->letter_number) }}, {{ Js::from($row['downloadUrl']) }})"
+                      class="db-btn db-btn--sm"
+                    >Preview</button>
+                  @elseif ($row['driveUrl'])
+                    <a href="{{ $row['driveUrl'] }}" target="_blank" rel="noopener noreferrer" class="db-btn db-btn--sm">Buka Drive &nearr;</a>
+                  @endif
+
+                  <x-db.action-menu :compact="true" :aria-label="'Aksi surat ' . $letter->letter_number" width="256px">
+                    @if ($row['downloadUrl'])
+                      <x-db.action-item
+                        :href="$row['downloadUrl']"
+                        icon="arrow-down-tray"
+                        label="Unduh PDF"
+                        description="Simpan berkas PDF lokal ke perangkat"
+                      />
+                    @endif
+                    @if ($row['driveUrl'])
+                      <x-db.action-item
+                        :href="$row['driveUrl']"
+                        :external="true"
+                        icon="arrow-top-right-on-square"
+                        label="Buka di Google Drive"
+                        description="Buka tautan dokumen eksternal di tab baru"
+                      />
+                    @endif
                     @if ($row['canManage'])
                       <x-db.action-item
                         icon="pencil-square"
                         label="Edit Surat"
-                        description="Ubah nomor, jenis, atau peserta terkait"
+                        description="Ubah metadata, berkas PDF, atau tautan Drive"
                         onclick="openLetterFormModal({{ Js::from($row['payload']) }})"
                       />
                       <x-db.action-divider />
-                      <form action="{{ route('dashboard.letters.destroy', $letter) }}" method="POST" onsubmit="return openConfirmModal(this, {{ Js::from('Hapus arsip surat ' . $letter->letter_number . '? Berkas PDF terkait juga akan dihapus.') }}, true)">
+                      <form action="{{ route('dashboard.letters.destroy', $letter) }}" method="POST" onsubmit="return openConfirmModal(this, {{ Js::from('Hapus arsip surat ' . $letter->letter_number . '?') }}, true)">
                         @csrf
                         @method('DELETE')
                         <x-db.action-item
                           type="submit"
                           icon="trash"
                           label="Hapus Surat"
-                          description="Berkas PDF arsip juga akan dihapus"
+                          description="Hapus data surat dari daftar arsip"
                           :danger="true"
                         />
                       </form>
@@ -205,9 +256,12 @@
       <article class="db-item-card" data-archive-item data-search="{{ $row['search'] }}">
         <div class="db-item-card__body">
           <div class="db-item-card__top">
-            <div style="display:flex;align-items:center;gap:8px;">
-              <img class="ic ic-24" src="{{ asset('assets/icons/pdf.svg') }}" alt="PDF">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              @if ($row['hasFile'])
+                <img class="ic ic-24" src="{{ asset('assets/icons/pdf.svg') }}" alt="PDF">
+              @endif
               <span class="ui-chip {{ $row['typeTone'] }}"><span class="ui-dot"></span>{{ $row['typeLabel'] }}</span>
+              <span class="ui-chip {{ $row['storageTone'] }}" style="font-size:10.5px;">{{ $row['storageLabel'] }}</span>
             </div>
             <span style="font-size:11.5px;color:var(--u-muted);font-variant-numeric:tabular-nums;">{{ $letter->letter_date?->format('d M Y') }}</span>
           </div>
@@ -233,36 +287,52 @@
 
         <div class="db-item-card__foot">
           <div class="db-item-card__actions">
-            <button
-              type="button"
-              onclick="openPdfPreview({{ Js::from($row['previewUrl']) }}, {{ Js::from('Surat ' . $letter->letter_number) }}, {{ Js::from($row['downloadUrl']) }})"
-              class="db-btn db-btn--primary db-btn--sm"
-            >Preview PDF</button>
+            @if ($row['previewUrl'])
+              <button
+                type="button"
+                onclick="openPdfPreview({{ Js::from($row['previewUrl']) }}, {{ Js::from('Surat ' . $letter->letter_number) }}, {{ Js::from($row['downloadUrl']) }})"
+                class="db-btn db-btn--primary db-btn--sm"
+              >Preview PDF</button>
+            @endif
+            @if ($row['driveUrl'])
+              <a href="{{ $row['driveUrl'] }}" target="_blank" rel="noopener noreferrer" class="db-btn {{ $row['previewUrl'] ? '' : 'db-btn--primary' }} db-btn--sm">Buka Drive &nearr;</a>
+            @endif
           </div>
           <div class="db-item-card__actions">
-            <x-db.action-menu label="Aksi" :aria-label="'Aksi surat ' . $letter->letter_number" width="248px">
-              <x-db.action-item
-                :href="$row['downloadUrl']"
-                icon="arrow-down-tray"
-                label="Unduh PDF"
-                description="Simpan berkas surat ke perangkat"
-              />
+            <x-db.action-menu label="Aksi" :aria-label="'Aksi surat ' . $letter->letter_number" width="256px">
+              @if ($row['downloadUrl'])
+                <x-db.action-item
+                  :href="$row['downloadUrl']"
+                  icon="arrow-down-tray"
+                  label="Unduh PDF"
+                  description="Simpan berkas PDF lokal ke perangkat"
+                />
+              @endif
+              @if ($row['driveUrl'])
+                <x-db.action-item
+                  :href="$row['driveUrl']"
+                  :external="true"
+                  icon="arrow-top-right-on-square"
+                  label="Buka di Google Drive"
+                  description="Buka tautan dokumen eksternal di tab baru"
+                />
+              @endif
               @if ($row['canManage'])
                 <x-db.action-item
                   icon="pencil-square"
                   label="Edit Surat"
-                  description="Ubah nomor, jenis, atau peserta terkait"
+                  description="Ubah metadata, berkas PDF, atau tautan Drive"
                   onclick="openLetterFormModal({{ Js::from($row['payload']) }})"
                 />
                 <x-db.action-divider />
-                <form action="{{ route('dashboard.letters.destroy', $letter) }}" method="POST" onsubmit="return openConfirmModal(this, {{ Js::from('Hapus arsip surat ' . $letter->letter_number . '? Berkas PDF terkait juga akan dihapus.') }}, true)">
+                <form action="{{ route('dashboard.letters.destroy', $letter) }}" method="POST" onsubmit="return openConfirmModal(this, {{ Js::from('Hapus arsip surat ' . $letter->letter_number . '?') }}, true)">
                   @csrf
                   @method('DELETE')
                   <x-db.action-item
                     type="submit"
                     icon="trash"
                     label="Hapus Surat"
-                    description="Berkas PDF arsip juga akan dihapus"
+                    description="Hapus data surat dari daftar arsip"
                     :danger="true"
                   />
                 </form>
@@ -275,7 +345,7 @@
       <div class="db-card" style="grid-column:1/-1;">
         <div class="db-empty">
           <strong>{{ $hasArchiveFilter ? 'Tidak ada surat yang cocok dengan filter' : 'Belum ada arsip surat' }}</strong>
-          <span>{{ $hasArchiveFilter ? 'Coba ubah filter jenis surat, institusi, atau tahun.' : ($canUploadLetter ? 'Klik tombol unggah di kanan atas untuk menambahkan arsip PDF pertama.' : 'Belum ada berkas surat yang dapat diakses.') }}</span>
+          <span>{{ $hasArchiveFilter ? 'Coba ubah filter jenis surat, sumber, institusi, atau tahun.' : ($canUploadLetter ? 'Klik tombol tambah di kanan atas untuk mengunggah PDF atau menautkan Google Drive.' : 'Belum ada berkas surat yang dapat diakses.') }}</span>
         </div>
       </div>
     @endforelse
@@ -284,7 +354,7 @@
   <div id="archivesFilterEmpty" class="db-card" style="display:none;">
     <div class="db-empty">
       <strong>Tidak ada surat yang cocok dengan filter</strong>
-      <span>Coba ubah filter jenis surat, institusi, tahun, atau kata kunci pencarian.</span>
+      <span>Coba ubah filter jenis surat, sumber penyimpanan, institusi, tahun, atau kata kunci pencarian.</span>
     </div>
   </div>
 
@@ -318,8 +388,10 @@
       const url = new URL(@json(route('dashboard')), window.location.origin);
       url.searchParams.set('tab', 'archives');
       if (activeType) url.searchParams.set('filter_type', activeType);
+      const mode = document.getElementById('archiveModeFilter')?.value || '';
       const inst = document.getElementById('archiveInstFilter')?.value || '';
       const yr = document.getElementById('archiveYearFilter')?.value || '';
+      if (mode) url.searchParams.set('filter_mode', mode);
       if (inst) url.searchParams.set('filter_institution', inst);
       if (yr) url.searchParams.set('filter_year', yr);
       if (typeof navigateDashboard === 'function') {
@@ -347,7 +419,6 @@
       if (empty) empty.style.display = (items.length > 0 && shown === 0) ? '' : 'none';
     };
 
-    // Panggil langsung karena navigasi parsial App-Shell menyisipkan tab setelah DOMContentLoaded
     setArchiveView(activeView);
   })();
 </script>

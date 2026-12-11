@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\AppSetting;
 use App\Models\Institution;
 use App\Models\InternProfile;
+use App\Models\InternshipLetter;
 use App\Models\Major;
 use App\Models\MentorProfile;
 use App\Models\User;
+use App\Services\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -80,7 +82,7 @@ class InternController extends Controller
                 'is_active' => true,
                 'must_change_password' => true,
             ]);
-            InternProfile::create([
+            $createdIntern = InternProfile::create([
                 'user_id' => $internUser->id,
                 'mentor_id' => $data['mentor_id'] ?? null,
                 'start_date' => $data['start_date'],
@@ -88,6 +90,17 @@ class InternController extends Controller
                 'duration_days' => self::durationDays($data['start_date'], $data['end_date']),
                 'status' => $willBeActive ? 'ACTIVE' : 'COMPLETED',
             ]);
+
+            ActivityLogger::record(
+                category: 'INTERN',
+                action: 'intern_created',
+                title: 'Peserta baru didaftarkan: ' . $data['name'],
+                description: 'Periode ' . Carbon::parse($data['start_date'])->format('d M Y') . ' – ' . Carbon::parse($data['end_date'])->format('d M Y'),
+                internId: $createdIntern->id,
+                mentorId: $createdIntern->mentor_id,
+                targetTab: 'interns',
+                targetUrl: route('dashboard.interns.show', $createdIntern),
+            );
 
             return null;
         });
@@ -123,7 +136,17 @@ class InternController extends Controller
             'cv_file' => [$intern->cv_file_path ? 'nullable' : 'required', 'file', 'mimes:pdf', 'max:5120'],
             'letter_number' => [$needsLetter ? 'required' : 'nullable', 'string', 'max:120'],
             'letter_date' => [$needsLetter ? 'required' : 'nullable', 'date'],
-            'letter_file' => [$needsLetter ? 'required' : 'nullable', 'file', 'mimes:pdf', 'max:5120'],
+            'letter_file' => [$needsLetter ? 'required_without:letter_external_url' : 'nullable', 'nullable', 'file', 'mimes:pdf', 'max:5120'],
+            'letter_external_url' => [
+                'nullable',
+                'string',
+                'max:500',
+                function (string $attr, mixed $value, \Closure $fail): void {
+                    if ($value && ! InternshipLetter::isAllowedDriveUrl((string) $value)) {
+                        $fail('Tautan surat harus berupa URL HTTPS Google Drive (drive.google.com atau docs.google.com).');
+                    }
+                },
+            ],
         ]);
 
         DB::transaction(function () use ($request, $intern, $data, $needsDates) {
@@ -157,14 +180,25 @@ class InternController extends Controller
 
             $intern->update($updates);
 
-            if ($request->hasFile('letter_file')) {
+            if ($request->hasFile('letter_file') || ! empty($data['letter_external_url'])) {
                 ArchiveController::archiveLetter($request->file('letter_file'), [
                     'letter_number' => $data['letter_number'],
                     'type' => 'PENGAJUAN',
                     'institution_id' => $institutionId,
                     'letter_date' => $data['letter_date'],
+                    'external_url' => ! empty($data['letter_external_url']) ? trim((string) $data['letter_external_url']) : null,
                 ], [$intern->id]);
             }
+
+            ActivityLogger::record(
+                category: 'INTERN',
+                action: 'intern_onboarded',
+                title: ($intern->user?->name ?? 'Peserta') . ' melengkapi biodata & dokumen pendaftaran',
+                internId: $intern->id,
+                mentorId: $intern->mentor_id,
+                targetTab: 'interns',
+                targetUrl: route('dashboard.interns.show', $intern),
+            );
         });
 
         return redirect()->route('dashboard', ['tab' => 'overview'])
@@ -211,6 +245,15 @@ class InternController extends Controller
 
             if ($updates !== []) {
                 $intern->update($updates);
+                ActivityLogger::record(
+                    category: 'INTERN',
+                    action: 'intern_placement_updated',
+                    title: 'Penempatan/status ' . ($intern->user?->name ?? 'peserta') . ' diperbarui',
+                    internId: $intern->id,
+                    mentorId: $intern->mentor_id,
+                    targetTab: 'interns',
+                    targetUrl: route('dashboard.interns.show', $intern),
+                );
             }
 
             return null;

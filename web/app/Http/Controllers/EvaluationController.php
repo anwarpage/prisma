@@ -7,6 +7,7 @@ use App\Models\InternProfile;
 use App\Models\MentorFeedback;
 use App\Models\MonthlyEvaluation;
 use App\Models\User;
+use App\Services\ActivityLogger;
 use App\Services\EvaluationScheduleService;
 use App\Support\EvaluationScale;
 use Illuminate\Http\RedirectResponse;
@@ -219,6 +220,17 @@ class EvaluationController extends Controller
 
             $evaluation->scores()->delete();
             $evaluation->scores()->createMany($scoreRows);
+
+            ActivityLogger::record(
+                category: 'EVALUATION',
+                action: 'monthly_evaluation_saved',
+                title: $user->name . ' menilai ' . $slot['label'] . ' untuk ' . ($intern->user?->name ?? 'peserta') . ' (' . $summaryGrade . ')',
+                description: 'Rata-rata ' . number_format($avg, 2) . ' / 4.00',
+                internId: $intern->id,
+                mentorId: $user->mentorProfile->id,
+                targetTab: 'reviews',
+                targetUrl: route('dashboard.interns.show', ['intern' => $intern, 'section' => 'evaluations', 'period' => $slot['period_number']]),
+            );
         });
 
         $message = ($isUpdate ? 'Evaluasi ' : 'Penilaian ') . $slot['label'] . ' untuk ' . $intern->user->name . ' berhasil disimpan (' . EvaluationScale::labelOf($summaryGrade) . ').';
@@ -290,6 +302,16 @@ class EvaluationController extends Controller
             'comment_text' => trim($data['comment_text']),
             'submitted_at' => now(),
         ]);
+
+        ActivityLogger::record(
+            category: 'EVALUATION',
+            action: 'mentor_feedback_submitted',
+            title: $user->name . ' mengirim evaluasi akhir pembimbing',
+            internId: $intern->id,
+            mentorId: $intern->mentor_id,
+            targetTab: 'reviews',
+            targetUrl: route('dashboard', ['tab' => 'reviews', 'view' => 'feedbacks']),
+        );
 
         return redirect()->route('dashboard', ['tab' => 'reviews'])
             ->with('status', 'Evaluasi akhir pembimbing berhasil dikirim. Pembimbing baru dapat membacanya setelah masa magang Anda selesai.');

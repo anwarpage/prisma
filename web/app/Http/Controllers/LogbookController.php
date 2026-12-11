@@ -1,0 +1,381 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\DailyLogbook;
+use App\Models\InternProfile;
+use App\Models\User;
+use App\Services\ActivityLogger;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\Carbon;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+
+class LogbookController extends Controller
+{
+    public function store(Request $request): RedirectResponse
+    {
+        /** @var User $user */
+        $user = Auth::user();
+        abort_unless($user->isIntern() && $user->internProfile, 403, 'Hanya peserta magang aktif yang dapat mengisi absen & logbook harian.');
+
+        $intern = $user->internProfile;
+        abort_unless($intern->is_current && ! $intern->is_locked, 403, 'Pengisian logbook hanya dibuka selama masa magang aktif.');
+
+        $data = $this->validateLogbook($request, $intern);
+
+        $existing = DailyLogbook::where('intern_id', $intern->id)
+            ->whereDate('log_date', $data['log_date'])
+            ->first();
+
+        if ($existing) {
+            if ($existing->approval_status === 'APPROVED') {
+                return back()->withErrors([
+                    'log_date' => 'Logbook tanggal ' . Carbon::parse($data['log_date'])->format('d M Y') . ' sudah disetujui pembimbing dan tidak dapat diubah.',
+                ])->withInput();
+            }
+
+            $existing->update([
+                'attendance_status' => $data['attendance_status'],
+                'check_in_time' => $data['check_in_time'] ?? null,
+                'check_out_time' => $data['check_out_time'] ?? null,
+                'activity_title' => trim($data['activity_title']),
+                'activity_description' => trim($data['activity_description']),
+                'output_result' => ! empty($data['output_result']) ? trim($data['output_result']) : null,
+                'approval_status' => 'PENDING',
+                'reviewed_by' => null,
+                'reviewed_at' => null,
+            ]);
+
+            ActivityLogger::record(
+                category: 'LOGBOOK',
+                action: 'logbook_updated',
+                title: $user->name . ' memperbarui logbook ' . Carbon::parse($data['log_date'])->format('d M Y'),
+                description: DailyLogbook::ATTENDANCE_STATUSES[$data['attendance_status']] . ' · ' . trim($data['activity_title']),
+                internId: $intern->id,
+                mentorId: $intern->mentor_id,
+                targetTab: 'logbooks',
+                targetUrl: route('dashboard', ['tab' => 'logbooks', 'month' => Carbon::parse($data['log_date'])->format('Y-m')]),
+            );
+
+            return redirect()->route('dashboard', ['tab' => 'logbooks', 'month' => Carbon::parse($data['log_date'])->format('Y-m')])
+                ->with('status', 'Absen & logbook tanggal ' . Carbon::parse($data['log_date'])->format('d M Y') . ' berhasil diperbarui.');
+        }
+
+        DailyLogbook::create([
+            'intern_id' => $intern->id,
+            'log_date' => $data['log_date'],
+            'attendance_status' => $data['attendance_status'],
+            'check_in_time' => $data['check_in_time'] ?? null,
+            'check_out_time' => $data['check_out_time'] ?? null,
+            'activity_title' => trim($data['activity_title']),
+            'activity_description' => trim($data['activity_description']),
+            'output_result' => ! empty($data['output_result']) ? trim($data['output_result']) : null,
+            'approval_status' => 'PENDING',
+        ]);
+
+        ActivityLogger::record(
+            category: 'LOGBOOK',
+            action: 'logbook_created',
+            title: $user->name . ' mencatat absen (' . DailyLogbook::ATTENDANCE_STATUSES[$data['attendance_status']] . ') & logbook ' . Carbon::parse($data['log_date'])->format('d M Y'),
+            description: trim($data['activity_title']),
+            internId: $intern->id,
+            mentorId: $intern->mentor_id,
+            targetTab: 'logbooks',
+            targetUrl: route('dashboard', ['tab' => 'logbooks', 'month' => Carbon::parse($data['log_date'])->format('Y-m')]),
+        );
+
+        return redirect()->route('dashboard', ['tab' => 'logbooks', 'month' => Carbon::parse($data['log_date'])->format('Y-m')])
+            ->with('status', 'Absen & logbook harian tanggal ' . Carbon::parse($data['log_date'])->format('d M Y') . ' berhasil disimpan.');
+    }
+
+    public function update(Request $request, DailyLogbook $logbook): RedirectResponse
+    {
+        /** @var User $user */
+        $user = Auth::user();
+        $intern = $user->isIntern() ? $user->internProfile : null;
+
+        abort_unless(
+            $intern && $logbook->intern_id === $intern->id && $intern->is_current && ! $intern->is_locked,
+            403,
+            'Anda hanya dapat mengubah logbook milik Anda sendiri selama magang aktif.'
+        );
+        abort_if(
+            $logbook->approval_status === 'APPROVED',
+            403,
+            'Logbook yang sudah disetujui pembimbing terkunci dan tidak dapat diubah.'
+        );
+
+        $data = $this->validateLogbook($request, $intern, ignoreDateRule: true);
+
+        $logbook->update([
+            'attendance_status' => $data['attendance_status'],
+            'check_in_time' => $data['check_in_time'] ?? null,
+            'check_out_time' => $data['check_out_time'] ?? null,
+            'activity_title' => trim($data['activity_title']),
+            'activity_description' => trim($data['activity_description']),
+            'output_result' => ! empty($data['output_result']) ? trim($data['output_result']) : null,
+            'approval_status' => 'PENDING',
+            'reviewed_by' => null,
+            'reviewed_at' => null,
+        ]);
+
+        ActivityLogger::record(
+            category: 'LOGBOOK',
+            action: 'logbook_updated',
+            title: $user->name . ' memperbarui logbook ' . $logbook->log_date->format('d M Y'),
+            description: trim($data['activity_title']),
+            internId: $intern->id,
+            mentorId: $intern->mentor_id,
+            targetTab: 'logbooks',
+            targetUrl: route('dashboard', ['tab' => 'logbooks', 'month' => $logbook->log_date->format('Y-m')]),
+        );
+
+        return redirect()->route('dashboard', ['tab' => 'logbooks', 'month' => $logbook->log_date->format('Y-m')])
+            ->with('status', 'Logbook tanggal ' . $logbook->log_date->format('d M Y') . ' berhasil diperbarui dan diajukan ulang ke pembimbing.');
+    }
+
+    public function destroy(DailyLogbook $logbook): RedirectResponse
+    {
+        /** @var User $user */
+        $user = Auth::user();
+        $intern = $user->isIntern() ? $user->internProfile : null;
+
+        abort_unless(
+            $user->isSuperAdmin()
+            || ($intern && $logbook->intern_id === $intern->id && $intern->is_current && ! $intern->is_locked && $logbook->approval_status !== 'APPROVED'),
+            403,
+            'Logbook yang sudah disetujui atau milik peserta lain tidak dapat dihapus.'
+        );
+
+        $month = $logbook->log_date->format('Y-m');
+        $dateLabel = $logbook->log_date->format('d M Y');
+        $logbook->delete();
+
+        return redirect()->route('dashboard', ['tab' => 'logbooks', 'month' => $month])
+            ->with('status', 'Entri logbook tanggal ' . $dateLabel . ' berhasil dihapus.');
+    }
+
+    public function review(Request $request, DailyLogbook $logbook): RedirectResponse
+    {
+        /** @var User $user */
+        $user = Auth::user();
+        $logbook->loadMissing('intern.user');
+
+        abort_unless(
+            $user->isMentor() && $user->mentorProfile && $logbook->intern?->mentor_id === $user->mentorProfile->id,
+            403,
+            'Hanya pembimbing aktif peserta ini yang dapat memverifikasi logbook.'
+        );
+
+        $data = $request->validate([
+            'approval_status' => ['required', Rule::in(['APPROVED', 'REVISION'])],
+            'mentor_note' => [
+                Rule::requiredIf(fn () => $request->input('approval_status') === 'REVISION'),
+                'nullable',
+                'string',
+                'max:500',
+            ],
+        ], [
+            'mentor_note.required' => 'Tuliskan catatan revisi agar peserta mengetahui bagian logbook yang perlu diperbaiki.',
+        ]);
+
+        $logbook->update([
+            'approval_status' => $data['approval_status'],
+            'mentor_note' => ! empty($data['mentor_note']) ? trim($data['mentor_note']) : null,
+            'reviewed_by' => $user->id,
+            'reviewed_at' => now(),
+        ]);
+
+        $verb = $data['approval_status'] === 'APPROVED' ? 'menyetujui' : 'meminta revisi';
+        ActivityLogger::record(
+            category: 'LOGBOOK',
+            action: $data['approval_status'] === 'APPROVED' ? 'logbook_approved' : 'logbook_revision',
+            title: $user->name . ' ' . $verb . ' logbook ' . ($logbook->intern?->user?->name ?? 'peserta') . ' (' . $logbook->log_date->format('d M Y') . ')',
+            description: $logbook->mentor_note,
+            internId: $logbook->intern_id,
+            mentorId: $user->mentorProfile->id,
+            targetTab: 'logbooks',
+            targetUrl: route('dashboard', ['tab' => 'logbooks', 'month' => $logbook->log_date->format('Y-m'), 'filter_intern' => $logbook->intern_id]),
+        );
+
+        $redirectParams = ['tab' => 'logbooks', 'month' => $logbook->log_date->format('Y-m')];
+        if ($request->filled('filter_intern')) {
+            $redirectParams['filter_intern'] = $request->integer('filter_intern');
+        }
+        if ($request->input('redirect_to') === 'intern-detail') {
+            return redirect()->route('dashboard.interns.show', ['intern' => $logbook->intern_id, 'section' => 'logbooks', 'month' => $logbook->log_date->format('Y-m')])
+                ->with('status', 'Logbook tanggal ' . $logbook->log_date->format('d M Y') . ' berhasil ' . ($data['approval_status'] === 'APPROVED' ? 'disetujui.' : 'dikembalikan untuk revisi.'));
+        }
+
+        return redirect()->route('dashboard', $redirectParams)
+            ->with('status', 'Logbook ' . ($logbook->intern?->user?->name ?? '') . ' tanggal ' . $logbook->log_date->format('d M Y') . ' berhasil ' . ($data['approval_status'] === 'APPROVED' ? 'disetujui.' : 'dikembalikan untuk revisi.'));
+    }
+
+    public function bulkApprove(Request $request): RedirectResponse
+    {
+        /** @var User $user */
+        $user = Auth::user();
+        abort_unless($user->isMentor() && $user->mentorProfile, 403, 'Hanya pembimbing BPS yang dapat menyetujui logbook massal.');
+
+        $data = $request->validate([
+            'month' => ['required', 'regex:/^\d{4}-\d{2}$/'],
+            'intern_id' => ['nullable', 'integer', 'exists:intern_profiles,id'],
+        ]);
+
+        [$year, $month] = array_map('intval', explode('-', $data['month']));
+        $mentorId = $user->mentorProfile->id;
+
+        $query = DailyLogbook::query()
+            ->where('approval_status', 'PENDING')
+            ->forYearMonth($year, $month)
+            ->whereHas('intern', fn ($q) => $q->where('mentor_id', $mentorId));
+
+        if (! empty($data['intern_id'])) {
+            $targetIntern = InternProfile::findOrFail((int) $data['intern_id']);
+            abort_unless($targetIntern->mentor_id === $mentorId, 403, 'Anda hanya dapat menyetujui logbook peserta bimbingan aktif Anda.');
+            $query->where('intern_id', $targetIntern->id);
+        }
+
+        $count = 0;
+        DB::transaction(function () use ($query, $user, &$count) {
+            $count = $query->update([
+                'approval_status' => 'APPROVED',
+                'reviewed_by' => $user->id,
+                'reviewed_at' => now(),
+                'updated_at' => now(),
+            ]);
+        });
+
+        if ($count > 0) {
+            ActivityLogger::record(
+                category: 'LOGBOOK',
+                action: 'logbook_bulk_approved',
+                title: $user->name . ' menyetujui ' . $count . ' logbook bulan ' . Carbon::create($year, $month, 1)->locale('id')->translatedFormat('F Y'),
+                internId: ! empty($data['intern_id']) ? (int) $data['intern_id'] : null,
+                mentorId: $mentorId,
+                targetTab: 'logbooks',
+                targetUrl: route('dashboard', ['tab' => 'logbooks', 'month' => $data['month']]),
+            );
+        }
+
+        $redirectParams = ['tab' => 'logbooks', 'month' => $data['month']];
+        if (! empty($data['intern_id'])) {
+            $redirectParams['filter_intern'] = (int) $data['intern_id'];
+        }
+
+        return redirect()->route('dashboard', $redirectParams)
+            ->with('status', $count > 0 ? $count . ' logbook menunggu verifikasi berhasil disetujui.' : 'Tidak ada logbook berstatus menunggu verifikasi pada periode tersebut.');
+    }
+
+    public function exportPdf(Request $request): Response
+    {
+        /** @var User $user */
+        $user = Auth::user();
+
+        $monthParam = (string) $request->query('month', now()->format('Y-m'));
+        if (! preg_match('/^\d{4}-\d{2}$/', $monthParam)) {
+            $monthParam = now()->format('Y-m');
+        }
+        [$year, $month] = array_map('intval', explode('-', $monthParam));
+        abort_unless($month >= 1 && $month <= 12 && $year >= 2020 && $year <= 2100, 422, 'Bulan tidak valid.');
+
+        if ($user->isIntern()) {
+            $intern = $user->internProfile;
+            abort_unless($intern !== null, 403);
+        } else {
+            $internId = $request->integer('intern_id');
+            abort_unless($internId > 0, 422, 'Pilih peserta terlebih dahulu untuk mengunduh PDF logbook bulanan.');
+            $intern = InternProfile::findOrFail($internId);
+
+            if ($user->isMentor()) {
+                abort_unless(
+                    $intern->wasMentoredBy($user->mentorProfile?->id),
+                    403,
+                    'Anda hanya dapat mengunduh logbook peserta yang pernah atau sedang Anda bimbing.'
+                );
+            }
+        }
+
+        $intern->load(['user', 'institution', 'major', 'mentor.user']);
+
+        $entries = DailyLogbook::where('intern_id', $intern->id)
+            ->forYearMonth($year, $month)
+            ->with('reviewer:id,name')
+            ->orderBy('log_date')
+            ->get();
+
+        $monthDate = Carbon::create($year, $month, 1);
+        $monthLabel = $monthDate->locale('id')->translatedFormat('F Y');
+
+        $summary = [
+            'total' => $entries->count(),
+            'hadir' => $entries->where('attendance_status', 'HADIR')->count(),
+            'dinas_luar' => $entries->where('attendance_status', 'DINAS_LUAR')->count(),
+            'izin' => $entries->where('attendance_status', 'IZIN')->count(),
+            'sakit' => $entries->where('attendance_status', 'SAKIT')->count(),
+            'approved' => $entries->where('approval_status', 'APPROVED')->count(),
+            'pending' => $entries->where('approval_status', 'PENDING')->count(),
+            'revision' => $entries->where('approval_status', 'REVISION')->count(),
+        ];
+
+        $pdf = Pdf::loadView('pdf.monthly-logbook', [
+            'intern' => $intern,
+            'entries' => $entries,
+            'monthLabel' => $monthLabel,
+            'monthParam' => $monthParam,
+            'summary' => $summary,
+            'printedAt' => now()->locale('id')->translatedFormat('d F Y, H:i'),
+        ])->setPaper('a4', 'portrait');
+
+        $safeName = preg_replace('/[^A-Za-z0-9\-]/', '_', $intern->user?->name ?? 'Peserta');
+        $filename = 'Logbook-' . $safeName . '-' . $monthParam . '.pdf';
+
+        return $pdf->download($filename);
+    }
+
+    private function validateLogbook(Request $request, InternProfile $intern, bool $ignoreDateRule = false): array
+    {
+        $dateRules = $ignoreDateRule
+            ? ['nullable', 'date']
+            : [
+                'required',
+                'date',
+                'before_or_equal:today',
+                function (string $attr, mixed $value, \Closure $fail) use ($intern): void {
+                    if (! $value) {
+                        return;
+                    }
+                    $d = Carbon::parse($value)->startOfDay();
+                    if ($intern->start_date && $d->lt($intern->start_date->copy()->startOfDay())) {
+                        $fail('Tanggal logbook tidak boleh sebelum tanggal mulai magang (' . $intern->start_date->format('d M Y') . ').');
+                    }
+                    if ($intern->end_date && $d->gt($intern->end_date->copy()->startOfDay())) {
+                        $fail('Tanggal logbook tidak boleh melewati tanggal selesai magang (' . $intern->end_date->format('d M Y') . ').');
+                    }
+                },
+            ];
+
+        $status = (string) $request->input('attendance_status', 'HADIR');
+        $needsTime = in_array($status, ['HADIR', 'DINAS_LUAR'], true);
+
+        return $request->validate([
+            'log_date' => $dateRules,
+            'attendance_status' => ['required', Rule::in(array_keys(DailyLogbook::ATTENDANCE_STATUSES))],
+            'check_in_time' => [$needsTime ? 'required' : 'nullable', 'nullable', 'regex:/^\d{2}:\d{2}$/'],
+            'check_out_time' => ['nullable', 'regex:/^\d{2}:\d{2}$/'],
+            'activity_title' => ['required', 'string', 'min:3', 'max:180'],
+            'activity_description' => ['required', 'string', 'min:10', 'max:2000'],
+            'output_result' => ['nullable', 'string', 'max:255'],
+        ], [
+            'log_date.before_or_equal' => 'Tanggal absen & logbook tidak boleh di masa depan.',
+            'check_in_time.required' => 'Jam masuk wajib diisi untuk kehadiran Hadir atau Dinas Luar.',
+            'activity_title.min' => 'Ringkasan aktivitas minimal 3 karakter.',
+            'activity_description.min' => 'Uraian kegiatan / keterangan minimal 10 karakter.',
+        ]);
+    }
+}

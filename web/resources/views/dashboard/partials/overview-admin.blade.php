@@ -104,7 +104,10 @@
         <h2 class="db-card__title">Perlu Ditindaklanjuti</h2>
         <div class="db-card__sub">Antrean operasional kantor</div>
       </div>
-      <span class="ui-chip {{ $todos->isEmpty() ? 'ui-chip--ok' : 'ui-chip--warn' }}">{{ $todos->isEmpty() ? 'Beres' : $todos->count() . ' hal' }}</span>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <span class="ui-chip {{ $todos->isEmpty() ? 'ui-chip--ok' : 'ui-chip--warn' }}">{{ $todos->isEmpty() ? 'Beres' : $todos->count() . ' hal' }}</span>
+        <a href="{{ route('dashboard', ['tab' => 'activities', 'view' => 'todos']) }}" class="db-btn db-btn--ghost db-btn--sm">Semua &rarr;</a>
+      </div>
     </div>
 
     <nav class="db-stage-row" style="grid-template-columns:repeat(2,minmax(0,1fr));" aria-label="Ringkasan status peserta">
@@ -184,8 +187,9 @@
     <div class="db-card__head">
       <div>
         <h2 class="db-card__title">Aktivitas Terbaru</h2>
-        <div class="db-card__sub">Jejak pendaftaran, evaluasi, dan arsip surat</div>
+        <div class="db-card__sub">Jejak logbook, milestone, evaluasi, dan arsip surat</div>
       </div>
+      <a href="{{ route('dashboard', ['tab' => 'activities', 'view' => 'history']) }}" class="db-btn db-btn--ghost db-btn--sm">Lihat Semua &rarr;</a>
     </div>
 
     <div>

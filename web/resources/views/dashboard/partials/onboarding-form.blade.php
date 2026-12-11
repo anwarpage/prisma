@@ -143,8 +143,13 @@
           </div>
         </div>
         <div class="db-field">
-          <label class="db-label" for="obLetterFile">Berkas surat (PDF, maks 5MB)</label>
-          <input id="obLetterFile" type="file" name="letter_file" accept="application/pdf" required class="db-input" style="padding-top:5px;">
+          <label class="db-label" for="obLetterFile">Berkas surat PDF (maks 5MB) — atau isi tautan Google Drive di bawah</label>
+          <input id="obLetterFile" type="file" name="letter_file" accept="application/pdf" class="db-input" style="padding-top:5px;">
+        </div>
+        <div class="db-field">
+          <label class="db-label" for="obLetterDrive">Atau tautan Google Drive surat (opsional jika sudah unggah PDF)</label>
+          <input id="obLetterDrive" type="url" name="letter_external_url" maxlength="500" value="{{ old('letter_external_url') }}" placeholder="https://drive.google.com/file/d/.../view" class="db-input">
+          <div style="font-size:11.5px;color:var(--u-muted);">Minimal lampirkan salah satu (berkas PDF atau tautan Google Drive dengan akses Viewer).</div>
         </div>
       </fieldset>
     @endunless

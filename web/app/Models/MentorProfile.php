@@ -36,6 +36,11 @@ class MentorProfile extends Model
         return $this->hasMany(InternProfile::class, 'mentor_id');
     }
 
+    public function mentorHistories(): HasMany
+    {
+        return $this->hasMany(InternMentorHistory::class, 'mentor_id')->orderByDesc('assigned_at');
+    }
+
     public function monthlyEvaluations(): HasMany
     {
         return $this->hasMany(MonthlyEvaluation::class, 'mentor_id');

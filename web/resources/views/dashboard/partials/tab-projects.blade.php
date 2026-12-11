@@ -195,8 +195,23 @@
             </div>
           @endif
 
+          @php $mp = $payload['milestone_progress']; @endphp
+          <div style="padding:8px 10px;border-radius:8px;background:var(--u-fill);border:1px solid var(--u-line-soft);display:grid;gap:5px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;">
+              <span style="color:var(--u-muted);font-weight:500;">
+                Milestone: <strong style="color:var(--p-heading);">{{ $mp['done'] }}/{{ $mp['total'] }}</strong> selesai
+                @if ($mp['overdue'] > 0)
+                  · <span style="color:var(--db-danger);">{{ $mp['overdue'] }} terlambat</span>
+                @endif
+              </span>
+              <span style="font-variant-numeric:tabular-nums;font-weight:600;color:var(--p-heading);">{{ $mp['percent'] }}%</span>
+            </div>
+            <div class="db-bar {{ $mp['percent'] === 100 && $mp['total'] > 0 ? 'db-bar--ok' : '' }}"><span style="width:{{ $mp['percent'] }}%;"></span></div>
+          </div>
+
           <div class="db-item-card__meta" style="margin-top:auto;padding-top:4px;">
             <span>Diperbarui {{ $proj->updated_at?->format('d M Y') }}</span>
+            <span>· {{ count($payload['histories']) }} riwayat</span>
             @if ($proj->reviewed_at)
               <span>· Ditinjau {{ $proj->reviewed_at->format('d M Y') }}</span>
             @endif
@@ -206,7 +221,7 @@
         <div class="db-item-card__foot">
           <div class="db-item-card__actions">
             <button type="button" onclick="openProjectDetailModal({{ Js::from($payload) }})" class="db-btn db-btn--sm {{ $payload['can_review'] && $proj->status !== 'APPROVED' ? 'db-btn--primary' : '' }}">
-              {{ $payload['can_review'] ? 'Tinjau Proyek' : 'Lihat Detail' }}
+              {{ $payload['can_review'] ? 'Tinjau & Milestone' : 'Detail & Milestone' }}
             </button>
           </div>
 
@@ -341,15 +356,19 @@
                 </div>
               </td>
               <td>
+                @php $mp = $payload['milestone_progress']; @endphp
                 <span class="ui-chip {{ $proj->status_tone }}"><span class="ui-dot"></span>{{ $proj->status_label }}</span>
-                @if ($proj->reviewed_at)
-                  <div style="font-size:11px;color:var(--u-muted);margin-top:4px;">{{ $proj->reviewed_at->format('d M Y') }}</div>
-                @endif
+                <div style="font-size:11px;color:var(--u-muted);margin-top:4px;font-variant-numeric:tabular-nums;">
+                  Milestone {{ $mp['done'] }}/{{ $mp['total'] }} ({{ $mp['percent'] }}%)
+                  @if ($mp['overdue'] > 0)
+                    · <span style="color:var(--db-danger);">{{ $mp['overdue'] }} terlambat</span>
+                  @endif
+                </div>
               </td>
               <td style="text-align:right;white-space:nowrap;">
                 <div style="display:inline-flex;align-items:center;gap:6px;">
                   <button type="button" onclick="openProjectDetailModal({{ Js::from($payload) }})" class="db-btn db-btn--sm {{ $payload['can_review'] && $proj->status !== 'APPROVED' ? 'db-btn--primary' : '' }}">
-                    {{ $payload['can_review'] ? 'Tinjau' : 'Detail' }}
+                    {{ $payload['can_review'] ? 'Tinjau & Milestone' : 'Detail & Milestone' }}
                   </button>
                   @if ($payload['can_manage'])
                     <x-db.action-menu :compact="true" :aria-label="'Aksi proyek ' . $proj->title" width="248px">

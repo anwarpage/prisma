@@ -184,7 +184,7 @@ class PrismaDashboardAndRbacTest extends TestCase
         $this->actingAs($mentorA)->delete(route('dashboard.evaluation-aspects.destroy', $mentorACurriculum))->assertSessionHasNoErrors();
         $this->assertTrue($evalMonth2->fresh()->scores->contains('aspect_name_snapshot', $originalName));
 
-        // 6. Halaman Detail Peserta dedicated: Super Admin, Mentor pemilik, & Intern pemilik bisa akses; Intern lain 403; Mentor lain tidak melihat evaluasi
+        // 6. Halaman Detail Peserta dedicated: Super Admin, Mentor pemilik, & Intern pemilik bisa akses; Intern lain & Mentor lain (yang tidak pernah membimbing) 403
         $this->actingAs($superAdmin)->get(route('dashboard.interns.show', ['intern' => $fauzil->internProfile, 'section' => 'evaluations']))
             ->assertOk()
             ->assertSee('Evaluasi Bulanan')
@@ -194,8 +194,7 @@ class PrismaDashboardAndRbacTest extends TestCase
             ->assertSee('Desain UI/UX PRISMA sangat rapi');
         $this->actingAs($nadia)->get(route('dashboard.interns.show', $fauzil->internProfile))->assertForbidden();
         $this->actingAs($mentorB)->get(route('dashboard.interns.show', ['intern' => $fauzil->internProfile, 'section' => 'evaluations']))
-            ->assertOk()
-            ->assertDontSee('Desain UI/UX PRISMA sangat rapi');
+            ->assertForbidden();
 
         // 7. Edge case siklus tanggal masuk: 31 Jan -> 30 Apr menghasilkan 3 periode aman tanpa overflow Februari
         $edgeIntern = new InternProfile(['start_date' => '2026-01-31', 'end_date' => '2026-04-30']);
@@ -422,11 +421,11 @@ class PrismaDashboardAndRbacTest extends TestCase
         $nadia = User::where('email', 'nadia.putri@mhs.ulm.ac.id')->firstOrFail(); // MagangHub, bimbingan Rina
         $names = fn ($response, string $key) => $response->viewData($key)->pluck('user.name')->all();
 
-        // Ringkasan: admin semua, pembimbing hanya bimbingannya, peserta hanya dirinya
+        // Ringkasan: admin semua, pembimbing hanya bimbingannya (termasuk riwayat), peserta hanya dirinya
         $this->assertCount(6, $this->actingAs($admin)->get('/dashboard')->assertOk()->viewData('summaryInterns'));
         $mentorDash = $this->actingAs($mentor)->get('/dashboard')->assertOk();
         $this->assertEqualsCanonicalizing(['M. Kaspul Anwar', 'Achmad Fauzil Adhiem'], $names($mentorDash, 'summaryInterns'));
-        $this->assertCount(6, $mentorDash->viewData('allInterns')); // tetap boleh melihat peserta lain di tab lain
+        $this->assertEqualsCanonicalizing(['M. Kaspul Anwar', 'Achmad Fauzil Adhiem'], $names($mentorDash, 'allInterns'));
         $internDash = $this->actingAs($kaspul)->get('/dashboard')->assertOk()->assertDontSee('Nadia Putri Azzahra');
         $this->assertSame(['M. Kaspul Anwar'], $names($internDash, 'allInterns'));
 

@@ -4,6 +4,8 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Auth;
 
 class InternProject extends Model
 {
@@ -56,6 +58,57 @@ class InternProject extends Model
         return $this->belongsTo(User::class, 'reviewed_by');
     }
 
+    public function milestones(): HasMany
+    {
+        return $this->hasMany(ProjectMilestone::class, 'project_id')
+            ->orderBy('sort_order')
+            ->orderBy('id');
+    }
+
+    public function histories(): HasMany
+    {
+        return $this->hasMany(ProjectHistory::class, 'project_id')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
+    }
+
+    public function recordHistory(
+        string $eventType,
+        string $title,
+        ?string $note = null,
+        ?array $meta = null,
+        ?User $actor = null
+    ): ProjectHistory {
+        return $this->histories()->create([
+            'actor_id' => ($actor ?? Auth::user())?->id,
+            'event_type' => $eventType,
+            'title' => $title,
+            'note' => $note,
+            'meta' => $meta,
+            'created_at' => now(),
+        ]);
+    }
+
+    public function getMilestoneProgressAttribute(): array
+    {
+        $items = $this->relationLoaded('milestones') ? $this->milestones : $this->milestones()->get();
+        $total = $items->count();
+        $done = $items->where('status', 'DONE')->count();
+        $inProgress = $items->where('status', 'IN_PROGRESS')->count();
+        $overdue = $items->filter(fn (ProjectMilestone $m) => $m->is_overdue)->count();
+        $percent = $total > 0
+            ? (int) round($items->avg(fn (ProjectMilestone $m) => $m->status === 'DONE' ? 100 : (int) $m->progress_percent))
+            : 0;
+
+        return [
+            'total' => $total,
+            'done' => $done,
+            'in_progress' => $inProgress,
+            'overdue' => $overdue,
+            'percent' => $percent,
+        ];
+    }
+
     public function getCategoryLabelAttribute(): string
     {
         return self::CATEGORIES[$this->category] ?? $this->category;
@@ -88,6 +141,13 @@ class InternProject extends Model
             && $viewer->mentorProfile
             && $intern?->mentor_id === $viewer->mentorProfile->id;
 
+        $milestones = $this->relationLoaded('milestones')
+            ? $this->milestones->map(fn (ProjectMilestone $m) => $m->toPayload())->values()->all()
+            : [];
+        $histories = $this->relationLoaded('histories')
+            ? $this->histories->map(fn (ProjectHistory $h) => $h->toPayload())->values()->all()
+            : [];
+
         return [
             'id' => $this->id,
             'intern_id' => $this->intern_id,
@@ -115,6 +175,11 @@ class InternProject extends Model
             'updated_at_label' => $this->updated_at?->format('d M Y'),
             'can_manage' => $canManage,
             'can_review' => $canReview,
+            'can_manage_milestones' => $canManage || $canReview,
+            'milestone_progress' => $this->milestone_progress,
+            'milestones' => $milestones,
+            'histories' => $histories,
+            'milestone_store_url' => route('dashboard.projects.milestones.store', $this),
             'update_url' => route('dashboard.projects.update', $this),
             'delete_url' => route('dashboard.projects.destroy', $this),
             'review_url' => route('dashboard.projects.review', $this),

@@ -130,7 +130,10 @@
         <h2 class="db-card__title">Perlu Ditindaklanjuti</h2>
         <div class="db-card__sub">Prioritas pembimbingan Anda</div>
       </div>
-      <span class="ui-chip {{ $todos->isEmpty() ? 'ui-chip--ok' : 'ui-chip--warn' }}">{{ $todos->isEmpty() ? 'Beres' : $todos->count() . ' hal' }}</span>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <span class="ui-chip {{ $todos->isEmpty() ? 'ui-chip--ok' : 'ui-chip--warn' }}">{{ $todos->isEmpty() ? 'Beres' : $todos->count() . ' hal' }}</span>
+        <a href="{{ route('dashboard', ['tab' => 'activities', 'view' => 'todos']) }}" class="db-btn db-btn--ghost db-btn--sm">Semua &rarr;</a>
+      </div>
     </div>
     <div>
       @forelse ($todos as $todo)
@@ -189,6 +192,7 @@
         <h2 class="db-card__title">Aktivitas Terbaru</h2>
         <div class="db-card__sub">Pembaruan dari peserta bimbingan Anda</div>
       </div>
+      <a href="{{ route('dashboard', ['tab' => 'activities', 'view' => 'history']) }}" class="db-btn db-btn--ghost db-btn--sm">Lihat Semua &rarr;</a>
     </div>
     <div>
       @forelse ($feed->take(6) as [$feedAt, $feedText])

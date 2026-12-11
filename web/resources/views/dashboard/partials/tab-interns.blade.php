@@ -4,7 +4,12 @@
 
 <div style="display:grid;gap:16px;">
   <div class="db-page-head">
-    <h1>Data Peserta Magang</h1>
+    <div>
+      <h1>Data Peserta Magang</h1>
+      @if ($user->isMentor())
+        <div style="font-size:13px;color:var(--u-muted);margin-top:2px;">Hanya menampilkan peserta yang sedang atau pernah Anda bimbing.</div>
+      @endif
+    </div>
     @if ($user->isSuperAdmin())
       <button type="button" onclick="openModal('modalAddIntern')" class="db-btn db-btn--primary">
         <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
@@ -97,7 +102,12 @@
                   @else
                     <span class="ui-avatar" style="width:34px;height:34px;font-size:12px;border-radius:8px;flex-shrink:0;">{{ $internInitials }}</span>
                   @endif
-                  <a href="{{ $internDetailUrl }}" class="db-row-name">{{ $intern->user->name }}</a>
+                  <div style="min-width:0;">
+                    <a href="{{ $internDetailUrl }}" class="db-row-name">{{ $intern->user->name }}</a>
+                    @if ($user->isMentor() && $intern->mentor_id !== $user->mentorProfile?->id)
+                      <div style="margin-top:3px;"><span class="ui-chip ui-chip--warn" style="font-size:10.5px;">Riwayat Bimbingan</span></div>
+                    @endif
+                  </div>
                 </div>
               </td>
               <td style="font-size:13px;line-height:1.4;color:var(--p-body);">

@@ -88,7 +88,10 @@
               <h2 class="db-card__title">Tugas &amp; Prioritas Saya</h2>
               <div class="db-card__sub">Hal yang perlu Anda selesaikan selama magang</div>
             </div>
-            <span class="ui-chip {{ $todos->isEmpty() ? 'ui-chip--ok' : 'ui-chip--warn' }}">{{ $todos->isEmpty() ? 'Beres' : $todos->count() . ' hal' }}</span>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span class="ui-chip {{ $todos->isEmpty() ? 'ui-chip--ok' : 'ui-chip--warn' }}">{{ $todos->isEmpty() ? 'Beres' : $todos->count() . ' hal' }}</span>
+              <a href="{{ route('dashboard', ['tab' => 'activities', 'view' => 'todos']) }}" class="db-btn db-btn--ghost db-btn--sm">Semua &rarr;</a>
+            </div>
           </div>
           <div>
             @forelse ($todos as $todo)
@@ -149,11 +152,15 @@
               @endif
               @foreach ($me->letters as $l)
                 @php $lTypeLabel = \App\Models\InternshipLetter::TYPES[$l->type] ?? $l->type; @endphp
-                <button
-                  type="button"
-                  onclick="openPdfPreview({{ Js::from(route('dashboard.archives.preview', ['type' => 'letter', 'id' => $l->id])) }}, {{ Js::from($lTypeLabel) }}, {{ Js::from(route('dashboard.archives.download', ['type' => 'letter', 'id' => $l->id])) }})"
-                  class="db-btn db-btn--sm"
-                >{{ $lTypeLabel }}</button>
+                @if ($l->hasLocalFile())
+                  <button
+                    type="button"
+                    onclick="openPdfPreview({{ Js::from(route('dashboard.archives.preview', ['type' => 'letter', 'id' => $l->id])) }}, {{ Js::from($lTypeLabel) }}, {{ Js::from(route('dashboard.archives.download', ['type' => 'letter', 'id' => $l->id])) }})"
+                    class="db-btn db-btn--sm"
+                  >{{ $lTypeLabel }}</button>
+                @elseif ($l->hasExternalUrl())
+                  <a href="{{ $l->external_url }}" target="_blank" rel="noopener noreferrer" class="db-btn db-btn--sm">{{ $lTypeLabel }} (Drive &nearr;)</a>
+                @endif
               @endforeach
               @if (! $me->cv_file_path && $me->letters->isEmpty())
                 <span style="font-size:12.5px;color:var(--u-faint);">Belum ada dokumen yang diunggah.</span>
@@ -221,6 +228,7 @@
         <div class="db-card">
           <div class="db-card__head">
             <h2 class="db-card__title">Jejak Aktivitas Saya</h2>
+            <a href="{{ route('dashboard', ['tab' => 'activities', 'view' => 'history']) }}" class="db-btn db-btn--ghost db-btn--sm">Semua &rarr;</a>
           </div>
           <div>
             @forelse ($feed->take(5) as [$feedAt, $feedText])

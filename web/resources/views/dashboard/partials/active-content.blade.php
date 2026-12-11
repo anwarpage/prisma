@@ -25,9 +25,17 @@
     @endif
     @include('dashboard.partials.tab-overview')
   </section>
+@elseif ($activeTab === 'activities')
+  <section data-tab-panel="activities">
+    @include('dashboard.partials.tab-activities')
+  </section>
 @elseif ($activeTab === 'interns' && ($user->isSuperAdmin() || $user->isMentor()))
   <section data-tab-panel="interns">
     @include('dashboard.partials.tab-interns')
+  </section>
+@elseif ($activeTab === 'logbooks')
+  <section data-tab-panel="logbooks">
+    @include('dashboard.partials.tab-logbooks')
   </section>
 @elseif ($activeTab === 'intern-detail' && isset($detailIntern))
   <section data-tab-panel="intern-detail">

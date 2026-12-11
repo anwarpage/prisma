@@ -56,15 +56,8 @@
   $scorePct = fn ($v) => \App\Support\EvaluationScale::percentOf($v);
   $scoreTone = fn ($v) => \App\Support\EvaluationScale::barToneOf($v);
 
-  $calOfficeDated = $allInterns->filter(fn ($i) => $i->start_date && $i->end_date)
-      ->sortBy(fn ($i) => $i->start_date->toDateString() . $i->end_date->toDateString())->values();
   $periodKey = fn ($i) => $i->start_date->toDateString() . '|' . $i->end_date->toDateString();
-  $batchSeq = [];
-  // Hitung nomor batch dari seluruh data kantor agar nomor batch sama persis untuk Super Admin & Pembimbing
-  $batchLabels = $calOfficeDated->where('admission_track', 'MAGANGHUB_KEMNAKER')->groupBy($periodKey)->map(function ($group) use (&$batchSeq) {
-      $year = $group->first()->start_date->year;
-      return 'Batch ' . ($batchSeq[$year] = ($batchSeq[$year] ?? 0) + 1) . ' · ' . $year;
-  });
+  $batchLabels = $kemnakerBatchLabels ?? collect();
   // Kalender hanya menampilkan jadwal yang sedang aktif dan yang akan datang (tanpa alumni)
   $calInterns = $summaryInterns->filter(fn ($i) => $i->start_date && $i->end_date && $i->is_current)
       ->sortBy(fn ($i) => $i->start_date->toDateString() . $i->end_date->toDateString())->values();
@@ -100,13 +93,17 @@
       ]));
   }
 
-  $feed = collect()
+  $activityFeed = ($overviewActivities ?? collect())->map(fn ($a) => [$a->created_at, $a->title]);
+  $legacyFeed = collect()
       ->merge($summaryInterns->filter(fn ($i) => $i->submitted_at)->map(fn ($i) => [$i->submitted_at, $i->user->name . ' melengkapi data pendaftaran']))
       ->merge($summaryInterns->flatMap(fn ($i) => $i->projects->where('status', 'APPROVED')->filter(fn ($p) => $p->reviewed_at)->map(fn ($p) => [$p->reviewed_at, 'Proyek akhir ' . $i->user->name . ' disetujui'])))
       ->merge($visibleMonthlyEvaluations->map(fn ($e) => [$e->submitted_at ?? $e->created_at, ($e->mentor?->user?->name ?? 'Pembimbing') . ' menilai Bulan ' . $e->period_number . ' untuk ' . $e->intern?->user?->name . ' (' . $e->grade_summary . ')']))
       ->merge($visibleMentorFeedbacks->map(fn ($f) => [$f->submitted_at ?? $f->created_at, $f->intern?->user?->name . ' mengirim evaluasi akhir pembimbing']))
-      ->merge($letters->map(fn ($l) => [$l->uploaded_at ?? $l->created_at, (\App\Models\InternshipLetter::TYPES[$l->type] ?? 'Surat') . ' ' . $l->letter_number . ' diarsipkan']))
-      ->filter(fn ($e) => $e[0])->sortByDesc(fn ($e) => $e[0]->timestamp)->take(8)->values();
+      ->merge($letters->map(fn ($l) => [$l->uploaded_at ?? $l->created_at, (\App\Models\InternshipLetter::TYPES[$l->type] ?? 'Surat') . ' ' . $l->letter_number . ' diarsipkan']));
+
+  $feed = $activityFeed->isNotEmpty()
+      ? $activityFeed->merge($legacyFeed)->unique(fn ($e) => $e[1])->filter(fn ($e) => $e[0])->sortByDesc(fn ($e) => $e[0]->timestamp)->take(8)->values()
+      : $legacyFeed->filter(fn ($e) => $e[0])->sortByDesc(fn ($e) => $e[0]->timestamp)->take(8)->values();
 
   $trackTotal = max(1, $summaryInterns->count());
   $kampusCount = $summaryInterns->where('admission_track', 'KAMPUS_MANDIRI')->count();

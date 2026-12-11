@@ -13,6 +13,12 @@
 @endphp
 
 <div style="display:grid;gap:20px;">
+  @if (! empty($isFormerMentor))
+    <div class="db-banner db-banner--info" role="status">
+      <span><strong>Riwayat Bimbingan (Mode Baca):</strong> Peserta ini pernah Anda bimbing dan saat ini tercatat di bawah pembimbing lain. Anda tetap dapat melihat riwayat profil, logbook, proyek, dan evaluasi secara baca-saja.</span>
+    </div>
+  @endif
+
   <!-- Top Return & Action Strip -->
   <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
     <a href="{{ $backUrl }}" class="db-btn db-btn--sm">
@@ -112,6 +118,9 @@
       <nav aria-label="Bagian detail peserta" class="db-seg-nav">
         <a href="{{ route('dashboard.interns.show', ['intern' => $di, 'section' => 'profile']) }}" class="{{ $detailSection === 'profile' ? 'is-active' : '' }}">
           Profil &amp; Berkas
+        </a>
+        <a href="{{ route('dashboard.interns.show', ['intern' => $di, 'section' => 'logbooks']) }}" class="{{ $detailSection === 'logbooks' ? 'is-active' : '' }}">
+          Absen &amp; Logbook ({{ $detailLogbookTotalCount ?? 0 }})
         </a>
         @if ($canViewEvaluations)
           <a href="{{ route('dashboard.interns.show', ['intern' => $di, 'section' => 'evaluations']) }}" class="{{ $detailSection === 'evaluations' ? 'is-active' : '' }}">
@@ -225,20 +234,58 @@
               </button>
             @endif
             @foreach ($di->letters as $l)
-              <button
-                type="button"
-                onclick="openPdfPreview('{{ route('dashboard.archives.preview', ['type' => 'letter', 'id' => $l->id]) }}', '{{ \App\Models\InternshipLetter::TYPES[$l->type] ?? 'Surat' }} — {{ addslashes($di->user->name) }}', '{{ route('dashboard.archives.download', ['type' => 'letter', 'id' => $l->id]) }}')"
-                class="db-btn db-btn--sm"
-              >
-                <img class="ic ic-16" src="{{ asset('assets/icons/pdf.svg') }}" alt="">
-                <span>{{ \App\Models\InternshipLetter::TYPES[$l->type] ?? 'Surat' }} ({{ $l->letter_number }})</span>
-              </button>
+              @php $lLabel = \App\Models\InternshipLetter::TYPES[$l->type] ?? 'Surat'; @endphp
+              @if ($l->hasLocalFile())
+                <button
+                  type="button"
+                  onclick="openPdfPreview('{{ route('dashboard.archives.preview', ['type' => 'letter', 'id' => $l->id]) }}', '{{ $lLabel }} — {{ addslashes($di->user->name) }}', '{{ route('dashboard.archives.download', ['type' => 'letter', 'id' => $l->id]) }}')"
+                  class="db-btn db-btn--sm"
+                >
+                  <img class="ic ic-16" src="{{ asset('assets/icons/pdf.svg') }}" alt="">
+                  <span>{{ $lLabel }} ({{ $l->letter_number }})</span>
+                </button>
+              @endif
+              @if ($l->hasExternalUrl())
+                <a href="{{ $l->external_url }}" target="_blank" rel="noopener noreferrer" class="db-btn db-btn--sm">
+                  <span>{{ $lLabel }} Drive &nearr; ({{ $l->letter_number }})</span>
+                </a>
+              @endif
             @endforeach
             @if (! $di->cv_file_path && $di->letters->isEmpty())
               <span style="font-size:13px;color:var(--u-muted);">Belum ada berkas yang diarsipkan.</span>
             @endif
           </div>
         </div>
+
+        <!-- Riwayat Pembimbing -->
+        @if ($di->mentorHistories->isNotEmpty())
+          <div class="db-card">
+            <div class="db-card__head">
+              <div>
+                <h2 class="db-card__title">Riwayat Pembimbing</h2>
+                <div class="db-card__sub">Jejak penugasan pembimbing selama periode magang</div>
+              </div>
+            </div>
+            <div class="db-card__body" style="display:grid;gap:8px;">
+              @foreach ($di->mentorHistories as $mh)
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;background:var(--u-fill);border:1px solid var(--u-line-soft);font-size:12.5px;">
+                  <div>
+                    <div style="font-weight:500;color:var(--p-heading);">{{ $mh->mentor?->user?->name ?? 'Pembimbing' }}</div>
+                    <div style="font-size:11.5px;color:var(--u-muted);">
+                      Fungsi {{ $mh->mentor?->bps_division ?? '-' }} · Mulai {{ $mh->assigned_at?->format('d M Y') ?? '-' }}
+                      @if ($mh->unassigned_at)
+                        s.d. {{ $mh->unassigned_at->format('d M Y') }}
+                      @endif
+                    </div>
+                  </div>
+                  <span class="ui-chip {{ $mh->unassigned_at ? '' : 'ui-chip--green' }}" style="font-size:11px;">
+                    {{ $mh->unassigned_at ? 'Sebelumnya' : 'Aktif' }}
+                  </span>
+                </div>
+              @endforeach
+            </div>
+          </div>
+        @endif
 
         <!-- Penempatan (khusus Super Admin) -->
         @if ($user->isSuperAdmin())
@@ -473,6 +520,99 @@
     @endif
   @endif
 
+  <!-- SECTION 1B: ABSEN & LOGBOOK HARIAN -->
+  @if ($detailSection === 'logbooks')
+    @php
+      $dlMonth = $detailLogbookMonth ?? now()->format('Y-m');
+      [$dly, $dlm] = array_map('intval', explode('-', $dlMonth));
+      $dlMonthLabel = \Carbon\Carbon::create($dly, $dlm, 1)->locale('id')->translatedFormat('F Y');
+    @endphp
+    <div class="db-card">
+      <div class="db-card__head">
+        <div>
+          <h2 class="db-card__title">Absen &amp; Logbook Harian · {{ $dlMonthLabel }}</h2>
+          <div class="db-card__sub">Rekap kehadiran dan aktivitas harian {{ $di->user->name }}</div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+          <form action="{{ route('dashboard.interns.show', $di) }}" method="GET" style="display:inline-flex;align-items:center;gap:6px;">
+            <input type="hidden" name="section" value="logbooks">
+            <input type="month" name="month" value="{{ $dlMonth }}" onchange="this.form.submit()" class="db-input" style="width:auto;height:32px;font-size:12px;">
+          </form>
+          <a href="{{ route('dashboard.logbooks.pdf', ['intern_id' => $di->id, 'month' => $dlMonth]) }}" data-no-pjax class="db-btn db-btn--primary db-btn--sm">
+            Unduh PDF Bulanan
+          </a>
+        </div>
+      </div>
+
+      <div class="db-table-wrap">
+        <table class="db-table">
+          <thead>
+            <tr>
+              <th style="width:130px;">Tanggal</th>
+              <th style="width:140px;">Kehadiran</th>
+              <th>Uraian Kegiatan &amp; Luaran</th>
+              <th style="width:140px;">Status</th>
+              @if (! empty($isCurrentMentor))
+                <th style="text-align:right;width:135px;">Verifikasi</th>
+              @endif
+            </tr>
+          </thead>
+          <tbody>
+            @forelse (($detailLogbooks ?? collect()) as $dl)
+              <tr>
+                <td style="font-variant-numeric:tabular-nums;white-space:nowrap;">
+                  <div style="font-weight:600;">{{ $dl->log_date->format('d M Y') }}</div>
+                  <div style="font-size:11.5px;color:var(--u-muted);">{{ $dl->log_date->locale('id')->translatedFormat('l') }}</div>
+                </td>
+                <td>
+                  <span class="ui-chip {{ $dl->attendance_tone }}"><span class="ui-dot"></span>{{ $dl->attendance_label }}</span>
+                  @if ($dl->check_in_time)
+                    <div style="font-size:11.5px;color:var(--u-muted);margin-top:4px;font-family:var(--font-mono);">{{ $dl->check_in_time }}{{ $dl->check_out_time ? ' – ' . $dl->check_out_time : '' }}</div>
+                  @endif
+                </td>
+                <td>
+                  <div style="font-weight:600;">{{ $dl->activity_title }}</div>
+                  <div style="font-size:12.5px;color:var(--p-body);margin-top:2px;white-space:pre-line;">{{ $dl->activity_description }}</div>
+                  @if ($dl->output_result)
+                    <div style="font-size:12px;color:var(--u-muted);margin-top:4px;"><strong>Luaran:</strong> {{ $dl->output_result }}</div>
+                  @endif
+                  @if ($dl->mentor_note)
+                    <div style="font-size:12px;color:var(--u-muted);margin-top:4px;"><strong>Catatan pembimbing:</strong> {{ $dl->mentor_note }}</div>
+                  @endif
+                </td>
+                <td>
+                  <span class="ui-chip {{ $dl->approval_tone }}"><span class="ui-dot"></span>{{ $dl->approval_label }}</span>
+                </td>
+                @if (! empty($isCurrentMentor))
+                  <td style="text-align:right;white-space:nowrap;">
+                    <div style="display:inline-flex;gap:6px;">
+                      @if ($dl->approval_status !== 'APPROVED')
+                        <form action="{{ route('dashboard.logbooks.review', $dl) }}" method="POST" style="display:inline;">
+                          @csrf
+                          @method('PATCH')
+                          <input type="hidden" name="approval_status" value="APPROVED">
+                          <input type="hidden" name="redirect_to" value="intern-detail">
+                          <button type="submit" class="db-btn db-btn--primary db-btn--sm">Setujui</button>
+                        </form>
+                      @endif
+                      <button type="button" onclick="openLogbookReviewModal({{ Js::from($dl->payload($user)) }})" class="db-btn db-btn--sm">Revisi</button>
+                    </div>
+                  </td>
+                @endif
+              </tr>
+            @empty
+              <tr>
+                <td colspan="{{ ! empty($isCurrentMentor) ? 5 : 4 }}" style="text-align:center;padding:30px;color:var(--u-muted);">
+                  Belum ada entri absen &amp; logbook pada bulan {{ $dlMonthLabel }}.
+                </td>
+              </tr>
+            @endforelse
+          </tbody>
+        </table>
+      </div>
+    </div>
+  @endif
+
   <!-- SECTION 3: PROYEK AKHIR -->
   @if ($detailSection === 'projects' && $di->has_project)
     <div style="display:grid;gap:12px;">
@@ -501,6 +641,22 @@
                 @endforeach
               </div>
             @endif
+            @php
+              $projPayload = $proj->payload($user);
+              $projMp = $projPayload['milestone_progress'];
+            @endphp
+            <div style="padding:10px 12px;border-radius:8px;background:var(--u-fill);border:1px solid var(--u-line-soft);display:grid;gap:6px;">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;font-size:12px;">
+                <span style="color:var(--u-muted);">
+                  Progres Milestone: <strong style="color:var(--p-heading);">{{ $projMp['done'] }}/{{ $projMp['total'] }}</strong> selesai ({{ $projMp['percent'] }}%) · {{ count($projPayload['histories']) }} riwayat
+                </span>
+                <button type="button" onclick="openProjectDetailModal({{ Js::from($projPayload) }})" class="db-btn db-btn--sm">
+                  Kelola Milestone &amp; Riwayat
+                </button>
+              </div>
+              <div class="db-bar {{ $projMp['percent'] === 100 && $projMp['total'] > 0 ? 'db-bar--ok' : '' }}"><span style="width:{{ $projMp['percent'] }}%;"></span></div>
+            </div>
+
             <div style="display:flex;flex-wrap:wrap;gap:8px;">
               @if ($proj->repo_url)
                 <a href="{{ $proj->repo_url }}" target="_blank" rel="noopener noreferrer" class="db-btn db-btn--sm">Repositori</a>

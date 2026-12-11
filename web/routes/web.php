@@ -6,6 +6,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EvaluationController;
 use App\Http\Controllers\InternController;
+use App\Http\Controllers\LogbookController;
 use App\Http\Controllers\MentorController;
 use App\Http\Controllers\ProjectController;
 use Illuminate\Support\Facades\Route;
@@ -31,10 +32,22 @@ Route::middleware(['auth', 'active', 'workflow'])->group(function () {
     Route::patch('/dashboard/interns/{intern}/metadata', [InternController::class, 'updateInternMetadata'])->name('dashboard.interns.metadata');
     Route::patch('/dashboard/interns/{intern}/project', [InternController::class, 'toggleInternProject'])->name('dashboard.interns.project');
 
+    // Absen & Logbook Harian + Ekspor PDF Bulanan
+    Route::post('/dashboard/logbooks', [LogbookController::class, 'store'])->name('dashboard.logbooks.store');
+    Route::patch('/dashboard/logbooks/{logbook}', [LogbookController::class, 'update'])->name('dashboard.logbooks.update');
+    Route::delete('/dashboard/logbooks/{logbook}', [LogbookController::class, 'destroy'])->name('dashboard.logbooks.destroy');
+    Route::patch('/dashboard/logbooks/{logbook}/review', [LogbookController::class, 'review'])->name('dashboard.logbooks.review');
+    Route::post('/dashboard/logbooks/bulk-approve', [LogbookController::class, 'bulkApprove'])->name('dashboard.logbooks.bulk-approve');
+    Route::get('/dashboard/logbooks/pdf', [LogbookController::class, 'exportPdf'])->name('dashboard.logbooks.pdf');
+
+    // Proyek Akhir & Milestone + Riwayat
     Route::post('/dashboard/projects', [ProjectController::class, 'store'])->name('dashboard.projects.store');
     Route::patch('/dashboard/projects/{project}', [ProjectController::class, 'update'])->name('dashboard.projects.update');
     Route::delete('/dashboard/projects/{project}', [ProjectController::class, 'destroy'])->name('dashboard.projects.destroy');
     Route::patch('/dashboard/projects/{project}/review', [ProjectController::class, 'review'])->name('dashboard.projects.review');
+    Route::post('/dashboard/projects/{project}/milestones', [ProjectController::class, 'storeMilestone'])->name('dashboard.projects.milestones.store');
+    Route::patch('/dashboard/projects/{project}/milestones/{milestone}', [ProjectController::class, 'updateMilestone'])->name('dashboard.projects.milestones.update');
+    Route::delete('/dashboard/projects/{project}/milestones/{milestone}', [ProjectController::class, 'destroyMilestone'])->name('dashboard.projects.milestones.destroy');
 
     Route::post('/dashboard/mentors', [MentorController::class, 'storeMentor'])->name('dashboard.mentors.store');
     Route::post('/dashboard/mentor-onboarding', [MentorController::class, 'submitMentorOnboarding'])->name('dashboard.mentor.onboarding');

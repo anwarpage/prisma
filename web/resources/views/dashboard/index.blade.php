@@ -44,12 +44,14 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
           'group' => null,
           'items' => [
               ['id' => 'overview', 'label' => 'Ringkasan', 'icon' => 'squares-2x2', 'roles' => ['SUPER_ADMIN', 'MENTOR', 'INTERN']],
+              ['id' => 'activities', 'label' => 'Aktivitas & Tindak Lanjut', 'icon' => 'bell', 'roles' => ['SUPER_ADMIN', 'MENTOR', 'INTERN']],
           ],
       ],
       [
           'group' => 'Magang',
           'items' => [
               ['id' => 'interns', 'label' => 'Data Peserta', 'icon' => 'users', 'roles' => ['SUPER_ADMIN', 'MENTOR']],
+              ['id' => 'logbooks', 'label' => 'Absen & Logbook', 'icon' => 'calendar-days', 'roles' => ['SUPER_ADMIN', 'MENTOR', 'INTERN']],
               ['id' => 'mentors', 'label' => 'Kelompok Bimbingan', 'icon' => 'user-plus', 'roles' => ['SUPER_ADMIN', 'MENTOR']],
               ['id' => 'projects', 'label' => 'Proyek Akhir', 'icon' => 'folder', 'roles' => $showProjects ? ['SUPER_ADMIN', 'MENTOR', 'INTERN'] : []],
               ['id' => 'reviews', 'label' => 'Evaluasi', 'icon' => 'chat-bubble-left-ellipsis', 'roles' => ['SUPER_ADMIN', 'MENTOR', 'INTERN']],
@@ -281,7 +283,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
                 <span class="ui-chip ui-chip--orange">{{ $todoCount }} item</span>
               </div>
               <div class="db-notif-menu__list">
-                @foreach ($todos as $todo)
+                @foreach ($todos->take(6) as $todo)
                   <button
                     type="button"
                     class="db-notif-item"
@@ -294,6 +296,11 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
                     </span>
                   </button>
                 @endforeach
+              </div>
+              <div style="padding:8px 12px;border-top:1px solid var(--u-line-soft);background:var(--u-fill);">
+                <button type="button" class="db-btn db-btn--sm" style="width:100%;justify-content:center;" onclick="switchTab('activities', 'Aktivitas & Tindak Lanjut'); closeNotifMenu();">
+                  Lihat Semua Aktivitas &amp; Tindak Lanjut &rarr;
+                </button>
               </div>
             </div>
           </div>

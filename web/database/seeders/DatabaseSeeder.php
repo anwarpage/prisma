@@ -2,7 +2,9 @@
 
 namespace Database\Seeders;
 
+use App\Models\ActivityLog;
 use App\Models\AppSetting;
+use App\Models\DailyLogbook;
 use App\Models\EvaluationAspect;
 use App\Models\Institution;
 use App\Models\InternProfile;
@@ -12,6 +14,7 @@ use App\Models\Major;
 use App\Models\MentorFeedback;
 use App\Models\MentorProfile;
 use App\Models\MonthlyEvaluation;
+use App\Models\ProjectMilestone;
 use App\Models\User;
 use App\Services\EvaluationScheduleService;
 use App\Support\EvaluationScale;
@@ -643,5 +646,132 @@ class DatabaseSeeder extends Seeder
             'Pengalaman pemagangan nasional di Fungsi Produksi BPS Kabupaten Banjar sangat terarah dan menambah wawasan statistik pertanian.',
             \Carbon\Carbon::parse('2026-09-29 11:00:00')
         );
+
+        // 8. Seed sample Absen & Logbook Harian, Milestone & History Proyek, serta Activity Log
+        $andiUser = $mentors['IPDS']->user;
+        DailyLogbook::updateOrCreate(
+            ['intern_id' => $kaspul->id, 'log_date' => '2026-12-08'],
+            [
+                'attendance_status' => 'HADIR',
+                'check_in_time' => '07:55',
+                'check_out_time' => '16:05',
+                'activity_title' => 'Perancangan skema RBAC & migrasi tabel riwayat bimbingan',
+                'activity_description' => 'Menyusun migrasi PostgreSQL dan aturan isolasi akses pembimbing agar riwayat peserta bimbingan tetap terjaga.',
+                'output_result' => 'Skema migrasi & uji unit RBAC lulus',
+                'approval_status' => 'APPROVED',
+                'mentor_note' => 'Dokumentasi rapi dan sesuai kebutuhan fungsi IPDS.',
+                'reviewed_by' => $andiUser->id,
+                'reviewed_at' => \Carbon\Carbon::parse('2026-12-08 16:30:00'),
+            ]
+        );
+        DailyLogbook::updateOrCreate(
+            ['intern_id' => $kaspul->id, 'log_date' => '2026-12-09'],
+            [
+                'attendance_status' => 'HADIR',
+                'check_in_time' => '08:00',
+                'check_out_time' => '16:00',
+                'activity_title' => 'Integrasi cetak PDF rekap logbook bulanan',
+                'activity_description' => 'Menyusun templat PDF formal BPS Kabupaten Banjar lengkap dengan ringkasan kehadiran dan blok tanda tangan.',
+                'output_result' => 'Templat PDF bulanan siap uji',
+                'approval_status' => 'PENDING',
+            ]
+        );
+        DailyLogbook::updateOrCreate(
+            ['intern_id' => $fauzil->id, 'log_date' => '2026-12-09'],
+            [
+                'attendance_status' => 'DINAS_LUAR',
+                'check_in_time' => '08:15',
+                'check_out_time' => '15:45',
+                'activity_title' => 'Dokumentasi visual kegiatan koordinasi desa cinta statistik',
+                'activity_description' => 'Mengambil dokumentasi lapangan dan menyusun aset grafis untuk publikasi kegiatan BPS.',
+                'output_result' => '12 foto terpilih & draf infografis',
+                'approval_status' => 'PENDING',
+            ]
+        );
+
+        foreach (InternProject::with(['intern.user', 'reviewer'])->get() as $seededProj) {
+            if ($seededProj->milestones()->doesntExist()) {
+                ProjectMilestone::create([
+                    'project_id' => $seededProj->id,
+                    'title' => 'Analisis Kebutuhan & Desain Arsitektur',
+                    'description' => 'Penyusunan ERD, alur peran, dan spesifikasi luaran bersama pembimbing.',
+                    'target_date' => '2026-11-10',
+                    'status' => 'DONE',
+                    'progress_percent' => 100,
+                    'completed_at' => \Carbon\Carbon::parse('2026-11-09 15:00:00'),
+                    'sort_order' => 1,
+                    'created_by' => $seededProj->intern?->user_id,
+                ]);
+                ProjectMilestone::create([
+                    'project_id' => $seededProj->id,
+                    'title' => 'Implementasi Modul Inti & Pengujian',
+                    'description' => 'Pengembangan fitur utama, validasi keamanan, serta pengujian bersama fungsi terkait.',
+                    'target_date' => '2026-12-20',
+                    'status' => $seededProj->status === 'APPROVED' ? 'DONE' : 'IN_PROGRESS',
+                    'progress_percent' => $seededProj->status === 'APPROVED' ? 100 : 70,
+                    'completed_at' => $seededProj->status === 'APPROVED' ? \Carbon\Carbon::parse('2026-12-05 14:00:00') : null,
+                    'sort_order' => 2,
+                    'created_by' => $seededProj->intern?->user_id,
+                ]);
+            }
+
+            if ($seededProj->histories()->doesntExist()) {
+                $seededProj->histories()->create([
+                    'actor_id' => $seededProj->intern?->user_id,
+                    'event_type' => 'CREATED',
+                    'title' => 'Proyek "' . $seededProj->title . '" diajukan',
+                    'note' => 'Kategori: ' . $seededProj->category_label,
+                    'created_at' => $seededProj->created_at ?? now()->subDays(10),
+                ]);
+                if ($seededProj->reviewed_at) {
+                    $seededProj->histories()->create([
+                        'actor_id' => $seededProj->reviewed_by,
+                        'event_type' => $seededProj->status === 'APPROVED' ? 'REVIEW_APPROVED' : 'REVIEW_REVISION',
+                        'title' => 'Proyek ' . ($seededProj->status === 'APPROVED' ? 'disetujui' : 'dikembalikan untuk revisi') . ' oleh ' . ($seededProj->reviewer?->name ?? 'Pembimbing'),
+                        'note' => $seededProj->reviewer_note,
+                        'created_at' => $seededProj->reviewed_at,
+                    ]);
+                }
+            }
+        }
+
+        if (ActivityLog::count() === 0) {
+            ActivityLog::create([
+                'actor_id' => $kaspul->user_id,
+                'intern_id' => $kaspul->id,
+                'mentor_id' => $kaspul->mentor_id,
+                'category' => 'LOGBOOK',
+                'action' => 'logbook_created',
+                'title' => $kaspul->user->name . ' mencatat absen (Hadir) & logbook 09 Dec 2026',
+                'description' => 'Integrasi cetak PDF rekap logbook bulanan',
+                'target_tab' => 'logbooks',
+                'target_url' => route('dashboard', ['tab' => 'logbooks', 'month' => '2026-12']),
+                'created_at' => \Carbon\Carbon::parse('2026-12-09 16:10:00'),
+            ]);
+            ActivityLog::create([
+                'actor_id' => $andiUser->id,
+                'intern_id' => $kaspul->id,
+                'mentor_id' => $kaspul->mentor_id,
+                'category' => 'LOGBOOK',
+                'action' => 'logbook_approved',
+                'title' => $andiUser->name . ' menyetujui logbook ' . $kaspul->user->name . ' (08 Dec 2026)',
+                'description' => 'Dokumentasi rapi dan sesuai kebutuhan fungsi IPDS.',
+                'target_tab' => 'logbooks',
+                'target_url' => route('dashboard', ['tab' => 'logbooks', 'month' => '2026-12']),
+                'created_at' => \Carbon\Carbon::parse('2026-12-08 16:30:00'),
+            ]);
+            ActivityLog::create([
+                'actor_id' => $fauzil->user_id,
+                'intern_id' => $fauzil->id,
+                'mentor_id' => $fauzil->mentor_id,
+                'category' => 'LOGBOOK',
+                'action' => 'logbook_created',
+                'title' => $fauzil->user->name . ' mencatat absen (Dinas Luar / WFH) & logbook 09 Dec 2026',
+                'description' => 'Dokumentasi visual kegiatan koordinasi desa cinta statistik',
+                'target_tab' => 'logbooks',
+                'target_url' => route('dashboard', ['tab' => 'logbooks', 'month' => '2026-12']),
+                'created_at' => \Carbon\Carbon::parse('2026-12-09 15:50:00'),
+            ]);
+        }
     }
 }

@@ -13,6 +13,55 @@ class InternProfile extends Model
 {
     public const TRACKS = ['KAMPUS_MANDIRI' => 'Magang Mandiri', 'MAGANGHUB_KEMNAKER' => 'Program Pemagangan Nasional'];
 
+    protected static function booted(): void
+    {
+        static::created(function (InternProfile $intern) {
+            if ($intern->mentor_id) {
+                $intern->syncMentorHistory(null, (int) $intern->mentor_id);
+            }
+        });
+
+        static::updated(function (InternProfile $intern) {
+            if ($intern->wasChanged('mentor_id')) {
+                $oldMentorId = $intern->getOriginal('mentor_id');
+                $newMentorId = $intern->mentor_id;
+                $intern->syncMentorHistory(
+                    $oldMentorId !== null ? (int) $oldMentorId : null,
+                    $newMentorId !== null ? (int) $newMentorId : null
+                );
+            }
+        });
+    }
+
+    public function syncMentorHistory(?int $oldMentorId, ?int $newMentorId): void
+    {
+        if ($oldMentorId === $newMentorId) {
+            return;
+        }
+
+        if ($oldMentorId !== null) {
+            InternMentorHistory::where('intern_id', $this->id)
+                ->where('mentor_id', $oldMentorId)
+                ->whereNull('unassigned_at')
+                ->update(['unassigned_at' => now()]);
+        }
+
+        if ($newMentorId !== null) {
+            $alreadyOpen = InternMentorHistory::where('intern_id', $this->id)
+                ->where('mentor_id', $newMentorId)
+                ->whereNull('unassigned_at')
+                ->exists();
+
+            if (! $alreadyOpen) {
+                InternMentorHistory::create([
+                    'intern_id' => $this->id,
+                    'mentor_id' => $newMentorId,
+                    'assigned_at' => now(),
+                ]);
+            }
+        }
+    }
+
     protected $fillable = [
         'user_id',
         'nim_nisn',
@@ -129,9 +178,63 @@ class InternProfile extends Model
             ->where(fn (Builder $q) => $q->whereNull('end_date')->orWhereDate('end_date', '>=', today()));
     }
 
+    /** Scope peserta yang sedang atau pernah dibimbing oleh pembimbing tertentu. */
+    public function scopeAccessibleToMentor(Builder $query, int $mentorId): Builder
+    {
+        return $query->where(function (Builder $q) use ($mentorId) {
+            $q->where('mentor_id', $mentorId)
+                ->orWhereHas('mentorHistories', fn (Builder $hq) => $hq->where('mentor_id', $mentorId))
+                ->orWhereHas('monthlyEvaluations', fn (Builder $eq) => $eq->where('mentor_id', $mentorId));
+        });
+    }
+
+    public function isCurrentlyMentoredBy(?int $mentorId): bool
+    {
+        return $mentorId !== null && (int) $this->mentor_id === $mentorId;
+    }
+
+    public function wasMentoredBy(?int $mentorId): bool
+    {
+        if ($mentorId === null) {
+            return false;
+        }
+
+        if ((int) $this->mentor_id === $mentorId) {
+            return true;
+        }
+
+        if ($this->relationLoaded('mentorHistories')) {
+            if ($this->mentorHistories->contains('mentor_id', $mentorId)) {
+                return true;
+            }
+        } elseif ($this->mentorHistories()->where('mentor_id', $mentorId)->exists()) {
+            return true;
+        }
+
+        if ($this->relationLoaded('monthlyEvaluations')) {
+            if ($this->monthlyEvaluations->contains('mentor_id', $mentorId)) {
+                return true;
+            }
+        } elseif ($this->monthlyEvaluations()->where('mentor_id', $mentorId)->exists()) {
+            return true;
+        }
+
+        return false;
+    }
+
     public function mentor(): BelongsTo
     {
         return $this->belongsTo(MentorProfile::class, 'mentor_id');
+    }
+
+    public function mentorHistories(): HasMany
+    {
+        return $this->hasMany(InternMentorHistory::class, 'intern_id')->orderByDesc('assigned_at');
+    }
+
+    public function logbooks(): HasMany
+    {
+        return $this->hasMany(DailyLogbook::class, 'intern_id')->orderByDesc('log_date');
     }
 
     public function monthlyEvaluations(): HasMany

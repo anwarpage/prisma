@@ -149,13 +149,13 @@
 @endif
 
 @if (($user->isSuperAdmin() || $user->isIntern()) && $activeTab === 'archives')
-<!-- MODAL: UNGGAH / EDIT ARSIP SURAT PDF -->
+<!-- MODAL: UNGGAH / EDIT ARSIP SURAT HYBRID (PDF / GOOGLE DRIVE / KEDUANYA) -->
 <div id="modalAddLetter" class="db-modal" onclick="if(event.target===this)closeModal('modalAddLetter')">
   <div class="db-modal__panel">
     <div class="db-card__head">
       <div>
-        <h3 class="db-card__title" id="letterModalTitle">Unggah Arsip Surat PDF</h3>
-        <div class="db-card__sub" id="letterModalSub">Disimpan pada ruang arsip terproteksi</div>
+        <h3 class="db-card__title" id="letterModalTitle">Tambah Arsip Surat</h3>
+        <div class="db-card__sub" id="letterModalSub">Pilih metode penyimpanan: unggah PDF, tautan Google Drive, atau keduanya</div>
       </div>
       <button type="button" class="db-icon-btn" onclick="closeModal('modalAddLetter')" aria-label="Tutup">
         <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
@@ -216,15 +216,160 @@
       </fieldset>
       @endif
 
+      <!-- Pemilih Mode Penyimpanan Hybrid (Jelas & Tidak Ambigu) -->
       <div class="db-field">
+        <label class="db-label">Sumber Dokumen Arsip</label>
+        <div class="db-seg-nav" id="letterStorageModePicker" role="group" aria-label="Pilih sumber dokumen arsip" style="width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));">
+          <button type="button" data-letter-mode="FILE" onclick="setLetterStorageMode('FILE')" class="is-active" style="justify-content:center;">Upload PDF</button>
+          <button type="button" data-letter-mode="GDRIVE" onclick="setLetterStorageMode('GDRIVE')" style="justify-content:center;">Link Google Drive</button>
+          <button type="button" data-letter-mode="HYBRID" onclick="setLetterStorageMode('HYBRID')" style="justify-content:center;">Keduanya (Hybrid)</button>
+        </div>
+      </div>
+
+      <div class="db-field" id="letterPdfWrap">
         <label class="db-label" for="letterPdfInput" id="letterPdfLabel">Berkas PDF Surat (Maks 5MB)</label>
-        <input id="letterPdfInput" type="file" name="pdf_file" accept="application/pdf" required class="db-input" style="padding-top:5px;">
-        <div id="letterPdfHint" style="font-size:11.5px;color:var(--u-muted);display:none;">Kosongkan jika tidak ingin mengganti berkas PDF yang sudah ada.</div>
+        <input id="letterPdfInput" type="file" name="pdf_file" accept="application/pdf" class="db-input" style="padding-top:5px;">
+        <div id="letterPdfHint" style="font-size:11.5px;color:var(--u-muted);display:none;">Kosongkan jika tidak ingin mengganti berkas PDF yang sudah tersimpan.</div>
+        <div id="letterRemovePdfWrap" style="display:none;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;padding:7px 10px;border-radius:7px;background:var(--u-fill);border:1px solid var(--u-line);font-size:12px;">
+          <span>Berkas PDF lokal sudah tersimpan.</span>
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--db-danger);">
+            <input type="checkbox" name="remove_pdf" id="letterRemovePdf" value="1">
+            <span>Hapus PDF lokal</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="db-field" id="letterDriveWrap" style="display:none;">
+        <label class="db-label" for="letterDriveInput">Tautan Google Drive</label>
+        <input id="letterDriveInput" type="url" name="external_url" maxlength="500" placeholder="https://drive.google.com/file/d/.../view" class="db-input">
+        <div style="font-size:11.5px;color:var(--u-muted);line-height:1.45;">
+          Gunakan URL HTTPS dari <code>drive.google.com</code> atau <code>docs.google.com</code>. Pastikan izin akses tautan disetel ke <strong>Siapa saja yang memiliki tautan dapat melihat (Viewer)</strong>.
+        </div>
       </div>
 
       <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:6px;">
         <button type="button" class="db-btn" onclick="closeModal('modalAddLetter')">Batal</button>
-        <button type="submit" class="db-btn db-btn--primary" id="letterSubmitBtn">Simpan Arsip PDF</button>
+        <button type="submit" class="db-btn db-btn--primary" id="letterSubmitBtn">Simpan Arsip</button>
+      </div>
+    </form>
+  </div>
+</div>
+@endif
+
+@if ($activeTab === 'logbooks' && $user->isIntern() && ! $isLockedIntern)
+<!-- MODAL: CATAT / EDIT ABSEN & LOGBOOK HARIAN -->
+<div id="modalLogbookForm" class="db-modal" onclick="if(event.target===this)closeModal('modalLogbookForm')">
+  <div class="db-modal__panel">
+    <div class="db-card__head">
+      <div>
+        <h3 class="db-card__title" id="logbookModalTitle">Catat Absen &amp; Logbook Harian</h3>
+        <div class="db-card__sub" id="logbookModalSub">Isi kehadiran dan uraian pekerjaan Anda hari ini untuk diverifikasi pembimbing.</div>
+      </div>
+      <button type="button" class="db-icon-btn" onclick="closeModal('modalLogbookForm')" aria-label="Tutup">
+        <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+
+    <form id="logbookForm" action="{{ route('dashboard.logbooks.store') }}" method="POST" class="db-card__body" style="display:grid;gap:14px;">
+      @csrf
+      <input type="hidden" name="_method" id="logbookFormMethod" value="PATCH" disabled>
+
+      <div class="db-grid-2">
+        <div class="db-field">
+          <label class="db-label" for="logDateInput">Tanggal</label>
+          <input
+            id="logDateInput"
+            type="date"
+            name="log_date"
+            required
+            value="{{ now()->toDateString() }}"
+            max="{{ now()->toDateString() }}"
+            @if ($user->internProfile?->start_date) min="{{ $user->internProfile->start_date->toDateString() }}" @endif
+            class="db-input"
+          >
+        </div>
+        <div class="db-field">
+          <label class="db-label" for="logAttendanceInput">Status Kehadiran</label>
+          <select id="logAttendanceInput" name="attendance_status" required onchange="syncLogbookAttendanceFields()" class="db-select">
+            @foreach (\App\Models\DailyLogbook::ATTENDANCE_STATUSES as $attKey => $attLabel)
+              <option value="{{ $attKey }}">{{ $attLabel }}</option>
+            @endforeach
+          </select>
+        </div>
+      </div>
+
+      <div class="db-grid-2" id="logTimeRow">
+        <div class="db-field">
+          <label class="db-label" for="logCheckInInput">Jam Masuk</label>
+          <input id="logCheckInInput" type="time" name="check_in_time" value="08:00" class="db-input">
+        </div>
+        <div class="db-field">
+          <label class="db-label" for="logCheckOutInput">Jam Pulang (Opsional)</label>
+          <input id="logCheckOutInput" type="time" name="check_out_time" value="16:00" class="db-input">
+        </div>
+      </div>
+
+      <div class="db-field">
+        <label class="db-label" for="logTitleInput" id="logTitleLabel">Ringkasan Kegiatan Utama</label>
+        <input id="logTitleInput" type="text" name="activity_title" required minlength="3" maxlength="180" placeholder="Contoh: Pengolahan data kuesioner Susenas Blok IV" class="db-input">
+      </div>
+
+      <div class="db-field">
+        <label class="db-label" for="logDescInput" id="logDescLabel">Uraian Kegiatan Harian</label>
+        <textarea id="logDescInput" name="activity_description" rows="4" required minlength="10" maxlength="2000" placeholder="Jelaskan pekerjaan yang dikerjakan, metode/alat yang dipakai, dan kendala jika ada..." class="db-textarea"></textarea>
+      </div>
+
+      <div class="db-field" id="logOutputWrap">
+        <label class="db-label" for="logOutputInput">Luaran / Hasil Kerja (Opsional)</label>
+        <input id="logOutputInput" type="text" name="output_result" maxlength="255" placeholder="Contoh: 35 dokumen terverifikasi / 1 modul laporan selesai" class="db-input">
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:6px;">
+        <button type="button" class="db-btn" onclick="closeModal('modalLogbookForm')">Batal</button>
+        <button type="submit" class="db-btn db-btn--primary" id="logbookSubmitBtn">Simpan Absen &amp; Logbook</button>
+      </div>
+    </form>
+  </div>
+</div>
+@endif
+
+@if (in_array($activeTab, ['logbooks', 'intern-detail'], true) && $user->isMentor())
+<!-- MODAL: VERIFIKASI / REVISI LOGBOOK (KHUSUS PEMBIMBING) -->
+<div id="modalLogbookReview" class="db-modal" onclick="if(event.target===this)closeModal('modalLogbookReview')">
+  <div class="db-modal__panel">
+    <div class="db-card__head">
+      <div>
+        <h3 class="db-card__title" id="logRevTitle">Verifikasi Logbook Harian</h3>
+        <div class="db-card__sub" id="logRevMeta"></div>
+      </div>
+      <button type="button" class="db-icon-btn" onclick="closeModal('modalLogbookReview')" aria-label="Tutup">
+        <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+
+    <form id="logbookReviewForm" action="#" method="POST" class="db-card__body" style="display:grid;gap:14px;">
+      @csrf
+      @method('PATCH')
+      <input type="hidden" name="approval_status" id="logRevStatusInput" value="APPROVED">
+      @if ($activeTab === 'intern-detail')
+        <input type="hidden" name="redirect_to" value="intern-detail">
+      @endif
+
+      <div style="padding:12px 14px;border-radius:8px;background:var(--u-fill);border:1px solid var(--u-line-soft);display:grid;gap:6px;font-size:13px;">
+        <div style="font-weight:600;color:var(--p-heading);" id="logRevActivityTitle"></div>
+        <div style="color:var(--p-body);line-height:1.5;white-space:pre-line;" id="logRevActivityDesc"></div>
+        <div id="logRevOutput" style="font-size:12px;color:var(--u-muted);display:none;"></div>
+      </div>
+
+      <div class="db-field">
+        <label class="db-label" for="logRevNoteInput">Catatan Pembimbing (wajib diisi jika meminta revisi)</label>
+        <textarea id="logRevNoteInput" name="mentor_note" rows="3" maxlength="500" placeholder="Tuliskan catatan verifikasi atau poin perbaikan untuk peserta..." class="db-textarea"></textarea>
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding-top:4px;">
+        <button type="button" class="db-btn" onclick="closeModal('modalLogbookReview')">Batal</button>
+        <button type="button" class="db-btn db-btn--danger" onclick="submitLogbookReview('REVISION')">Minta Revisi</button>
+        <button type="button" class="db-btn db-btn--primary" onclick="submitLogbookReview('APPROVED')">Setujui Logbook</button>
       </div>
     </form>
   </div>
@@ -322,10 +467,10 @@
 </div>
 @endif
 
-@if ($activeTab === 'projects' && $showProjects)
-<!-- MODAL: DETAIL & REVIEW PROYEK AKHIR (Semua Peran) -->
+@if (in_array($activeTab, ['projects', 'intern-detail'], true) && $showProjects)
+<!-- MODAL: DETAIL, MILESTONE, RIWAYAT & REVIEW PROYEK AKHIR (Semua Peran) -->
 <div id="modalProjectDetail" class="db-modal" onclick="if(event.target===this)closeModal('modalProjectDetail')">
-  <div class="db-modal__panel db-modal__panel--wide">
+  <div class="db-modal__panel db-modal__panel--wide" style="max-width:760px;">
     <div class="db-card__head">
       <div style="min-width:0;">
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:4px;">
@@ -340,7 +485,7 @@
       </button>
     </div>
 
-    <div class="db-card__body" style="display:grid;gap:16px;">
+    <div class="db-card__body" style="display:grid;gap:16px;max-height:76vh;overflow-y:auto;">
       <div>
         <div class="db-label" style="margin-bottom:6px;">Deskripsi &amp; Luaran</div>
         <div id="projDetDesc" style="font-size:13.5px;line-height:1.6;color:var(--u-ink);white-space:pre-line;"></div>
@@ -359,6 +504,63 @@
       <div id="projDetNoteBox" style="display:none;padding:12px 14px;border-radius:8px;border:1px solid var(--u-line);background:var(--u-fill);font-size:13px;line-height:1.5;">
         <div style="font-weight:600;margin-bottom:4px;" id="projDetNoteHead">Catatan Pembimbing</div>
         <div id="projDetNoteText" style="white-space:pre-line;"></div>
+      </div>
+
+      <!-- MILESTONE & PROGRES TAHAPAN -->
+      <div style="padding-top:14px;border-top:1px solid var(--u-line);display:grid;gap:10px;">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+          <div>
+            <div class="db-label" style="margin:0;">Milestone &amp; Tahapan Proyek</div>
+            <div id="projMilestoneSummary" style="font-size:12px;color:var(--u-muted);margin-top:2px;"></div>
+          </div>
+          <button type="button" id="projAddMilestoneToggle" class="db-btn db-btn--sm" style="display:none;" onclick="toggleMilestoneForm()">+ Tambah Milestone</button>
+        </div>
+
+        <div class="db-bar"><span id="projMilestoneBar" style="width:0%;"></span></div>
+
+        <!-- Form Tambah Milestone -->
+        <form id="projMilestoneForm" action="#" method="POST" style="display:none;gap:10px;padding:12px;border-radius:8px;background:var(--u-fill);border:1px solid var(--u-line);">
+          @csrf
+          @if ($activeTab === 'intern-detail')
+            <input type="hidden" name="redirect_to" value="intern-detail">
+          @endif
+          <div class="db-grid-2">
+            <div class="db-field">
+              <label class="db-label" for="msTitleInput">Nama Tahap / Milestone</label>
+              <input id="msTitleInput" type="text" name="title" required minlength="3" maxlength="180" placeholder="Contoh: Rancang Skema Database & API" class="db-input">
+            </div>
+            <div class="db-field">
+              <label class="db-label" for="msTargetInput">Target Selesai (Opsional)</label>
+              <input id="msTargetInput" type="date" name="target_date" class="db-input">
+            </div>
+          </div>
+          <div class="db-grid-2">
+            <div class="db-field">
+              <label class="db-label" for="msStatusInput">Status Awal</label>
+              <select id="msStatusInput" name="status" class="db-select">
+                @foreach (\App\Models\ProjectMilestone::STATUSES as $msKey => $msLabel)
+                  <option value="{{ $msKey }}">{{ $msLabel }}</option>
+                @endforeach
+              </select>
+            </div>
+            <div class="db-field">
+              <label class="db-label" for="msDescInput">Catatan Singkat (Opsional)</label>
+              <input id="msDescInput" type="text" name="description" maxlength="500" placeholder="Target luaran tahap ini..." class="db-input">
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="button" class="db-btn db-btn--sm" onclick="toggleMilestoneForm(false)">Batal</button>
+            <button type="submit" class="db-btn db-btn--primary db-btn--sm">Simpan Milestone</button>
+          </div>
+        </form>
+
+        <div id="projMilestoneList" style="display:grid;gap:8px;"></div>
+      </div>
+
+      <!-- RIWAYAT PROYEK & MILESTONE (TIMELINE IMMUTABLE) -->
+      <div style="padding-top:14px;border-top:1px solid var(--u-line);display:grid;gap:8px;">
+        <div class="db-label" style="margin:0;">Riwayat Milestone &amp; Review Proyek</div>
+        <div id="projHistoryList" style="display:grid;gap:6px;max-height:210px;overflow-y:auto;"></div>
       </div>
 
       <!-- Panel Review (Khusus Pembimbing peserta terkait) -->
@@ -494,20 +696,66 @@
     });
   }
 
+  let letterFormIsEdit = false;
+  let letterFormHasExistingFile = false;
+
+  function setLetterStorageMode(mode) {
+    const resolved = ['FILE', 'GDRIVE', 'HYBRID'].includes(mode) ? mode : 'FILE';
+    document.querySelectorAll('#letterStorageModePicker [data-letter-mode]').forEach(function (btn) {
+      btn.classList.toggle('is-active', btn.getAttribute('data-letter-mode') === resolved);
+    });
+
+    const pdfWrap = document.getElementById('letterPdfWrap');
+    const driveWrap = document.getElementById('letterDriveWrap');
+    const pdfInput = document.getElementById('letterPdfInput');
+    const driveInput = document.getElementById('letterDriveInput');
+    const removePdfWrap = document.getElementById('letterRemovePdfWrap');
+    const removePdfCb = document.getElementById('letterRemovePdf');
+
+    const showPdf = resolved === 'FILE' || resolved === 'HYBRID';
+    const showDrive = resolved === 'GDRIVE' || resolved === 'HYBRID';
+
+    if (pdfWrap) pdfWrap.style.display = showPdf ? '' : 'none';
+    if (driveWrap) driveWrap.style.display = showDrive ? '' : 'none';
+
+    if (pdfInput) {
+      pdfInput.required = showPdf && (!letterFormIsEdit || !letterFormHasExistingFile);
+    }
+    if (driveInput) {
+      driveInput.required = showDrive;
+      if (!showDrive) driveInput.value = '';
+    }
+    if (removePdfWrap && removePdfCb) {
+      if (resolved === 'GDRIVE' && letterFormIsEdit && letterFormHasExistingFile) {
+        removePdfCb.checked = true;
+        removePdfWrap.style.display = 'none';
+      } else {
+        removePdfCb.checked = false;
+        removePdfWrap.style.display = (letterFormIsEdit && letterFormHasExistingFile && resolved === 'HYBRID') ? 'flex' : 'none';
+      }
+    }
+  }
+
   function openLetterFormModal(data) {
     const form = document.getElementById('letterForm');
     if (!form) return;
     const isEdit = Boolean(data && data.id);
+    letterFormIsEdit = isEdit;
+    letterFormHasExistingFile = Boolean(isEdit && data.has_file);
+
     const methodEl = document.getElementById('letterFormMethod');
     const pdfInput = document.getElementById('letterPdfInput');
     const pdfHint = document.getElementById('letterPdfHint');
+    const driveInput = document.getElementById('letterDriveInput');
 
     form.action = isEdit ? data.update_url : @json(route('dashboard.letters.store'));
     methodEl.disabled = !isEdit;
 
-    document.getElementById('letterModalTitle').textContent = isEdit ? 'Edit Arsip Surat PDF' : 'Unggah Arsip Surat PDF';
-    document.getElementById('letterModalSub').textContent = isEdit ? 'Perbarui metadata surat atau ganti berkas PDF' : 'Disimpan pada ruang arsip terproteksi';
-    document.getElementById('letterSubmitBtn').textContent = isEdit ? 'Simpan Perubahan' : 'Simpan Arsip PDF';
+    document.getElementById('letterModalTitle').textContent = isEdit ? 'Edit Arsip Surat' : 'Tambah Arsip Surat';
+    document.getElementById('letterModalSub').textContent = isEdit
+      ? 'Perbarui metadata surat, berkas PDF lokal, atau tautan Google Drive'
+      : 'Pilih metode penyimpanan: unggah PDF, tautan Google Drive, atau keduanya';
+    document.getElementById('letterSubmitBtn').textContent = isEdit ? 'Simpan Perubahan' : 'Simpan Arsip';
 
     document.getElementById('letterNumberInput').value = isEdit ? (data.letter_number || '') : '';
     document.getElementById('letterDateInput').value = isEdit ? (data.letter_date || '') : @json(now()->toDateString());
@@ -529,12 +777,115 @@
       filterLetterInterns('');
     }
 
-    pdfInput.value = '';
-    pdfInput.required = !isEdit;
-    document.getElementById('letterPdfLabel').textContent = isEdit ? 'Ganti Berkas PDF Surat (Opsional, Maks 5MB)' : 'Berkas PDF Surat (Maks 5MB)';
-    if (pdfHint) pdfHint.style.display = isEdit ? '' : 'none';
+    if (pdfInput) pdfInput.value = '';
+    if (driveInput) driveInput.value = isEdit ? (data.external_url || '') : '';
+
+    document.getElementById('letterPdfLabel').textContent = (isEdit && letterFormHasExistingFile)
+      ? 'Ganti Berkas PDF Surat (Opsional, Maks 5MB)'
+      : 'Berkas PDF Surat (Maks 5MB)';
+    if (pdfHint) pdfHint.style.display = (isEdit && letterFormHasExistingFile) ? '' : 'none';
+
+    const initialMode = isEdit ? (data.storage_mode || (data.external_url ? (data.has_file ? 'HYBRID' : 'GDRIVE') : 'FILE')) : 'FILE';
+    setLetterStorageMode(initialMode);
 
     openModal('modalAddLetter');
+  }
+
+  function syncLogbookAttendanceFields() {
+    const att = document.getElementById('logAttendanceInput')?.value || 'HADIR';
+    const isWorking = att === 'HADIR' || att === 'DINAS_LUAR';
+    const timeRow = document.getElementById('logTimeRow');
+    const checkIn = document.getElementById('logCheckInInput');
+    const titleLabel = document.getElementById('logTitleLabel');
+    const descLabel = document.getElementById('logDescLabel');
+    const outWrap = document.getElementById('logOutputWrap');
+
+    if (timeRow) timeRow.style.display = isWorking ? '' : 'none';
+    if (checkIn) {
+      checkIn.required = isWorking;
+      if (isWorking && !checkIn.value) checkIn.value = '08:00';
+      if (!isWorking) checkIn.value = '';
+    }
+    if (titleLabel) titleLabel.textContent = isWorking ? 'Ringkasan Kegiatan Utama' : (att === 'IZIN' ? 'Alasan Izin' : 'Keterangan Sakit');
+    if (descLabel) descLabel.textContent = isWorking ? 'Uraian Kegiatan Harian' : 'Penjelasan Singkat';
+    if (outWrap) outWrap.style.display = isWorking ? '' : 'none';
+  }
+
+  function openLogbookFormModal(data) {
+    const form = document.getElementById('logbookForm');
+    if (!form) return;
+    const isEdit = Boolean(data && data.id);
+    const methodEl = document.getElementById('logbookFormMethod');
+    const dateEl = document.getElementById('logDateInput');
+
+    form.action = isEdit ? data.update_url : @json(route('dashboard.logbooks.store'));
+    methodEl.disabled = !isEdit;
+
+    document.getElementById('logbookModalTitle').textContent = isEdit ? 'Edit Absen & Logbook' : 'Catat Absen & Logbook Harian';
+    document.getElementById('logbookModalSub').textContent = isEdit
+      ? 'Perbarui catatan tanggal ' + (data.log_date_label || '') + '. Perubahan akan diajukan ulang ke pembimbing.'
+      : 'Isi kehadiran dan uraian pekerjaan Anda agar terekap di laporan PDF bulanan.';
+    document.getElementById('logbookSubmitBtn').textContent = isEdit ? 'Simpan Perubahan' : 'Simpan Absen & Logbook';
+
+    if (dateEl) {
+      dateEl.value = isEdit ? (data.log_date || '') : @json(now()->toDateString());
+      dateEl.readOnly = isEdit;
+    }
+    document.getElementById('logAttendanceInput').value = isEdit ? (data.attendance_status || 'HADIR') : 'HADIR';
+    document.getElementById('logCheckInInput').value = isEdit ? (data.check_in_time || '') : '08:00';
+    document.getElementById('logCheckOutInput').value = isEdit ? (data.check_out_time || '') : '16:00';
+    document.getElementById('logTitleInput').value = isEdit ? (data.activity_title || '') : '';
+    document.getElementById('logDescInput').value = isEdit ? (data.activity_description || '') : '';
+    document.getElementById('logOutputInput').value = isEdit ? (data.output_result || '') : '';
+
+    syncLogbookAttendanceFields();
+    openModal('modalLogbookForm');
+  }
+
+  function openLogbookReviewModal(data) {
+    const form = document.getElementById('logbookReviewForm');
+    if (!form || !data) return;
+    form.action = data.review_url;
+    document.getElementById('logRevTitle').textContent = 'Verifikasi Logbook — ' + (data.intern_name || '');
+    document.getElementById('logRevMeta').textContent = (data.log_date_label || '') + ' · ' + (data.attendance_label || '');
+    document.getElementById('logRevActivityTitle').textContent = data.activity_title || '-';
+    document.getElementById('logRevActivityDesc').textContent = data.activity_description || '-';
+    const outEl = document.getElementById('logRevOutput');
+    if (outEl) {
+      if (data.output_result) {
+        outEl.style.display = '';
+        outEl.textContent = 'Luaran: ' + data.output_result;
+      } else {
+        outEl.style.display = 'none';
+      }
+    }
+    document.getElementById('logRevNoteInput').value = data.mentor_note || '';
+    openModal('modalLogbookReview');
+  }
+
+  function submitLogbookReview(status) {
+    const noteEl = document.getElementById('logRevNoteInput');
+    if (status === 'REVISION' && !noteEl.value.trim()) {
+      noteEl.focus();
+      noteEl.setCustomValidity('Tuliskan catatan revisi agar peserta tahu bagian yang perlu diperbaiki.');
+      noteEl.reportValidity();
+      noteEl.setCustomValidity('');
+      return;
+    }
+    document.getElementById('logRevStatusInput').value = status;
+    document.getElementById('logbookReviewForm').submit();
+  }
+
+  function toggleMilestoneForm(forceState) {
+    const form = document.getElementById('projMilestoneForm');
+    if (!form) return;
+    const isHidden = form.style.display === 'none' || !form.style.display;
+    const show = typeof forceState === 'boolean' ? forceState : isHidden;
+    form.style.display = show ? 'grid' : 'none';
+    if (show) {
+      const titleInput = document.getElementById('msTitleInput');
+      if (titleInput) titleInput.focus();
+    }
   }
 
   function openProjectFormModal(data, defaultInternId) {
@@ -661,6 +1012,173 @@
       document.getElementById('projDetNoteText').textContent = data.reviewer_note;
     } else {
       noteBox.style.display = 'none';
+    }
+
+    // Milestone & Progress rendering
+    const csrfToken = @json(csrf_token());
+    const mp = data.milestone_progress || { total: 0, done: 0, percent: 0, overdue: 0 };
+    const msSummaryEl = document.getElementById('projMilestoneSummary');
+    if (msSummaryEl) {
+      msSummaryEl.textContent = mp.total > 0
+        ? (mp.done + ' dari ' + mp.total + ' milestone selesai (' + mp.percent + '%)' + (mp.overdue > 0 ? ' · ' + mp.overdue + ' melewati target' : ''))
+        : 'Belum ada milestone ditambahkan.';
+    }
+    const msBar = document.getElementById('projMilestoneBar');
+    if (msBar) msBar.style.width = (mp.percent || 0) + '%';
+
+    const msForm = document.getElementById('projMilestoneForm');
+    const msToggle = document.getElementById('projAddMilestoneToggle');
+    if (msForm && msToggle) {
+      msForm.style.display = 'none';
+      msForm.reset();
+      if (data.can_manage_milestones && data.milestone_store_url) {
+        msForm.action = data.milestone_store_url;
+        msToggle.style.display = '';
+      } else {
+        msToggle.style.display = 'none';
+      }
+    }
+
+    const msListEl = document.getElementById('projMilestoneList');
+    if (msListEl) {
+      msListEl.innerHTML = '';
+      const milestones = Array.isArray(data.milestones) ? data.milestones : [];
+      if (!milestones.length) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'padding:12px;border-radius:8px;background:var(--u-fill);font-size:12.5px;color:var(--u-muted);text-align:center;';
+        empty.textContent = 'Belum ada tahap milestone. Tambahkan milestone agar progres proyek tercatat terstruktur.';
+        msListEl.appendChild(empty);
+      } else {
+        milestones.forEach(function (ms) {
+          const row = document.createElement('div');
+          row.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:8px;border:1px solid var(--u-line-soft);background:var(--u-fill);';
+
+          const left = document.createElement('div');
+          left.style.cssText = 'min-width:0;flex:1;display:grid;gap:3px;';
+
+          const topLine = document.createElement('div');
+          topLine.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:6px;';
+          const titleEl = document.createElement('strong');
+          titleEl.style.cssText = 'font-size:13px;color:var(--p-heading);';
+          titleEl.textContent = ms.title;
+          const chip = document.createElement('span');
+          chip.className = 'ui-chip ' + (ms.status_tone || '');
+          chip.style.fontSize = '11px';
+          chip.textContent = ms.status_label + ' (' + ms.progress_percent + '%)';
+          topLine.appendChild(titleEl);
+          topLine.appendChild(chip);
+
+          if (ms.is_overdue) {
+            const ov = document.createElement('span');
+            ov.className = 'ui-chip ui-chip--danger';
+            ov.style.fontSize = '10.5px';
+            ov.textContent = 'Lewat Target';
+            topLine.appendChild(ov);
+          }
+          left.appendChild(topLine);
+
+          if (ms.description) {
+            const desc = document.createElement('div');
+            desc.style.cssText = 'font-size:12px;color:var(--p-body);';
+            desc.textContent = ms.description;
+            left.appendChild(desc);
+          }
+
+          const meta = document.createElement('div');
+          meta.style.cssText = 'font-size:11.5px;color:var(--u-muted);';
+          const metaParts = [];
+          if (ms.target_date_label) metaParts.push('Target: ' + ms.target_date_label);
+          if (ms.completed_at_label) metaParts.push('Selesai: ' + ms.completed_at_label);
+          meta.textContent = metaParts.join(' · ') || 'Tanpa batas target';
+          left.appendChild(meta);
+
+          row.appendChild(left);
+
+          if (data.can_manage_milestones) {
+            const actions = document.createElement('div');
+            actions.style.cssText = 'display:inline-flex;align-items:center;gap:6px;flex-shrink:0;';
+
+            const nextStatus = ms.status === 'DONE' ? 'IN_PROGRESS' : (ms.status === 'IN_PROGRESS' ? 'DONE' : 'IN_PROGRESS');
+            const nextLabel = ms.status === 'DONE' ? 'Buka Ulang' : (ms.status === 'IN_PROGRESS' ? 'Tandai Selesai' : 'Mulai');
+
+            const updForm = document.createElement('form');
+            updForm.method = 'POST';
+            updForm.action = ms.update_url;
+            updForm.style.display = 'inline';
+            updForm.innerHTML = '<input type="hidden" name="_token" value="' + csrfToken + '">'
+              + '<input type="hidden" name="_method" value="PATCH">'
+              + '<input type="hidden" name="status" value="' + nextStatus + '">';
+            const updBtn = document.createElement('button');
+            updBtn.type = 'submit';
+            updBtn.className = 'db-btn db-btn--sm ' + (nextStatus === 'DONE' ? 'db-btn--primary' : '');
+            updBtn.textContent = nextLabel;
+            updForm.appendChild(updBtn);
+            actions.appendChild(updForm);
+
+            const delForm = document.createElement('form');
+            delForm.method = 'POST';
+            delForm.action = ms.delete_url;
+            delForm.style.display = 'inline';
+            delForm.innerHTML = '<input type="hidden" name="_token" value="' + csrfToken + '">'
+              + '<input type="hidden" name="_method" value="DELETE">';
+            const delBtn = document.createElement('button');
+            delBtn.type = 'submit';
+            delBtn.className = 'db-btn db-btn--ghost db-btn--sm';
+            delBtn.style.color = 'var(--db-danger)';
+            delBtn.textContent = 'Hapus';
+            delForm.appendChild(delBtn);
+            actions.appendChild(delForm);
+
+            row.appendChild(actions);
+          }
+
+          msListEl.appendChild(row);
+        });
+      }
+    }
+
+    // History timeline rendering
+    const histListEl = document.getElementById('projHistoryList');
+    if (histListEl) {
+      histListEl.innerHTML = '';
+      const histories = Array.isArray(data.histories) ? data.histories : [];
+      if (!histories.length) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'font-size:12px;color:var(--u-muted);padding:8px 0;';
+        empty.textContent = 'Belum ada catatan riwayat pada proyek ini.';
+        histListEl.appendChild(empty);
+      } else {
+        histories.forEach(function (h) {
+          const item = document.createElement('div');
+          item.style.cssText = 'padding:8px 10px;border-radius:7px;border:1px solid var(--u-line-soft);background:var(--p-surface);display:grid;gap:2px;font-size:12px;';
+
+          const header = document.createElement('div');
+          header.style.cssText = 'display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;';
+          const title = document.createElement('strong');
+          title.style.color = 'var(--p-heading)';
+          title.textContent = h.title;
+          const time = document.createElement('span');
+          time.style.cssText = 'color:var(--u-muted);font-variant-numeric:tabular-nums;';
+          time.textContent = h.created_at_label;
+          header.appendChild(title);
+          header.appendChild(time);
+          item.appendChild(header);
+
+          const sub = document.createElement('div');
+          sub.style.color = 'var(--u-muted)';
+          sub.textContent = h.event_label + ' · Oleh ' + (h.actor_name || 'Sistem');
+          item.appendChild(sub);
+
+          if (h.note) {
+            const note = document.createElement('div');
+            note.style.cssText = 'margin-top:3px;color:var(--p-body);white-space:pre-line;';
+            note.textContent = h.note;
+            item.appendChild(note);
+          }
+
+          histListEl.appendChild(item);
+        });
+      }
     }
 
     const reviewForm = document.getElementById('projReviewForm');

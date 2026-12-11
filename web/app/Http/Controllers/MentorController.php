@@ -7,6 +7,7 @@ use App\Models\MentorFeedback;
 use App\Models\MentorProfile;
 use App\Models\MonthlyEvaluation;
 use App\Models\User;
+use App\Services\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -108,7 +109,25 @@ class MentorController extends Controller
         ]);
 
         $mentor = MentorProfile::with('user')->findOrFail($data['mentor_id']);
-        $count = InternProfile::whereIn('id', $data['intern_ids'])->update(['mentor_id' => $mentor->id]);
+        $interns = InternProfile::with('user')->whereIn('id', $data['intern_ids'])->get();
+        $count = 0;
+
+        DB::transaction(function () use ($interns, $mentor, &$count) {
+            foreach ($interns as $intern) {
+                $intern->update(['mentor_id' => $mentor->id]);
+                $count++;
+                ActivityLogger::record(
+                    category: 'INTERN',
+                    action: 'mentor_assigned',
+                    title: ($intern->user?->name ?? 'Peserta') . ' ditempatkan ke pembimbing ' . $mentor->user->name,
+                    description: 'Fungsi ' . ($mentor->bps_division ?? '-'),
+                    internId: $intern->id,
+                    mentorId: $mentor->id,
+                    targetTab: 'mentors',
+                    targetUrl: route('dashboard.interns.show', $intern),
+                );
+            }
+        });
 
         return redirect()->route('dashboard', ['tab' => $request->input('redirect_tab', 'mentors')])
             ->with('status', $count . ' peserta magang berhasil dikelompokkan ke bimbingan ' . $mentor->user->name . ' (Fungsi ' . ($mentor->bps_division ?? '-') . ').');
@@ -118,8 +137,19 @@ class MentorController extends Controller
     {
         abort_unless(Auth::user()->isSuperAdmin(), 403);
 
+        $previousMentorId = $intern->mentor_id;
         $previousMentor = $intern->mentor?->user?->name ?? 'pembimbing';
         $intern->update(['mentor_id' => null]);
+
+        ActivityLogger::record(
+            category: 'INTERN',
+            action: 'mentor_unassigned',
+            title: ($intern->user?->name ?? 'Peserta') . ' dilepas dari bimbingan ' . $previousMentor,
+            internId: $intern->id,
+            mentorId: $previousMentorId,
+            targetTab: 'mentors',
+            targetUrl: route('dashboard.interns.show', $intern),
+        );
 
         return redirect()->route('dashboard', ['tab' => $request->input('redirect_tab', 'mentors')])
             ->with('status', 'Peserta ' . $intern->user->name . ' dikeluarkan dari kelompok bimbingan ' . $previousMentor . '.');
@@ -138,7 +168,7 @@ class MentorController extends Controller
         }
 
         DB::transaction(function () use ($mentor) {
-            InternProfile::where('mentor_id', $mentor->id)->update(['mentor_id' => null]);
+            InternProfile::where('mentor_id', $mentor->id)->each(fn (InternProfile $i) => $i->update(['mentor_id' => null]));
             $mentor->user->delete();
         });
 
