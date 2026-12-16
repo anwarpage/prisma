@@ -145,6 +145,7 @@
     </div>
   </div>
 
+  <div data-prisma-swap="body" style="display:grid;gap:20px;">
   <!-- SECTION 1: PROFIL & BERKAS -->
   @if ($detailSection === 'profile')
     <div class="db-grid-2" style="align-items:start;">
@@ -536,7 +537,7 @@
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
           <form action="{{ route('dashboard.interns.show', $di) }}" method="GET" style="display:inline-flex;align-items:center;gap:6px;">
             <input type="hidden" name="section" value="logbooks">
-            <input type="month" name="month" value="{{ $dlMonth }}" onchange="this.form.submit()" class="db-input" style="width:auto;height:32px;font-size:12px;">
+            <input type="month" name="month" value="{{ $dlMonth }}" onchange="this.form.requestSubmit()" class="db-input" style="width:auto;height:32px;font-size:12px;">
           </form>
           <a href="{{ route('dashboard.logbooks.pdf', ['intern_id' => $di->id, 'month' => $dlMonth]) }}" data-no-pjax class="db-btn db-btn--primary db-btn--sm">
             Unduh PDF Bulanan
@@ -746,4 +747,5 @@
       </div>
     </div>
   @endif
+  </div>
 </div>

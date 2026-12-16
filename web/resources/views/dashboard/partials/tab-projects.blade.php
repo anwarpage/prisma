@@ -68,7 +68,7 @@
   @endif
 
   <!-- KPI Strip -->
-  <section class="db-stat-strip" aria-label="Ringkasan proyek akhir">
+  <section class="db-stat-strip" data-prisma-swap="kpi" aria-label="Ringkasan proyek akhir">
     <div class="db-stat">
       <div class="db-stat__label">Total Proyek</div>
       <div class="db-stat__val">{{ $totalProjectsCount }}</div>
@@ -145,6 +145,7 @@
     </div>
   </div>
 
+  <div data-prisma-swap="body" style="display:grid;gap:20px;">
   <!-- GRID CARD VIEW -->
   <div id="projectsGridView" class="db-card-grid">
     @forelse ($projectRows as $row)
@@ -489,13 +490,13 @@
       </div>
     </div>
   @endunless
+  </div>
 </div>
 
 <script>
   (function () {
     const VIEW_KEY = 'prisma_projects_view';
     const defaultView = @json($user->isIntern() ? 'grid' : 'list');
-    const activeStatus = @json($projectFilters['status']);
     let activeView = localStorage.getItem(VIEW_KEY) || defaultView;
 
     window.setProjectView = function (mode) {
@@ -514,6 +515,7 @@
     window.applyProjectServerFilters = function () {
       const url = new URL(@json(route('dashboard')), window.location.origin);
       url.searchParams.set('tab', 'projects');
+      const activeStatus = new URLSearchParams(window.location.search).get('filter_status') || '';
       if (activeStatus) url.searchParams.set('filter_status', activeStatus);
       const cat = document.getElementById('projectCategoryFilter')?.value || '';
       const div = document.getElementById('projectDivisionFilter')?.value || '';

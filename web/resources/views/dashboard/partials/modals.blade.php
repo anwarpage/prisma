@@ -696,14 +696,17 @@
     });
   }
 
-  let letterFormIsEdit = false;
-  let letterFormHasExistingFile = false;
+  var letterFormIsEdit = false;
+  var letterFormHasExistingFile = false;
 
   function setLetterStorageMode(mode) {
     const resolved = ['FILE', 'GDRIVE', 'HYBRID'].includes(mode) ? mode : 'FILE';
     document.querySelectorAll('#letterStorageModePicker [data-letter-mode]').forEach(function (btn) {
       btn.classList.toggle('is-active', btn.getAttribute('data-letter-mode') === resolved);
     });
+    if (typeof window.syncSegNavIndicator === 'function') {
+      window.syncSegNavIndicator(document.getElementById('letterStorageModePicker'), true);
+    }
 
     const pdfWrap = document.getElementById('letterPdfWrap');
     const driveWrap = document.getElementById('letterDriveWrap');

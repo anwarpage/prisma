@@ -28,6 +28,7 @@
     </div>
   </div>
 
+  <div data-prisma-swap="body" style="display:grid;gap:20px;">
   @if ($unassignedInterns->count() > 0 && $user->isSuperAdmin())
     <!-- Unassigned Interns Pool -->
     <div class="db-card" style="border-color:color-mix(in oklab, #d97706 40%, var(--p-surface));">
@@ -234,6 +235,7 @@
         </div>
       </div>
     @endforeach
+  </div>
   </div>
 </div>
 

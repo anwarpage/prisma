@@ -35,14 +35,14 @@
         <input type="hidden" name="tab" value="interns">
         <input type="hidden" name="filter_group" value="{{ $internGroup }}">
 
-        <select name="filter_institution" class="db-select" style="width:auto;max-width:210px;height:34px;" onchange="this.form.submit()" aria-label="Filter institusi">
+        <select name="filter_institution" class="db-select" style="width:auto;max-width:210px;height:34px;" onchange="this.form.requestSubmit()" aria-label="Filter institusi">
           <option value="">Semua Institusi</option>
           @foreach ($institutions as $inst)
             <option value="{{ $inst->id }}" @selected(request('filter_institution') == $inst->id)>{{ $inst->canonical_name }}</option>
           @endforeach
         </select>
 
-        <select name="filter_track" class="db-select" style="width:auto;height:34px;" onchange="this.form.submit()" aria-label="Filter program magang">
+        <select name="filter_track" class="db-select" style="width:auto;height:34px;" onchange="this.form.requestSubmit()" aria-label="Filter program magang">
           <option value="">Semua Program</option>
           @foreach (\App\Models\InternProfile::TRACKS as $trackKey => $trackLabel)
             <option value="{{ $trackKey }}" @selected(request('filter_track') === $trackKey)>{{ $trackLabel }}</option>
@@ -50,9 +50,11 @@
         </select>
       </form>
 
-      @if ($hasInternFilter)
-        <a href="{{ route('dashboard', ['tab' => 'interns', 'filter_group' => $internGroup]) }}" class="db-btn db-btn--ghost db-btn--sm">Reset</a>
-      @endif
+      <span data-prisma-swap="toolbar-extra" style="display:contents;">
+        @if ($hasInternFilter)
+          <a href="{{ route('dashboard', ['tab' => 'interns', 'filter_group' => $internGroup]) }}" class="db-btn db-btn--ghost db-btn--sm">Reset</a>
+        @endif
+      </span>
     </div>
 
     <label class="db-local-search" aria-label="Saring peserta magang">
@@ -62,7 +64,7 @@
   </div>
 
   <!-- People List Table -->
-  <div class="db-card">
+  <div class="db-card" data-prisma-swap="body">
     <div class="db-table-wrap">
       <table class="db-table db-table--fixed">
         <colgroup>

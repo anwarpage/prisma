@@ -108,7 +108,7 @@
   @endif
 
   <!-- KPI Strip Bulanan -->
-  <section class="db-stat-strip" aria-label="Ringkasan absen dan logbook bulanan">
+  <section class="db-stat-strip" data-prisma-swap="kpi" aria-label="Ringkasan absen dan logbook bulanan">
     <div class="db-stat">
       <div class="db-stat__label">Total Catatan</div>
       <div class="db-stat__val">{{ $totalCount }}</div>
@@ -170,7 +170,7 @@
   </div>
 
   <!-- Daftar Absen & Logbook -->
-  <div class="db-card">
+  <div class="db-card" data-prisma-swap="body">
     <div class="db-table-wrap">
       <table class="db-table">
         <thead>
@@ -301,10 +301,10 @@
 
 <script>
   (function () {
-    const activeStatus = @json($logbookFilters['status'] ?? '');
     window.applyLogbookFilters = function () {
       const url = new URL(@json(route('dashboard')), window.location.origin);
       url.searchParams.set('tab', 'logbooks');
+      const activeStatus = new URLSearchParams(window.location.search).get('filter_status') || '';
       const monthVal = document.getElementById('logbookMonthPicker')?.value || '';
       const internVal = document.getElementById('logbookInternFilter')?.value || '';
       if (monthVal) url.searchParams.set('month', monthVal);

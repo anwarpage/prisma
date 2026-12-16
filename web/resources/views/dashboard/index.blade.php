@@ -23,7 +23,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
 <link rel="stylesheet" href="{{ asset('assets/icons/icon.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/ui/calendar/fragment.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/ui/fields/fields.css') }}">
-<link rel="stylesheet" href="{{ asset('css/dashboard.css') }}">
+<link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v={{ filemtime(public_path('css/dashboard.css')) }}">
 </head>
 <body class="ui{{ session('login_welcome') ? ' is-login-arrival' : '' }}">
 <div id="dbNavProgress" class="db-nav-progress" aria-hidden="true">
@@ -1003,11 +1003,90 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
   const NAV_CACHE_TTL_MS = 20000;
   const NAV_CACHE_MAX = 12;
   const SKELETON_DELAY_MS = 150;
+  const SWAP_LOADING_DELAY_MS = 120;
   const PREFETCH_HOVER_MS = 75;
   let activeNavController = null;
   let activeNavSeq = 0;
+  let skeletonTimer = null;
+  let swapDimTimer = null;
   let progressTrickleTimer = null;
   let progressHideTimer = null;
+
+  // =========================================================================
+  // Sliding Pill Indicator untuk semua .db-seg-nav
+  // =========================================================================
+  const segNavResizeObserver = typeof ResizeObserver === 'function'
+    ? new ResizeObserver(function (entries) {
+        entries.forEach(function (entry) {
+          syncSegNavIndicator(entry.target, false);
+        });
+      })
+    : null;
+
+  function ensureSegNavIndicator(nav) {
+    if (!nav) return null;
+    nav.classList.add('has-indicator');
+    let indicator = nav.querySelector(':scope > .db-seg-nav__indicator');
+    if (!indicator) {
+      indicator = document.createElement('span');
+      indicator.className = 'db-seg-nav__indicator';
+      indicator.setAttribute('aria-hidden', 'true');
+      nav.prepend(indicator);
+    }
+    if (segNavResizeObserver && !nav.dataset.segObserved) {
+      nav.dataset.segObserved = '1';
+      segNavResizeObserver.observe(nav);
+    }
+    return indicator;
+  }
+
+  function syncSegNavIndicator(nav, animate) {
+    if (!nav) return;
+    const indicator = ensureSegNavIndicator(nav);
+    if (!indicator) return;
+
+    const activeEl = nav.querySelector(':scope > a.is-active, :scope > button.is-active');
+    if (!activeEl || activeEl.offsetWidth === 0 || activeEl.offsetHeight === 0) {
+      indicator.classList.remove('is-ready');
+      return;
+    }
+
+    const shouldAnimate = Boolean(animate) && indicator.classList.contains('is-ready');
+    if (!shouldAnimate) {
+      indicator.classList.add('is-no-anim');
+    }
+
+    indicator.style.width = activeEl.offsetWidth + 'px';
+    indicator.style.height = activeEl.offsetHeight + 'px';
+    indicator.style.transform = 'translate3d(' + activeEl.offsetLeft + 'px, ' + activeEl.offsetTop + 'px, 0)';
+    indicator.classList.add('is-ready');
+
+    if (!shouldAnimate) {
+      void indicator.offsetWidth;
+      requestAnimationFrame(function () {
+        indicator.classList.remove('is-no-anim');
+      });
+    }
+  }
+  window.syncSegNavIndicator = syncSegNavIndicator;
+
+  function initSegNavIndicators(scope) {
+    (scope || document).querySelectorAll('.db-seg-nav').forEach(function (nav) {
+      syncSegNavIndicator(nav, false);
+    });
+  }
+
+  initSegNavIndicators(document);
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(function () {
+      initSegNavIndicators(document);
+    });
+  }
+  if (!segNavResizeObserver) {
+    window.addEventListener('resize', function () {
+      initSegNavIndicators(document);
+    });
+  }
 
   function normalizeDashboardUrl(rawUrl) {
     const u = new URL(rawUrl, window.location.origin);
@@ -1216,6 +1295,89 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     window.__prismaTabSignal = window.__prismaTabAbort.signal;
   }
 
+  function clearSwapLoadingState(mainContainer) {
+    clearTimeout(swapDimTimer);
+    swapDimTimer = null;
+    if (!mainContainer) return;
+    mainContainer.querySelectorAll('[data-prisma-swap].is-swapping').forEach(function (el) {
+      el.classList.remove('is-swapping');
+    });
+  }
+
+  function syncSameTabControls(mainContainer, mainSlot) {
+    const outsideSwap = function (root, selector) {
+      return Array.from(root.querySelectorAll(selector)).filter(function (el) {
+        return !el.closest('[data-prisma-swap]');
+      });
+    };
+
+    // 1. Sinkronkan .db-seg-nav secara in-place (label counter, href, status aktif, posisi pill)
+    const curNavs = outsideSwap(mainContainer, '.db-seg-nav');
+    const incNavs = outsideSwap(mainSlot, '.db-seg-nav');
+    curNavs.forEach(function (curNav, idx) {
+      const incNav = curNav.id
+        ? incNavs.find(function (n) { return n.id === curNav.id; }) || incNavs[idx]
+        : incNavs[idx];
+      if (!incNav) return;
+
+      const curItems = Array.from(curNav.querySelectorAll(':scope > a, :scope > button'));
+      const incItems = Array.from(incNav.querySelectorAll(':scope > a, :scope > button'));
+      if (curItems.length === incItems.length) {
+        curItems.forEach(function (curItem, itemIdx) {
+          const incItem = incItems[itemIdx];
+          if (curItem.tagName === 'A' && incItem.hasAttribute('href')) {
+            curItem.setAttribute('href', incItem.getAttribute('href'));
+          }
+          if (curItem.textContent !== incItem.textContent) {
+            curItem.textContent = incItem.textContent;
+          }
+          curItem.classList.toggle('is-active', incItem.classList.contains('is-active'));
+          if (incItem.hasAttribute('aria-current')) {
+            curItem.setAttribute('aria-current', incItem.getAttribute('aria-current'));
+          } else {
+            curItem.removeAttribute('aria-current');
+          }
+        });
+        syncSegNavIndicator(curNav, true);
+      } else {
+        curNav.innerHTML = incNav.innerHTML;
+        syncSegNavIndicator(curNav, false);
+      }
+    });
+
+    // 2. Sinkronkan hidden input, select, dan month picker di luar [data-prisma-swap]
+    const curControls = outsideSwap(mainContainer, 'input[type="hidden"][name], select, input[type="month"]');
+    const incControls = outsideSwap(mainSlot, 'input[type="hidden"][name], select, input[type="month"]');
+    curControls.forEach(function (curEl) {
+      const incEl = curEl.id
+        ? incControls.find(function (el) { return el.id === curEl.id; })
+        : (curEl.name ? incControls.find(function (el) { return el.name === curEl.name && el.type === curEl.type; }) : null);
+      if (!incEl) return;
+      if (curEl.value !== incEl.value) {
+        curEl.value = incEl.value;
+      }
+    });
+  }
+
+  function applySwappedViewAndSearch(mainContainer, resolvedTab, urlKey) {
+    if (resolvedTab === 'archives' && typeof window.setArchiveView === 'function') {
+      window.setArchiveView(localStorage.getItem('prisma_archives_view') || 'list');
+    } else if (resolvedTab === 'projects' && typeof window.setProjectView === 'function') {
+      const defaultProjView = document.documentElement.dataset.role === 'INTERN' ? 'grid' : 'list';
+      window.setProjectView(localStorage.getItem('prisma_projects_view') || defaultProjView);
+    }
+
+    const urlHasQ = new URL(urlKey, window.location.origin).searchParams.has('q');
+    if (urlHasQ) {
+      applyQuerySearchFromUrl(urlKey);
+    } else {
+      const localInput = mainContainer.querySelector('[data-tab-panel="' + resolvedTab + '"] [data-tab-search]');
+      if (localInput && localInput.value) {
+        localInput.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    }
+  }
+
   async function navigateDashboard(targetUrl, options) {
     const opts = options || {};
     const urlKey = normalizeDashboardUrl(targetUrl);
@@ -1234,25 +1396,60 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     closeAllActionMenus();
     closeCommandPalette();
 
+    if (urlKey === normalizeDashboardUrl(window.location.href) && !opts.skipPushState && !opts.bypassCache) {
+      return;
+    }
+
+    clearTimeout(skeletonTimer);
+    clearSwapLoadingState(mainContainer);
+
+    const curUrl = new URL(window.location.href, window.location.origin);
+    const tgtUrl = new URL(urlKey, window.location.origin);
+    const isSameTab = !opts.forceFullSwap
+      && targetTab === currentTab
+      && tgtUrl.pathname === curUrl.pathname
+      && Boolean(mainContainer.querySelector('[data-prisma-swap]'));
+
     const seq = ++activeNavSeq;
     if (activeNavController) {
       try { activeNavController.abort(); } catch (_) {}
       activeNavController = null;
     }
 
-    setOptimisticShellState(targetTab, opts.targetLabel);
+    if (isSameTab) {
+      const segNav = opts.sourceLink ? opts.sourceLink.closest('.db-seg-nav') : null;
+      if (segNav && !segNav.closest('[data-prisma-swap]')) {
+        segNav.querySelectorAll(':scope > a, :scope > button').forEach(function (item) {
+          const isTarget = item === opts.sourceLink;
+          item.classList.toggle('is-active', isTarget);
+          if (isTarget) item.setAttribute('aria-current', 'page');
+          else item.removeAttribute('aria-current');
+        });
+        syncSegNavIndicator(segNav, true);
+      }
+    } else {
+      setOptimisticShellState(targetTab, opts.targetLabel);
+    }
 
     const cachedHtml = opts.bypassCache ? null : getCachedPartialHtml(urlKey);
-    let skeletonTimer = null;
 
     if (!cachedHtml) {
       startNavProgress();
-      skeletonTimer = setTimeout(function () {
-        if (seq !== activeNavSeq) return;
-        mainContainer.innerHTML = buildSkeletonHtml(targetTab);
-        const scrollEl = document.getElementById('dbScroll');
-        if (scrollEl && !opts.preserveScroll) scrollEl.scrollTop = 0;
-      }, SKELETON_DELAY_MS);
+      if (isSameTab) {
+        swapDimTimer = setTimeout(function () {
+          if (seq !== activeNavSeq) return;
+          mainContainer.querySelectorAll('[data-prisma-swap="body"], [data-prisma-swap="kpi"]').forEach(function (el) {
+            el.classList.add('is-swapping');
+          });
+        }, SWAP_LOADING_DELAY_MS);
+      } else {
+        skeletonTimer = setTimeout(function () {
+          if (seq !== activeNavSeq) return;
+          mainContainer.innerHTML = buildSkeletonHtml(targetTab);
+          const scrollEl = document.getElementById('dbScroll');
+          if (scrollEl && !opts.preserveScroll) scrollEl.scrollTop = 0;
+        }, SKELETON_DELAY_MS);
+      }
     }
 
     try {
@@ -1271,6 +1468,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
 
       if (seq !== activeNavSeq) return;
       clearTimeout(skeletonTimer);
+      clearSwapLoadingState(mainContainer);
 
       if (!result || result.fallback) {
         window.location.href = (result && result.finalUrl) ? result.finalUrl : urlKey;
@@ -1292,6 +1490,42 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
       const resolvedGroup = rootPartial.getAttribute('data-group') || '';
       const resolvedTitle = rootPartial.getAttribute('data-title') || '';
       const resolvedPageTitle = rootPartial.getAttribute('data-page-title') || '';
+
+      const canSameTabSwap = isSameTab
+        && resolvedTab === currentTab
+        && Boolean(mainSlot.querySelector('[data-prisma-swap]'));
+
+      if (canSameTabSwap) {
+        if (resolvedPageTitle) document.title = resolvedPageTitle;
+
+        if (!opts.skipPushState && urlKey !== normalizeDashboardUrl(window.location.href)) {
+          history.pushState({ prismaUrl: urlKey, tab: resolvedTab }, '', urlKey);
+        }
+
+        syncSameTabControls(mainContainer, mainSlot);
+
+        const incomingRegions = new Map();
+        mainSlot.querySelectorAll('[data-prisma-swap]').forEach(function (el) {
+          incomingRegions.set(el.getAttribute('data-prisma-swap'), el);
+        });
+
+        mainContainer.querySelectorAll('[data-prisma-swap]').forEach(function (targetRegion) {
+          const key = targetRegion.getAttribute('data-prisma-swap');
+          const incomingRegion = incomingRegions.get(key);
+          if (!incomingRegion) return;
+          targetRegion.innerHTML = incomingRegion.innerHTML;
+          executeInlineScripts(targetRegion);
+          bindLocalTabSearches(targetRegion);
+          if (typeof window.prismaEnhanceFields === 'function') {
+            window.prismaEnhanceFields(targetRegion);
+          }
+          initSegNavIndicators(targetRegion);
+        });
+
+        applySwappedViewAndSearch(mainContainer, resolvedTab, urlKey);
+        if (!cachedHtml) finishNavProgress();
+        return;
+      }
 
       resetTabLifecycle();
 
@@ -1316,6 +1550,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
         window.prismaEnhanceFields(mainContainer);
         window.prismaEnhanceFields(modalsContainer);
       }
+      initSegNavIndicators(mainContainer);
       applyQuerySearchFromUrl(urlKey);
 
       const panel = mainContainer.querySelector('[data-tab-panel]');
@@ -1334,6 +1569,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
       if (!cachedHtml) finishNavProgress();
     } catch (err) {
       clearTimeout(skeletonTimer);
+      clearSwapLoadingState(mainContainer);
       if (err && err.name === 'AbortError') return;
       finishNavProgress();
       window.location.href = urlKey;
@@ -1412,7 +1648,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     if (!isSameOriginDashboardUrl(link.href)) return;
 
     e.preventDefault();
-    navigateDashboard(link.href);
+    navigateDashboard(link.href, { sourceLink: link });
   });
 
   // Back / Forward browser navigation
@@ -1424,8 +1660,26 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     }
   });
 
-  // Bersihkan cache prefetch saat ada form mutasi data (POST/PATCH/DELETE)
-  document.addEventListener('submit', function () {
+  // Intercept GET filter forms via App-Shell; bersihkan cache prefetch saat form mutasi (POST/PATCH/DELETE)
+  document.addEventListener('submit', function (e) {
+    const form = e.target;
+    if (form && form.tagName === 'FORM') {
+      const method = (form.getAttribute('method') || 'GET').toUpperCase();
+      if (method === 'GET' && !form.hasAttribute('data-no-pjax')) {
+        const action = form.getAttribute('action') || window.location.href;
+        if (isSameOriginDashboardUrl(action)) {
+          e.preventDefault();
+          const u = new URL(action, window.location.origin);
+          u.search = '';
+          new FormData(form).forEach(function (val, key) {
+            const str = String(val);
+            if (str !== '') u.searchParams.append(key, str);
+          });
+          navigateDashboard(u.toString());
+          return;
+        }
+      }
+    }
     navCache.clear();
   }, true);
 
@@ -1436,7 +1690,10 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
 
   function openModal(id) {
     const el = document.getElementById(id);
-    if (el) el.classList.add('is-open');
+    if (el) {
+      el.classList.add('is-open');
+      initSegNavIndicators(el);
+    }
   }
 
   function closeModal(id) {

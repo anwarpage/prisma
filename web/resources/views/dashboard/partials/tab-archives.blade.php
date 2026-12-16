@@ -135,6 +135,7 @@
     </div>
   </div>
 
+  <div data-prisma-swap="body" style="display:grid;gap:20px;">
   <!-- LIST TABLE VIEW -->
   <div id="archivesListView" class="db-card">
     <div class="db-table-wrap">
@@ -363,12 +364,12 @@
       @include('dashboard.partials.pager', ['paginator' => $letters])
     </div>
   @endif
+  </div>
 </div>
 
 <script>
   (function () {
     const VIEW_KEY = 'prisma_archives_view';
-    const activeType = @json($archiveFilters['type']);
     let activeView = localStorage.getItem(VIEW_KEY) || 'list';
 
     window.setArchiveView = function (mode) {
@@ -387,6 +388,7 @@
     window.applyArchiveServerFilters = function () {
       const url = new URL(@json(route('dashboard')), window.location.origin);
       url.searchParams.set('tab', 'archives');
+      const activeType = new URLSearchParams(window.location.search).get('filter_type') || '';
       if (activeType) url.searchParams.set('filter_type', activeType);
       const mode = document.getElementById('archiveModeFilter')?.value || '';
       const inst = document.getElementById('archiveInstFilter')?.value || '';

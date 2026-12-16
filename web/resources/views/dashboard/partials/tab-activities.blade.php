@@ -71,23 +71,25 @@
         </a>
       </nav>
 
-      @if ($activityView === 'history')
-        <select id="activityCategoryFilter" class="db-select" style="width:auto;min-width:170px;height:34px;" onchange="applyActivityFilters()" aria-label="Filter kategori aktivitas">
-          <option value="">Semua Kategori</option>
-          @foreach (\App\Models\ActivityLog::CATEGORIES as $catKey => $catLabel)
-            <option value="{{ $catKey }}" @selected(($activityFilters['category'] ?? '') === $catKey)>{{ $catLabel }}</option>
-          @endforeach
-        </select>
-
-        @unless ($user->isIntern())
-          <select id="activityInternFilter" class="db-select" style="width:auto;min-width:185px;height:34px;" onchange="applyActivityFilters()" aria-label="Filter peserta">
-            <option value="">Semua Peserta</option>
-            @foreach ($activityInterns as $ai)
-              <option value="{{ $ai->id }}" @selected(($activityFilters['intern_id'] ?? '') === (string) $ai->id)>{{ $ai->user?->name }}</option>
+      <span data-prisma-swap="toolbar-extra" style="display:contents;">
+        @if ($activityView === 'history')
+          <select id="activityCategoryFilter" class="db-select" style="width:auto;min-width:170px;height:34px;" onchange="applyActivityFilters()" aria-label="Filter kategori aktivitas">
+            <option value="">Semua Kategori</option>
+            @foreach (\App\Models\ActivityLog::CATEGORIES as $catKey => $catLabel)
+              <option value="{{ $catKey }}" @selected(($activityFilters['category'] ?? '') === $catKey)>{{ $catLabel }}</option>
             @endforeach
           </select>
-        @endunless
-      @endif
+
+          @unless ($user->isIntern())
+            <select id="activityInternFilter" class="db-select" style="width:auto;min-width:185px;height:34px;" onchange="applyActivityFilters()" aria-label="Filter peserta">
+              <option value="">Semua Peserta</option>
+              @foreach ($activityInterns as $ai)
+                <option value="{{ $ai->id }}" @selected(($activityFilters['intern_id'] ?? '') === (string) $ai->id)>{{ $ai->user?->name }}</option>
+              @endforeach
+            </select>
+          @endunless
+        @endif
+      </span>
     </div>
 
     <label class="db-local-search" aria-label="Saring aktivitas atau tindak lanjut">
@@ -96,6 +98,7 @@
     </label>
   </div>
 
+  <div data-prisma-swap="body" style="display:grid;gap:16px;">
   @if ($activityView === 'todos')
     <!-- VIEW 1: PERLU DITINDAKLANJUTI (Dikelompokkan berdasarkan prioritas & dilengkapi tombol aksi langsung) -->
     @if ($todoGroups->isEmpty())
@@ -227,6 +230,7 @@
       @endif
     </div>
   @endif
+  </div>
 </div>
 
 <script>

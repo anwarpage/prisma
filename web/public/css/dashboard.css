@@ -1477,6 +1477,8 @@ html[data-theme="dark"] .db-info-tip::after { background: #1e293b; border: 1px s
 
 /* Segmented Nav */
 .db-seg-nav {
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1486,8 +1488,29 @@ html[data-theme="dark"] .db-info-tip::after { background: #1e293b; border: 1px s
   background: var(--u-fill);
   border: 1px solid var(--u-line);
 }
+.db-seg-nav__indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 6px;
+  background: var(--p-surface);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.08);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  will-change: transform, width, height;
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 140ms var(--ease);
+}
+.db-seg-nav__indicator.is-ready { opacity: 1; }
+.db-seg-nav__indicator.is-no-anim { transition: none !important; }
 .db-seg-nav a,
 .db-seg-nav button {
+  position: relative;
+  z-index: 1;
   height: 28px;
   padding: 0 11px;
   border-radius: 6px;
@@ -1506,6 +1529,8 @@ html[data-theme="dark"] .db-info-tip::after { background: #1e293b; border: 1px s
 .db-seg-nav button:hover { color: var(--u-ink); }
 .db-seg-nav a.is-active,
 .db-seg-nav button.is-active { background: var(--p-surface); color: var(--u-ink); box-shadow: 0 1px 2px rgb(15 23 42 / 0.08); }
+.db-seg-nav.has-indicator a.is-active,
+.db-seg-nav.has-indicator button.is-active { background: transparent; box-shadow: none; }
 
 /* Toolbar, View Switcher, & Rich Card Grids (Proyek Akhir & Arsip Surat) */
 .db-toolbar {
@@ -2224,6 +2249,14 @@ html[data-theme="dark"] .db-info-tip::after { background: #1e293b; border: 1px s
   animation: dbPanelEnter 140ms var(--ease);
 }
 
+[data-prisma-swap] {
+  transition: opacity 140ms var(--ease);
+}
+[data-prisma-swap].is-swapping {
+  opacity: 0.52;
+  pointer-events: none;
+}
+
 @keyframes dbSkelShimmer {
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
@@ -2321,6 +2354,8 @@ html[data-theme="dark"] .db-info-tip::after { background: #1e293b; border: 1px s
   .db-panel-enter,
   body.is-login-arrival .db-main,
   body.is-login-arrival .db-side { animation: none; }
+  .db-seg-nav__indicator,
+  [data-prisma-swap] { transition: none; }
 }
 
 /* ================================================================ Responsive */
