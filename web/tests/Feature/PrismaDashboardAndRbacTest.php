@@ -540,9 +540,32 @@ class PrismaDashboardAndRbacTest extends TestCase
             if ($case['hasAdminMentorMenus']) {
                 $res->assertSee($userGroupPath, false);
                 $res->assertSee($academicCapPath, false);
+                $res->assertSee('id="navGroup-data-master">Data Master</div>', false);
             } else {
                 $res->assertDontSee($userGroupPath, false);
                 $res->assertDontSee($academicCapPath, false);
+                $res->assertDontSee('id="navGroup-data-master">Data Master</div>', false);
+            }
+
+            // Label grup sidebar "Utama" & "Magang", aksesibilitas grup, serta breadcrumb "Utama / Ringkasan"
+            $res->assertSee('role="group" aria-labelledby="navGroup-utama"', false);
+            $res->assertSee('id="navGroup-utama">Utama</div>', false);
+            $res->assertSee('id="navGroup-magang">Magang</div>', false);
+            $res->assertSee('<span class="db-top__group" id="dbTopGroup">Utama</span>', false);
+            $res->assertSee('<span class="db-top__title" id="dbTopTitle">Ringkasan</span>', false);
+        }
+
+        foreach ($roles as $case) {
+            $user = User::where('email', $case['email'])->firstOrFail();
+
+            foreach (['overview', 'activities'] as $utamaTab) {
+                $partial = $this->actingAs($user)
+                    ->withHeader('X-Prisma-Partial', '1')
+                    ->get('/dashboard?tab=' . $utamaTab);
+
+                $partial->assertOk()
+                    ->assertSee('data-group="Utama"', false)
+                    ->assertDontSee('data-group="PRISMA"', false);
             }
         }
     }

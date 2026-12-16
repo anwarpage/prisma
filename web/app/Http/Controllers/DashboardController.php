@@ -17,6 +17,7 @@ use App\Models\MonthlyEvaluation;
 use App\Models\ProjectMilestone;
 use App\Models\User;
 use App\Services\EvaluationScheduleService;
+use App\Support\DashboardNavigation;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -34,16 +35,8 @@ class DashboardController extends Controller
         $user = $this->loadCurrentUser();
 
         $activeTab = $request->query('tab', 'overview');
-        $allowedTabs = match ($user->role) {
-            'SUPER_ADMIN' => ['overview', 'activities', 'interns', 'logbooks', 'institutions', 'archives', 'projects', 'reviews', 'mentors', 'users', 'profile', 'settings'],
-            'MENTOR' => ['overview', 'activities', 'interns', 'logbooks', 'institutions', 'archives', 'projects', 'reviews', 'mentors', 'profile', 'settings'],
-            default => ['overview', 'activities', 'logbooks', 'projects', 'archives', 'reviews', 'profile', 'settings'],
-        };
-
-        $showProjects = ! $user->isIntern() || $user->internProfile?->has_project;
-        if (! $showProjects) {
-            $allowedTabs = array_diff($allowedTabs, ['projects']);
-        }
+        $showProjects = ! $user->isIntern() || (bool) $user->internProfile?->has_project;
+        $allowedTabs = DashboardNavigation::allowedTabsFor($user->role, $showProjects);
 
         if ($user->must_change_password) {
             $activeTab = 'profile';
@@ -523,7 +516,7 @@ class DashboardController extends Controller
             'mentorFeedback.mentor.user',
         ]);
 
-        $showProjects = ! $user->isIntern() || $user->internProfile?->has_project;
+        $showProjects = ! $user->isIntern() || (bool) $user->internProfile?->has_project;
         $activeTab = 'intern-detail';
         $base = $this->buildBaseContext($user, $request, $activeTab, $showProjects, $isPartial, $intern);
 
@@ -863,21 +856,10 @@ class DashboardController extends Controller
             ],
         };
 
-        $tabMeta = [
-            'overview' => ['group' => 'PRISMA', 'title' => 'Ringkasan'],
-            'activities' => ['group' => 'PRISMA', 'title' => 'Aktivitas & Tindak Lanjut'],
-            'interns' => ['group' => 'Magang', 'title' => 'Data Peserta'],
-            'intern-detail' => ['group' => 'Data Peserta', 'title' => $detailIntern ? $detailIntern->user->name : 'Detail Peserta'],
-            'logbooks' => ['group' => 'Magang', 'title' => 'Absen & Logbook'],
-            'mentors' => ['group' => 'Magang', 'title' => 'Kelompok Bimbingan'],
-            'projects' => ['group' => 'Magang', 'title' => 'Proyek Akhir'],
-            'reviews' => ['group' => 'Magang', 'title' => 'Evaluasi'],
-            'archives' => ['group' => 'Magang', 'title' => 'Arsip Surat'],
-            'institutions' => ['group' => 'Data Master', 'title' => 'Kampus & Jurusan'],
-            'users' => ['group' => 'Data Master', 'title' => 'Pengguna'],
-            'profile' => ['group' => 'Akun', 'title' => 'Akun Saya'],
-            'settings' => ['group' => 'Akun', 'title' => 'Pengaturan'],
-        ];
+        $tabMeta = DashboardNavigation::tabMeta($detailIntern?->user?->name);
+        $activeMeta = DashboardNavigation::resolveActiveMeta($tabMeta, $activeTab);
+        $navGroups = $isPartial ? [] : DashboardNavigation::sidebarGroupsFor($user->role, $showProjects);
+        $cmdNavItems = $isPartial ? [] : DashboardNavigation::commandPaletteNavItemsFor($user->role, $showProjects);
 
         // Todos & badges: dihitung saat full load, overview, atau halaman pusat aktivitas
         $todos = collect();
@@ -948,6 +930,9 @@ class DashboardController extends Controller
             'profileIncomplete',
             'profileIncompleteText',
             'tabMeta',
+            'activeMeta',
+            'navGroups',
+            'cmdNavItems',
             'todos',
             'badges',
             'cmdInterns',

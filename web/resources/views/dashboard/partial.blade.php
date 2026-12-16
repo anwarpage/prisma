@@ -1,6 +1,3 @@
-@php
-  $activeMeta = $tabMeta[$activeTab] ?? ['group' => 'PRISMA', 'title' => 'Ringkasan'];
-@endphp
 <div
   data-prisma-partial="1"
   data-tab="{{ $activeTab }}"

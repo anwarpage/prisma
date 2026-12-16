@@ -38,35 +38,6 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
   $roleLabel = $roleLabels[$user->role] ?? $user->role;
   $me = ($user->isIntern() && $user->internProfile) ? $user->internProfile : $user;
 
-  // Navigasi: grup hanya penanda (tidak bisa ditutup); grup tanpa judul ditaruh paling atas
-  $navGroups = [
-      [
-          'group' => null,
-          'items' => [
-              ['id' => 'overview', 'label' => 'Ringkasan', 'icon' => 'squares-2x2', 'roles' => ['SUPER_ADMIN', 'MENTOR', 'INTERN']],
-              ['id' => 'activities', 'label' => 'Aktivitas & Tindak Lanjut', 'icon' => 'bell', 'roles' => ['SUPER_ADMIN', 'MENTOR', 'INTERN']],
-          ],
-      ],
-      [
-          'group' => 'Magang',
-          'items' => [
-              ['id' => 'interns', 'label' => 'Data Peserta', 'icon' => 'users', 'roles' => ['SUPER_ADMIN', 'MENTOR']],
-              ['id' => 'logbooks', 'label' => 'Absen & Logbook', 'icon' => 'calendar-days', 'roles' => ['SUPER_ADMIN', 'MENTOR', 'INTERN']],
-              ['id' => 'mentors', 'label' => 'Kelompok Bimbingan', 'icon' => 'user-group', 'roles' => ['SUPER_ADMIN', 'MENTOR']],
-              ['id' => 'projects', 'label' => 'Proyek Akhir', 'icon' => 'folder', 'roles' => $showProjects ? ['SUPER_ADMIN', 'MENTOR', 'INTERN'] : []],
-              ['id' => 'reviews', 'label' => 'Evaluasi', 'icon' => 'clipboard-document-check', 'roles' => ['SUPER_ADMIN', 'MENTOR', 'INTERN']],
-              ['id' => 'archives', 'label' => 'Arsip Surat', 'icon' => 'archive-box', 'roles' => ['SUPER_ADMIN', 'MENTOR', 'INTERN']],
-          ],
-      ],
-      [
-          'group' => 'Data Master',
-          'items' => [
-              ['id' => 'institutions', 'label' => 'Kampus & Jurusan', 'icon' => 'academic-cap', 'roles' => ['SUPER_ADMIN', 'MENTOR']],
-              ['id' => 'users', 'label' => 'Pengguna', 'icon' => 'shield-check', 'roles' => ['SUPER_ADMIN']],
-          ],
-      ],
-  ];
-
   $brandSub = match (true) {
       $user->isSuperAdmin() => 'Super Admin · BPS Banjar',
       $user->isMentor() => 'Fungsi ' . ($user->mentorProfile?->bps_division ?? 'BPS'),
@@ -78,22 +49,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
   $myPhoto = $me->photo_url;
 
   // Index untuk Global Command Palette (terbatas ketat pada data milik peran yang sedang login)
-  $cmdItems = [];
-  foreach ($navGroups as $grp) {
-      foreach ($grp['items'] as $it) {
-          if (in_array($user->role, $it['roles'], true)) {
-              $cmdItems[] = [
-                  'group' => 'Navigasi',
-                  'title' => $it['label'],
-                  'meta' => $grp['group'] ?? 'Utama',
-                  'tab' => $it['id'],
-                  'search' => strtolower($it['label'] . ' ' . ($grp['group'] ?? '')),
-              ];
-          }
-      }
-  }
-  $cmdItems[] = ['group' => 'Navigasi', 'title' => 'Akun Saya', 'meta' => 'Akun', 'tab' => 'profile', 'search' => 'akun saya profil kata sandi'];
-  $cmdItems[] = ['group' => 'Navigasi', 'title' => 'Pengaturan', 'meta' => 'Akun', 'tab' => 'settings', 'search' => 'pengaturan tema gelap terang font'];
+  $cmdItems = $cmdNavItems;
 
   if ($user->isSuperAdmin() || $user->isMentor()) {
       foreach ($cmdInterns as $ci) {
@@ -185,37 +141,30 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
 
     <nav class="db-side__scroll" id="sidebarNavList">
       @foreach ($navGroups as $group)
-        @php
-          $groupItems = array_values(array_filter($group['items'], fn ($item) => in_array($user->role, $item['roles'], true)));
-        @endphp
-        @if (count($groupItems) > 0)
-          <div class="db-nav-group">
-            @if ($group['group'])
-              <div class="db-nav-group__head">{{ $group['group'] }}</div>
-            @endif
+        <div class="db-nav-group" role="group" aria-labelledby="navGroup-{{ $group['key'] }}">
+          <div class="db-nav-group__head" id="navGroup-{{ $group['key'] }}">{{ $group['group'] }}</div>
 
-            <div class="db-nav-group__items">
-              @foreach ($groupItems as $item)
-                @php $isActive = $activeTab === $item['id'] || ($activeTab === 'intern-detail' && $item['id'] === 'interns'); @endphp
-                <button
-                  type="button"
-                  data-nav-id="{{ $item['id'] }}"
-                  data-nav-label="{{ $item['label'] }}"
-                  onclick="switchTab('{{ $item['id'] }}', '{{ $item['label'] }}')"
-                  title="{{ $item['label'] }}"
-                  class="db-nav-item {{ $isActive ? 'is-active' : '' }}"
-                  @if ($isActive) aria-current="page" @endif
-                >
-                  <x-db.nav-icon :name="$item['icon']" />
-                  <span class="db-nav-item__label">{{ $item['label'] }}</span>
-                  @if ($badges->get($item['id']))
-                    <span class="db-nav-item__badge" aria-label="{{ $badges[$item['id']] }} perlu ditindaklanjuti">{{ $badges[$item['id']] }}</span>
-                  @endif
-                </button>
-              @endforeach
-            </div>
+          <div class="db-nav-group__items">
+            @foreach ($group['items'] as $item)
+              @php $isActive = $activeTab === $item['id'] || ($activeTab === 'intern-detail' && $item['id'] === 'interns'); @endphp
+              <button
+                type="button"
+                data-nav-id="{{ $item['id'] }}"
+                data-nav-label="{{ $item['label'] }}"
+                onclick="switchTab('{{ $item['id'] }}', '{{ $item['label'] }}')"
+                title="{{ $item['label'] }}"
+                class="db-nav-item {{ $isActive ? 'is-active' : '' }}"
+                @if ($isActive) aria-current="page" @endif
+              >
+                <x-db.nav-icon :name="$item['icon']" />
+                <span class="db-nav-item__label">{{ $item['label'] }}</span>
+                @if ($badges->get($item['id']))
+                  <span class="db-nav-item__badge" aria-label="{{ $badges[$item['id']] }} perlu ditindaklanjuti">{{ $badges[$item['id']] }}</span>
+                @endif
+              </button>
+            @endforeach
           </div>
-        @endif
+        </div>
       @endforeach
     </nav>
 
@@ -252,9 +201,6 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
           <x-ui.icon name="bars-3" size="16" />
         </button>
 
-        @php
-          $activeMeta = $tabMeta[$activeTab] ?? ['group' => 'PRISMA', 'title' => 'Ringkasan'];
-        @endphp
         <div class="db-top__context" aria-label="Halaman aktif">
           <span class="db-top__group" id="dbTopGroup">{{ $activeMeta['group'] }}</span>
           <span class="db-top__sep" aria-hidden="true">/</span>
