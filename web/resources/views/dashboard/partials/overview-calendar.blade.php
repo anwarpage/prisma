@@ -68,7 +68,7 @@
   .cal-controls { display:flex; align-items:center; gap:8px; }
   .cal-step, .cal-scale { display:inline-flex; align-items:center; border:1px solid var(--u-line); border-radius:7px; overflow:hidden; background:var(--p-surface); }
   .cal-step button, .cal-scale button { height:28px; border:0; background:transparent; color:var(--u-muted); font:500 12px/1 var(--font-text); cursor:pointer; transition:background 120ms var(--ease), color 120ms var(--ease), opacity 120ms var(--ease); }
-  .cal-step button { width:28px; padding:0; font-size:14px; }
+  .cal-step button { width:28px; padding:0; display:inline-grid; place-items:center; }
   .cal-step button:disabled { opacity:0.35; cursor:not-allowed; }
   .cal-scale button { padding:0 10px; white-space:nowrap; }
   .cal-step button + button, .cal-scale button + button { border-left:1px solid var(--u-line-soft); }
@@ -396,8 +396,8 @@
 
     <div class="cal-controls">
       <span class="cal-step" role="group" aria-label="Geser rentang waktu">
-        <button type="button" data-cal-nav="-1" aria-label="Bulan sebelumnya">‹</button>
-        <button type="button" data-cal-nav="1" aria-label="Bulan berikutnya">›</button>
+        <button type="button" data-cal-nav="-1" aria-label="Bulan sebelumnya"><x-ui.icon name="chevron-left" size="14" /></button>
+        <button type="button" data-cal-nav="1" aria-label="Bulan berikutnya"><x-ui.icon name="chevron-right" size="14" /></button>
       </span>
       <span class="cal-scale" role="group" aria-label="Skala waktu kalender">
         <button type="button" data-range="3">3 Bln</button>
@@ -432,7 +432,7 @@
         <h3 id="calModalTitle" class="cal-m-title">Detail Kategori</h3>
       </div>
       <button type="button" class="db-icon-btn" onclick="closeModal('modalCalCohort')" aria-label="Tutup">
-        <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        <x-ui.icon name="x-mark" size="16" />
       </button>
     </div>
 
@@ -662,14 +662,23 @@
   const view = () => sc.clientWidth - corner.offsetWidth;
   const smooth = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
 
-  function makeJump(d, text, title) {
-    return h('button', {
+  @php
+    $calJumpLeftSvg = svg('heroicon-o-chevron-left', 'ic ic-svg ic-14', ['width' => 14, 'height' => 14, 'aria-hidden' => 'true'])->toHtml();
+    $calJumpRightSvg = svg('heroicon-o-chevron-right', 'ic ic-svg ic-14', ['width' => 14, 'height' => 14, 'aria-hidden' => 'true'])->toHtml();
+  @endphp
+  const calJumpLeftSvg = @json($calJumpLeftSvg);
+  const calJumpRightSvg = @json($calJumpRightSvg);
+  function makeJump(d, svgHtml, title) {
+    const btn = h('button', {
       type: 'button',
       className: 'cal-jump',
       title,
+      'aria-label': title,
       tabIndex: -1,
       onclick: () => sc.scrollTo({ left: (d - min) * dw - view() / 2, behavior: smooth() }),
-    }, text);
+    });
+    btn.innerHTML = svgHtml;
+    return btn;
   }
 
   function makeBarLabel(g, layerMod) {
@@ -719,9 +728,9 @@
       );
 
       const row = h('div', { className: 'cal-row' },
-        h('div', { className: 'cal-label' }, leftBtn, makeJump(g.e, '‹', 'Jadwal berada di kiri, klik untuk menuju')),
+        h('div', { className: 'cal-label' }, leftBtn, makeJump(g.e, calJumpLeftSvg, 'Jadwal berada di kiri, klik untuk menuju')),
         h('div', { className: 'cal-track' }, bar),
-        h('div', { className: 'cal-edge' }, makeJump(g.s, '›', 'Jadwal berada di kanan, klik untuk menuju')),
+        h('div', { className: 'cal-edge' }, makeJump(g.s, calJumpRightSvg, 'Jadwal berada di kanan, klik untuk menuju')),
       );
       row.dataset.calSlot = g.slot;
       row.intern = { s: g.s, e: g.e };

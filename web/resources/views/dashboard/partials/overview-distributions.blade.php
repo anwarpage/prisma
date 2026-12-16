@@ -873,7 +873,7 @@
               aria-expanded="false"
               title="Filter rentang waktu & tampilan"
             >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+              <x-ui.icon name="funnel" size="15" />
             </button>
 
             <div class="dist-pop dist-pop--filter" data-dist-pop="filter" data-dist-for="{{ $ck }}" role="dialog" aria-label="Pengaturan filter {{ strtolower($card['title']) }}">
@@ -906,7 +906,7 @@
                         <span class="dist-range-btn__k">Dari</span>
                         <span class="dist-range-btn__v" data-dist-from-label="{{ $ck }}">-</span>
                       </button>
-                      <span class="dist-range-arrow" aria-hidden="true">&rarr;</span>
+                      <span class="dist-range-arrow" aria-hidden="true"><x-ui.icon name="arrow-right" size="14" /></span>
                       <button type="button" class="dist-range-btn" data-dist-edge="{{ $ck }}" data-edge="to">
                         <span class="dist-range-btn__k">Sampai</span>
                         <span class="dist-range-btn__v" data-dist-to-label="{{ $ck }}">-</span>
@@ -924,12 +924,12 @@
 
                     <div class="dist-cal" data-dist-cal="{{ $ck }}">
                       <div class="dist-cal__nav">
-                        <button type="button" class="dist-cal__nav-btn" data-dist-cal-step="{{ $ck }}" data-step="-1" aria-label="Bulan sebelumnya">&lsaquo;</button>
+                        <button type="button" class="dist-cal__nav-btn" data-dist-cal-step="{{ $ck }}" data-step="-1" aria-label="Bulan sebelumnya"><x-ui.icon name="chevron-left" size="14" /></button>
                         <div class="dist-cal__pickers">
                           <select class="dist-cal__select" data-dist-cal-month="{{ $ck }}" aria-label="Pilih bulan"></select>
                           <select class="dist-cal__select" data-dist-cal-year="{{ $ck }}" aria-label="Pilih tahun kalender"></select>
                         </div>
-                        <button type="button" class="dist-cal__nav-btn" data-dist-cal-step="{{ $ck }}" data-step="1" aria-label="Bulan berikutnya">&rsaquo;</button>
+                        <button type="button" class="dist-cal__nav-btn" data-dist-cal-step="{{ $ck }}" data-step="1" aria-label="Bulan berikutnya"><x-ui.icon name="chevron-right" size="14" /></button>
                       </div>
                       <div class="dist-cal__dow" aria-hidden="true">
                         <span>Sn</span><span>Sl</span><span>Rb</span><span>Km</span><span>Jm</span><span>Sb</span><span>Mg</span>
@@ -978,7 +978,7 @@
               aria-expanded="false"
               title="Unduh diagram (PNG / JPG)"
             >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <x-ui.icon name="arrow-down-tray" size="15" />
             </button>
 
             <div class="dist-pop dist-pop--export" data-dist-pop="export" data-dist-for="{{ $ck }}" role="menu" aria-label="Pilih format unduh {{ strtolower($card['title']) }}">

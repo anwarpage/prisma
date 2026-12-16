@@ -22,7 +22,7 @@
   <!-- Top Return & Action Strip -->
   <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
     <a href="{{ $backUrl }}" class="db-btn db-btn--sm">
-      <svg class="ic ic-svg ic-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+      <x-ui.icon name="chevron-left" size="14" />
       <span>{{ $user->isIntern() ? 'Kembali ke Ringkasan' : 'Kembali ke Data Peserta' }}</span>
     </a>
 
@@ -248,7 +248,7 @@
               @endif
               @if ($l->hasExternalUrl())
                 <a href="{{ $l->external_url }}" target="_blank" rel="noopener noreferrer" class="db-btn db-btn--sm">
-                  <span>{{ $lLabel }} Drive &nearr; ({{ $l->letter_number }})</span>
+                  <span style="display:inline-flex;align-items:center;gap:5px;"><span>{{ $lLabel }} Drive ({{ $l->letter_number }})</span><x-ui.icon name="arrow-top-right-on-square" size="14" /></span>
                 </a>
               @endif
             @endforeach
@@ -690,7 +690,7 @@
     <div class="db-card">
       <div class="db-card__head">
         <div>
-          <h2 class="db-card__title">Evaluasi Akhir Pembimbing (Peserta → Pembimbing)</h2>
+          <h2 class="db-card__title">Evaluasi Akhir Pembimbing (Peserta ke Pembimbing)</h2>
           <div class="db-card__sub">Diisi satu kali oleh peserta menjelang akhir masa magang (mulai H-14 sebelum selesai)</div>
         </div>
         @if ($fb)

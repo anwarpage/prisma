@@ -17,10 +17,10 @@
     @if ($compact) title="{{ $ariaLabel ?: $label }}" @endif
   >
     @if ($compact)
-      <x-heroicon-o-ellipsis-horizontal class="ic ic-svg ic-16" aria-hidden="true" />
+      <x-ui.icon name="ellipsis-horizontal" size="16" />
     @else
       <span>{{ $label }}</span>
-      <x-heroicon-o-chevron-down class="db-action-trigger__chev ic ic-svg" aria-hidden="true" />
+      <x-ui.icon name="chevron-down" size="14" class="db-action-trigger__chev" />
     @endif
   </button>
 

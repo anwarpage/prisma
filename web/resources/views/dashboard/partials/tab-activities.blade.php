@@ -93,7 +93,7 @@
     </div>
 
     <label class="db-local-search" aria-label="Saring aktivitas atau tindak lanjut">
-      <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <x-ui.icon name="magnifying-glass" size="16" />
       <input type="search" data-tab-search="activities" placeholder="Saring item di halaman ini..." autocomplete="off">
     </label>
   </div>
@@ -107,7 +107,7 @@
           <strong>Tidak ada yang perlu ditindaklanjuti saat ini</strong>
           <span>Seluruh evaluasi, logbook, proyek akhir, dan administrasi dalam ruang lingkup Anda sudah beres.</span>
           <div style="margin-top:8px;">
-            <a href="{{ route('dashboard', ['tab' => 'activities', 'view' => 'history']) }}" class="db-btn db-btn--sm">Lihat Riwayat Semua Aktivitas &rarr;</a>
+            <a href="{{ route('dashboard', ['tab' => 'activities', 'view' => 'history']) }}" class="db-btn db-btn--sm"><span>Lihat Riwayat Semua Aktivitas</span><x-ui.icon name="chevron-right" size="14" class="db-link-chev" /></a>
           </div>
         </div>
       </div>
@@ -142,9 +142,9 @@
                     </div>
                   </div>
                   @if (! empty($todo['url']))
-                    <a href="{{ $todo['url'] }}" class="db-btn db-btn--primary db-btn--sm" style="flex-shrink:0;">Tindaklanjuti &rarr;</a>
+                    <a href="{{ $todo['url'] }}" class="db-btn db-btn--primary db-btn--sm" style="flex-shrink:0;">Tindaklanjuti</a>
                   @elseif (! empty($todo['tab']))
-                    <button type="button" class="db-btn db-btn--primary db-btn--sm" style="flex-shrink:0;" onclick="switchTab('{{ $todo['tab'] }}', '{{ $todo['label'] }}')">Buka &rarr;</button>
+                    <button type="button" class="db-btn db-btn--primary db-btn--sm" style="flex-shrink:0;" onclick="switchTab('{{ $todo['tab'] }}', '{{ $todo['label'] }}')">Buka</button>
                   @endif
                 </div>
               @endforeach
@@ -207,9 +207,9 @@
                 </td>
                 <td style="text-align:right;white-space:nowrap;">
                   @if ($log->target_url)
-                    <a href="{{ $log->target_url }}" class="db-btn db-btn--ghost db-btn--sm">Buka &rarr;</a>
+                    <a href="{{ $log->target_url }}" class="db-btn db-btn--ghost db-btn--sm">Buka</a>
                   @elseif ($log->target_tab)
-                    <button type="button" class="db-btn db-btn--ghost db-btn--sm" onclick="switchTab('{{ $log->target_tab }}')">Buka &rarr;</button>
+                    <button type="button" class="db-btn db-btn--ghost db-btn--sm" onclick="switchTab('{{ $log->target_tab }}')">Buka</button>
                   @else
                     <span style="font-size:12px;color:var(--u-muted);">-</span>
                   @endif

@@ -179,20 +179,12 @@ footer.closing { position: relative; }
 /* ================================================================ illustrations
    Product mocks as live HTML. A frame (.il-frame) is the tinted ground; the mock (.il) is a white
    card that fills it. Each mock answers its own width through container queries. */
-.ic { display: inline-block; width: 16px; height: 16px; flex: none; background: currentColor; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
-.ic--dash { -webkit-mask-image: url(../assets/icons/ui-layout-dashboard.svg); mask-image: url(../assets/icons/ui-layout-dashboard.svg); }
-.ic--users { -webkit-mask-image: url(../assets/icons/ui-users.svg); mask-image: url(../assets/icons/ui-users.svg); }
-.ic--cap { -webkit-mask-image: url(../assets/icons/ui-graduation-cap.svg); mask-image: url(../assets/icons/ui-graduation-cap.svg); }
-.ic--file { -webkit-mask-image: url(../assets/icons/ui-file-text.svg); mask-image: url(../assets/icons/ui-file-text.svg); }
-.ic--board { -webkit-mask-image: url(../assets/icons/ui-folder-kanban.svg); mask-image: url(../assets/icons/ui-folder-kanban.svg); }
-.ic--msg { -webkit-mask-image: url(../assets/icons/ui-message-square.svg); mask-image: url(../assets/icons/ui-message-square.svg); }
-.ic--lock { -webkit-mask-image: url(../assets/icons/ui-lock.svg); mask-image: url(../assets/icons/ui-lock.svg); }
-.ic--check { -webkit-mask-image: url(../assets/icons/ui-check.svg); mask-image: url(../assets/icons/ui-check.svg); }
-.ic--search { -webkit-mask-image: url(../assets/icons/ui-search.svg); mask-image: url(../assets/icons/ui-search.svg); }
-.ic--shield { -webkit-mask-image: url(../assets/icons/ui-shield-check.svg); mask-image: url(../assets/icons/ui-shield-check.svg); }
-.ic--chev { -webkit-mask-image: url(../assets/icons/ui-chevron-down.svg); mask-image: url(../assets/icons/ui-chevron-down.svg); }
-.ic--down { -webkit-mask-image: url(../assets/icons/ui-download.svg); mask-image: url(../assets/icons/ui-download.svg); }
-.ic--chart { -webkit-mask-image: url(../assets/icons/ui-chart-column.svg); mask-image: url(../assets/icons/ui-chart-column.svg); }
+.ic { display: inline-block; flex: none; vertical-align: middle; }
+.ic-12 { width: 12px; height: 12px; }
+.ic-13 { width: 13px; height: 13px; }
+.ic-14 { width: 14px; height: 14px; }
+.ic-16 { width: 16px; height: 16px; }
+.ic-18 { width: 18px; height: 18px; }
 
 .il-frame {
   position: relative; overflow: hidden; display: grid; place-items: center; min-height: 260px;

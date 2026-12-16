@@ -34,7 +34,7 @@
       <span data-prisma-swap="toolbar-extra" style="display:contents;">
         @if (! $user->isIntern() && in_array($reviewView, ['evaluations', 'history', 'feedbacks', 'queue'], true))
           <label class="db-local-search" aria-label="Saring evaluasi">
-            <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <x-ui.icon name="magnifying-glass" size="16" />
             <input type="search" data-tab-search="reviews" placeholder="Saring nama peserta atau pembimbing..." autocomplete="off">
           </label>
         @endif
@@ -425,7 +425,7 @@
             <p style="margin:0;font-size:13px;line-height:1.55;color:var(--u-ink);">"{{ $ev->comment_text }}"</p>
             <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--u-muted);">
               <span>Disimpan {{ $ev->submitted_at->locale('id')->translatedFormat('d M Y, H:i') }} WITA</span>
-              <a href="{{ route('dashboard.interns.show', ['intern' => $ev->intern_id, 'section' => 'evaluations', 'period' => $ev->period_number]) }}" style="color:var(--p-accent);font-weight:500;text-decoration:none;">Lihat Detail Lengkap →</a>
+              <a href="{{ route('dashboard.interns.show', ['intern' => $ev->intern_id, 'section' => 'evaluations', 'period' => $ev->period_number]) }}" style="color:var(--p-accent);font-weight:500;text-decoration:none;display:inline-flex;align-items:center;gap:3px;"><span>Lihat Detail Lengkap</span><x-ui.icon name="chevron-right" size="14" class="db-link-chev" /></a>
             </div>
           </div>
         </div>
@@ -450,12 +450,13 @@
         <div class="db-card" data-searchable-row="{{ $fb->intern?->user?->name }} {{ $fb->mentor?->user?->name }}">
           <div class="db-card__head">
             <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-              <span class="ui-chip">Peserta → Pembimbing</span>
+              <span class="ui-chip">Peserta ke Pembimbing</span>
               <a href="{{ route('dashboard.interns.show', ['intern' => $fb->intern_id, 'section' => 'feedback']) }}" style="font-size:13.5px;font-weight:600;color:var(--p-accent);text-decoration:none;">
                 {{ $fb->intern?->user?->name }}
               </a>
-              <span style="font-size:12.5px;color:var(--u-muted);">
-                → {{ $fb->mentor?->user?->name }} (Fungsi {{ $fb->mentor?->bps_division ?? '-' }})
+              <span style="font-size:12.5px;color:var(--u-muted);display:inline-flex;align-items:center;gap:5px;">
+                <x-ui.icon name="arrow-right" size="12" />
+                <span>{{ $fb->mentor?->user?->name }} (Fungsi {{ $fb->mentor?->bps_division ?? '-' }})</span>
               </span>
             </div>
 

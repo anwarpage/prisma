@@ -5,5 +5,5 @@
     <div class="il-li"><i class="il-av il-av--green">FA</i><span><b>Fauzil Adhiem</b><small>Proyek diunggah</small></span><span class="il-btn">Nilai</span></div>
     <div class="il-li"><i class="il-av il-av--sky">RP</i><span><b>Rizky Pratama</b><small>Mulai 1 Des</small></span><i class="il-badge il-badge--amber">Menunggu</i></div>
   </div>
-  <div class="il-foot" aria-hidden="true"><i class="ic ic--shield" style="color:var(--bps-blue)"></i>Hanya peserta bimbingan Anda yang tampil.</div>
+  <div class="il-foot" aria-hidden="true"><x-ui.icon name="shield-check" size="16" style="color:var(--bps-blue)" />Hanya peserta bimbingan Anda yang tampil.</div>
 </div>

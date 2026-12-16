@@ -9,7 +9,7 @@
     <div class="db-metric__label">
       <span>Peserta Aktif</span>
       <button type="button" class="db-info-tip" aria-label="Info Peserta Aktif" data-tip="Jumlah peserta yang sedang aktif menjalani magang hari ini.">
-        <svg class="ic ic-svg ic-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+        <x-ui.icon name="information-circle" size="14" />
       </button>
     </div>
     <div class="db-metric__val">{{ $activeNow->count() }}</div>
@@ -19,7 +19,7 @@
     <div class="db-metric__label">
       <span>Total Peserta</span>
       <button type="button" class="db-info-tip" aria-label="Info Total Peserta" data-tip="Gabungan {{ $activeNow->count() }} peserta aktif dan {{ $alumniCount }} alumni.">
-        <svg class="ic ic-svg ic-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+        <x-ui.icon name="information-circle" size="14" />
       </button>
     </div>
     <div class="db-metric__val">{{ $summaryInterns->count() }}</div>
@@ -29,7 +29,7 @@
     <div class="db-metric__label">
       <span>Indeks Peserta</span>
       <button type="button" class="db-info-tip" aria-label="Info Indeks Peserta" data-tip="Rata-rata evaluasi bulanan pembimbing ke peserta ({{ $scores['MENTOR_TO_INTERN']['n'] }} penilaian, skala SB=4 s.d. K=1).">
-        <svg class="ic ic-svg ic-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+        <x-ui.icon name="information-circle" size="14" />
       </button>
     </div>
     <div class="db-metric__val">{{ $fmtScore($scores['MENTOR_TO_INTERN']['avg']) }} <small>/ 4{{ $scores['MENTOR_TO_INTERN']['grade'] ? ' · ' . $scores['MENTOR_TO_INTERN']['grade'] : '' }}</small></div>
@@ -40,7 +40,7 @@
     <div class="db-metric__label">
       <span>Indeks Pembimbing</span>
       <button type="button" class="db-info-tip" aria-label="Info Indeks Pembimbing" data-tip="Rata-rata umpan balik akhir dari peserta ke pembimbing ({{ $scores['INTERN_TO_MENTOR']['n'] }} ulasan, skala SB=4 s.d. K=1).">
-        <svg class="ic ic-svg ic-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+        <x-ui.icon name="information-circle" size="14" />
       </button>
     </div>
     <div class="db-metric__val">{{ $fmtScore($scores['INTERN_TO_MENTOR']['avg']) }} <small>/ 4{{ $scores['INTERN_TO_MENTOR']['grade'] ? ' · ' . $scores['INTERN_TO_MENTOR']['grade'] : '' }}</small></div>
@@ -106,7 +106,7 @@
       </div>
       <div style="display:flex;align-items:center;gap:6px;">
         <span class="ui-chip {{ $todos->isEmpty() ? 'ui-chip--ok' : 'ui-chip--warn' }}">{{ $todos->isEmpty() ? 'Beres' : $todos->count() . ' hal' }}</span>
-        <a href="{{ route('dashboard', ['tab' => 'activities', 'view' => 'todos']) }}" class="db-btn db-btn--ghost db-btn--sm">Semua &rarr;</a>
+        <a href="{{ route('dashboard', ['tab' => 'activities', 'view' => 'todos']) }}" class="db-btn db-btn--ghost db-btn--sm"><span>Semua</span><x-ui.icon name="chevron-right" size="14" class="db-link-chev" /></a>
       </div>
     </div>
 
@@ -129,7 +129,7 @@
             <span>{{ $todo['text'] }}</span>
           </span>
           @if ($todo['tab'])
-            <button type="button" class="db-btn db-btn--ghost db-btn--sm" onclick="switchTab('{{ $todo['tab'] }}', '{{ $todo['label'] }}')">Buka &rarr;</button>
+            <button type="button" class="db-btn db-btn--ghost db-btn--sm" onclick="switchTab('{{ $todo['tab'] }}', '{{ $todo['label'] }}')">Buka</button>
           @endif
         </div>
       @empty
@@ -189,7 +189,7 @@
         <h2 class="db-card__title">Aktivitas Terbaru</h2>
         <div class="db-card__sub">Jejak logbook, milestone, evaluasi, dan arsip surat</div>
       </div>
-      <a href="{{ route('dashboard', ['tab' => 'activities', 'view' => 'history']) }}" class="db-btn db-btn--ghost db-btn--sm">Lihat Semua &rarr;</a>
+      <a href="{{ route('dashboard', ['tab' => 'activities', 'view' => 'history']) }}" class="db-btn db-btn--ghost db-btn--sm"><span>Lihat Semua</span><x-ui.icon name="chevron-right" size="14" class="db-link-chev" /></a>
     </div>
 
     <div>

@@ -3,11 +3,11 @@
     <h1>Master Kampus & Jurusan</h1>
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
       <label class="db-local-search" aria-label="Saring kampus atau jurusan">
-        <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <x-ui.icon name="magnifying-glass" size="16" />
         <input type="search" data-tab-search="institutions" placeholder="Saring kampus atau jurusan..." autocomplete="off">
       </label>
       <button type="button" onclick="openModal('modalAddMaster')" class="db-btn db-btn--primary">
-        <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+        <x-ui.icon name="plus" size="16" />
         <span>Tambah Master Data</span>
       </button>
     </div>

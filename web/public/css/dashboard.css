@@ -316,8 +316,8 @@ html, body {
 
 .db-nav-item {
   height: 36px;
-  padding: 0 10px;
-  border-radius: 8px;
+  padding: 0 12px;
+  border-radius: 999px;
   border: 0;
   background: transparent;
   color: var(--p-body);
@@ -333,29 +333,67 @@ html, body {
   position: relative;
   transition: background-color 120ms var(--ease), color 120ms var(--ease);
 }
-.db-nav-item:hover {
+.db-nav-item:not(.is-active):hover {
   background: var(--u-fill);
   color: var(--u-ink);
 }
 .db-nav-item.is-active {
-  background: color-mix(in oklab, var(--p-accent) 9%, transparent);
+  background: color-mix(in oklab, var(--p-accent) 12%, transparent);
   color: var(--p-accent);
   font-weight: 600;
 }
-.db-nav-item.is-active::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 8px;
-  bottom: 8px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--p-accent);
+.db-nav-item.is-active:hover {
+  background: color-mix(in oklab, var(--p-accent) 18%, transparent);
+  color: var(--p-accent);
+}
+.db-nav-item.is-active:active {
+  background: color-mix(in oklab, var(--p-accent) 22%, transparent);
+}
+.db-nav-item:focus-visible {
+  outline: 2px solid var(--p-accent);
+  outline-offset: -2px;
 }
 
-.db-nav-item .ic-svg { width: 16px; height: 16px; color: var(--u-muted); flex-shrink: 0; transition: color 120ms var(--ease); }
-.db-nav-item:hover .ic-svg { color: var(--u-ink); }
-.db-nav-item.is-active .ic-svg { color: var(--p-accent); }
+:root[data-theme="dark"] .db-nav-item.is-active {
+  background: color-mix(in oklab, var(--p-accent) 16%, transparent);
+}
+:root[data-theme="dark"] .db-nav-item.is-active:hover {
+  background: color-mix(in oklab, var(--p-accent) 23%, transparent);
+}
+:root[data-theme="dark"] .db-nav-item.is-active:active {
+  background: color-mix(in oklab, var(--p-accent) 28%, transparent);
+}
+
+.db-nav-icon {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--u-muted);
+  transition: color 120ms var(--ease);
+}
+.db-nav-icon__glyph {
+  grid-area: 1 / 1;
+  width: 16px;
+  height: 16px;
+  transition: opacity 140ms var(--ease), transform 140ms var(--ease);
+}
+.db-nav-icon__outline {
+  opacity: 1;
+  transform: scale(1);
+}
+.db-nav-icon__solid {
+  opacity: 0;
+  transform: scale(0.9);
+}
+.db-nav-item:not(.is-active):hover .db-nav-icon { color: var(--u-ink); }
+.db-nav-item.is-active .db-nav-icon { color: var(--p-accent); }
+.db-nav-item.is-active .db-nav-icon__outline { opacity: 0; transform: scale(0.9); }
+.db-nav-item.is-active .db-nav-icon__solid { opacity: 1; transform: scale(1); }
+
+.db-nav-item .ic-svg { width: 16px; height: 16px; flex-shrink: 0; }
 
 .db-nav-item__label {
   overflow: hidden;
@@ -416,8 +454,7 @@ body.is-collapsed .db-side__search .db-cmd-trigger:hover { background: var(--u-f
 body.is-collapsed .db-side__search .db-cmd-trigger__text,
 body.is-collapsed .db-side__search .db-cmd-trigger__kbd { display: none; }
 body.is-collapsed .db-side__scroll { padding: 6px 10px 12px; gap: 8px; }
-body.is-collapsed .db-nav-item { justify-content: center; padding: 0; width: 40px; height: 36px; margin: 0 auto; }
-body.is-collapsed .db-nav-item.is-active::before { display: none; }
+body.is-collapsed .db-nav-item { justify-content: center; padding: 0; width: 40px; height: 36px; margin: 0 auto; border-radius: 999px; }
 body.is-collapsed .db-side__foot { padding: 10px 10px 12px; }
 
 /* ================================================================ Full-Bleed Clean Slate Workspace & Top Bar */
@@ -655,7 +692,7 @@ body.is-collapsed .db-side__foot { padding: 10px 10px 12px; }
 }
 .db-notif-item__body { min-width: 0; display: grid; gap: 3px; }
 .db-notif-item__text { font-size: 12.5px; line-height: 1.45; color: var(--u-ink); }
-.db-notif-item__tab { font-size: 11px; font-weight: 600; color: var(--p-accent); }
+.db-notif-item__tab { font-size: 11px; font-weight: 600; color: var(--p-accent); display: inline-flex; align-items: center; gap: 3px; }
 .db-notif-empty {
   padding: 24px 16px;
   text-align: center;
@@ -1143,6 +1180,7 @@ body.is-collapsed .db-side__foot { padding: 10px 10px 12px; }
   flex-shrink: 0;
 }
 .db-journey__step[data-state="done"] .db-journey__step-dot { background: var(--bps-green); color: #ffffff; }
+.db-journey__step-dot svg { width: 12px; height: 12px; display: block; }
 .db-journey__step[data-state="current"] .db-journey__step-dot { background: var(--p-surface); color: var(--p-accent); box-shadow: inset 0 0 0 1.5px var(--p-accent); }
 
 /* Metric Cards Grid (Overview & Tab KPIs) */
@@ -1465,6 +1503,10 @@ html[data-theme="dark"] .db-info-tip::after { background: #1e293b; border: 1px s
 .db-btn--sm { height: 28px; padding: 0 10px; font-size: 12px; border-radius: 6px; }
 .db-btn--ghost { border-color: transparent; background: transparent; color: var(--p-accent); }
 .db-btn--ghost:hover { background: color-mix(in oklab, var(--p-accent) 8%, transparent); border-color: transparent; }
+
+.db-link-chev { transition: transform 140ms var(--ease); }
+:is(.db-btn, a, button):hover > .db-link-chev,
+.db-notif-item:hover .db-link-chev { transform: translateX(2px); }
 
 /* Progress Bar — BPS Three Pillars */
 .db-bar { height: 6px; border-radius: 999px; background: var(--u-fill-2); overflow: hidden; }
@@ -2355,6 +2397,8 @@ html[data-theme="dark"] .db-info-tip::after { background: #1e293b; border: 1px s
   body.is-login-arrival .db-main,
   body.is-login-arrival .db-side { animation: none; }
   .db-seg-nav__indicator,
+  .db-nav-icon__glyph,
+  .db-link-chev,
   [data-prisma-swap] { transition: none; }
 }
 

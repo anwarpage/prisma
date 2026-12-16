@@ -48,7 +48,7 @@
       <a class="btn btn--primary" href="{{ route('login') }}">Masuk</a>
     </div>
     <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
-      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <x-ui.icon name="bars-3" size="18" />
     </button>
   </div>
 </header>

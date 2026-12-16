@@ -8,5 +8,5 @@
     <dt>Periode</dt><dd class="mono">3 Nov 2026 – 29 Jan 2027</dd>
     <dt>Mentor</dt><dd>Andi · Fungsi IPDS</dd>
   </dl>
-  <div class="il-attach" aria-hidden="true"><span><img src="{{ asset('assets/icons/pdf.svg') }}" alt="">Surat pengantar</span><span><img src="{{ asset('assets/icons/pdf.svg') }}" alt="">CV</span><span><i class="ic ic--board" style="color:var(--bps-blue)"></i>Proyek</span></div>
+  <div class="il-attach" aria-hidden="true"><span><img src="{{ asset('assets/icons/pdf.svg') }}" alt="">Surat pengantar</span><span><img src="{{ asset('assets/icons/pdf.svg') }}" alt="">CV</span><span><x-ui.icon name="folder" size="16" style="color:var(--bps-blue)" />Proyek</span></div>
 </div>

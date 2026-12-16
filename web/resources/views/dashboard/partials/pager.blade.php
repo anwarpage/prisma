@@ -20,9 +20,9 @@
     @if ($paginator->hasPages())
       <div style="display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px;">
         @if ($paginator->onFirstPage())
-          <span class="db-btn db-btn--sm" style="opacity:0.45;pointer-events:none;">‹ Sebelumnya</span>
+          <span class="db-btn db-btn--sm" style="opacity:0.45;pointer-events:none;"><x-ui.icon name="chevron-left" size="14" /><span>Sebelumnya</span></span>
         @else
-          <a href="{{ $paginator->previousPageUrl() }}" class="db-btn db-btn--sm">‹ Sebelumnya</a>
+          <a href="{{ $paginator->previousPageUrl() }}" class="db-btn db-btn--sm"><x-ui.icon name="chevron-left" size="14" /><span>Sebelumnya</span></a>
         @endif
 
         @foreach ($pages as $p)
@@ -36,9 +36,9 @@
         @endforeach
 
         @if ($paginator->hasMorePages())
-          <a href="{{ $paginator->nextPageUrl() }}" class="db-btn db-btn--sm">Berikutnya ›</a>
+          <a href="{{ $paginator->nextPageUrl() }}" class="db-btn db-btn--sm"><span>Berikutnya</span><x-ui.icon name="chevron-right" size="14" /></a>
         @else
-          <span class="db-btn db-btn--sm" style="opacity:0.45;pointer-events:none;">Berikutnya ›</span>
+          <span class="db-btn db-btn--sm" style="opacity:0.45;pointer-events:none;"><span>Berikutnya</span><x-ui.icon name="chevron-right" size="14" /></span>
         @endif
       </div>
     @endif

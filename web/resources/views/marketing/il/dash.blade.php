@@ -1,6 +1,6 @@
 {{-- Dasbor Kepala BPS --}}
 <div class="il il-dash" role="img" aria-label="Dasbor Kepala BPS: peserta per kampus, sentimen evaluasi 14 positif 4 netral 2 negatif, dan kuota kantor 12 dari 18 kursi">
-  <div class="il-head" aria-hidden="true"><i class="ic ic--chart" style="color:var(--bps-blue)"></i><b>Ringkasan eksekutif</b><span class="il-sp"></span><span class="il-badge il-badge--plain">Tahun 2026</span></div>
+  <div class="il-head" aria-hidden="true"><x-ui.icon name="chart-bar" size="16" style="color:var(--bps-blue)" /><b>Ringkasan eksekutif</b><span class="il-sp"></span><span class="il-badge il-badge--plain">Tahun 2026</span></div>
   <div class="il-dash__grid" aria-hidden="true">
     <div class="il-w"><span>Peserta per kampus</span>
       <div class="il-hbar"><span>ULM</span><i style="--v:100"></i><b>9</b></div>

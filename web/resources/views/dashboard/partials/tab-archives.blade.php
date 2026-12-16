@@ -73,7 +73,7 @@
     </div>
     @if ($canUploadLetter)
       <button type="button" onclick="openLetterFormModal(null)" class="db-btn db-btn--primary">
-        <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+        <x-ui.icon name="plus" size="16" />
         <span>{{ $user->isIntern() ? 'Tambah Arsip Surat' : 'Tambah Arsip Surat' }}</span>
       </button>
     @endif
@@ -118,17 +118,17 @@
 
     <div class="db-toolbar__group">
       <label class="db-local-search" aria-label="Saring arsip surat">
-        <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <x-ui.icon name="magnifying-glass" size="16" />
         <input id="archiveLocalSearch" type="search" data-tab-search="archives" placeholder="Saring nomor atau jenis surat..." autocomplete="off">
       </label>
 
       <div class="db-view-toggle" role="group" aria-label="Mode tampilan arsip surat" id="archiveViewToggle">
         <button type="button" data-view="list" onclick="setArchiveView('list')" title="Tampilan Daftar">
-          <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/></svg>
+          <x-ui.icon name="list-bullet" size="16" />
           <span>List</span>
         </button>
         <button type="button" data-view="grid" onclick="setArchiveView('grid')" title="Tampilan Grid Card">
-          <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+          <x-ui.icon name="squares-2x2" size="16" />
           <span>Grid</span>
         </button>
       </div>
@@ -195,7 +195,7 @@
                       class="db-btn db-btn--sm"
                     >Preview</button>
                   @elseif ($row['driveUrl'])
-                    <a href="{{ $row['driveUrl'] }}" target="_blank" rel="noopener noreferrer" class="db-btn db-btn--sm">Buka Drive &nearr;</a>
+                    <a href="{{ $row['driveUrl'] }}" target="_blank" rel="noopener noreferrer" class="db-btn db-btn--sm"><span>Buka Drive</span><x-ui.icon name="arrow-top-right-on-square" size="14" /></a>
                   @endif
 
                   <x-db.action-menu :compact="true" :aria-label="'Aksi surat ' . $letter->letter_number" width="256px">
@@ -296,7 +296,7 @@
               >Preview PDF</button>
             @endif
             @if ($row['driveUrl'])
-              <a href="{{ $row['driveUrl'] }}" target="_blank" rel="noopener noreferrer" class="db-btn {{ $row['previewUrl'] ? '' : 'db-btn--primary' }} db-btn--sm">Buka Drive &nearr;</a>
+              <a href="{{ $row['driveUrl'] }}" target="_blank" rel="noopener noreferrer" class="db-btn {{ $row['previewUrl'] ? '' : 'db-btn--primary' }} db-btn--sm"><span>Buka Drive</span><x-ui.icon name="arrow-top-right-on-square" size="14" /></a>
             @endif
           </div>
           <div class="db-item-card__actions">

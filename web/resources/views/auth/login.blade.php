@@ -490,8 +490,8 @@ main > section.login-shell,
   flex: none;
 }
 .login-check path {
-  stroke-dasharray: 24;
-  stroke-dashoffset: 24;
+  stroke-dasharray: 26;
+  stroke-dashoffset: 26;
   transition: stroke-dashoffset 280ms cubic-bezier(.22, 1, .36, 1) 70ms;
 }
 .login-submit[data-state="success"] .login-check path {
@@ -809,9 +809,7 @@ main > section.login-shell,
           <b>PRISMA</b>
         </div>
         <a class="login-topbar__back" href="{{ route('landing') }}">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="m15 18-6-6 6-6"/>
-          </svg>
+          <x-ui.icon name="chevron-left" size="15" />
           <span>Beranda</span>
         </a>
       </header>
@@ -874,16 +872,8 @@ main > section.login-shell,
                 aria-pressed="false"
                 onclick="const i = document.getElementById('password'), show = i.type === 'password'; i.type = show ? 'text' : 'password'; this.setAttribute('aria-pressed', String(show)); this.setAttribute('aria-label', show ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi');"
               >
-                <svg class="ic-eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M2.06 12.35a1 1 0 0 1 0-.7C3.42 7.51 7.36 4.5 12 4.5s8.58 3.01 9.94 7.15a1 1 0 0 1 0 .7C20.58 16.49 16.64 19.5 12 19.5s-8.58-3.01-9.94-7.15Z"/>
-                  <circle cx="12" cy="12" r="3"/>
-                </svg>
-                <svg class="ic-eye-shut" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M10.73 5.08A10.43 10.43 0 0 1 12 4.5c4.64 0 8.58 3.01 9.94 7.15a1 1 0 0 1 0 .7 10.6 10.6 0 0 1-4.29 5.58"/>
-                  <path d="M6.61 6.61A10.62 10.62 0 0 0 2.06 11.65a1 1 0 0 0 0 .7C3.42 16.49 7.36 19.5 12 19.5a10.4 10.4 0 0 0 5.39-1.48"/>
-                  <path d="M14.12 14.12a3 3 0 0 1-4.24-4.24"/>
-                  <line x1="3" y1="3" x2="21" y2="21"/>
-                </svg>
+                <x-ui.icon name="eye" size="18" class="ic-eye-open" />
+                <x-ui.icon name="eye-slash" size="18" class="ic-eye-shut" />
               </button>
             </div>
             <p class="field__error" id="password-err" @unless($errors->has('password')) hidden @endunless>@error('password'){{ $message }}@enderror</p>
@@ -900,19 +890,14 @@ main > section.login-shell,
           <button type="submit" id="loginSubmitBtn" class="btn btn--primary login-submit" data-state="idle" aria-busy="false">
             <span class="login-submit__state login-submit__state--idle">
               <span>Masuk</span>
-              <svg class="login-submit__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M5 12h14"/>
-                <path d="m13 6 6 6-6 6"/>
-              </svg>
+              <x-ui.icon name="arrow-right" size="15" class="login-submit__arrow" />
             </span>
             <span class="login-submit__state login-submit__state--loading" aria-hidden="true">
               <span class="login-spinner"></span>
               <span>Memverifikasi...</span>
             </span>
             <span class="login-submit__state login-submit__state--success" aria-hidden="true">
-              <svg class="login-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M5 12.5 9.8 17.3 19 8"/>
-              </svg>
+              <x-ui.icon name="check" size="17" class="login-check" />
               <span>Berhasil masuk</span>
             </span>
           </button>

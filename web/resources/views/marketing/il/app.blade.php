@@ -2,15 +2,15 @@
 <div class="il il-app" role="img" aria-label="Dasbor PRISMA: 12 peserta aktif, kuota 12 dari 18 kursi terisi, dan tabel peserta dengan jalur Kampus dan Maganghub">
   <div class="il-app__side" aria-hidden="true">
     <div class="il-app__brand"><img src="{{ asset('bps.avif') }}" alt=""><span><b>PRISMA</b><small>BPS Kab. Banjar</small></span></div>
-    <span class="il-nav"><i class="ic ic--dash"></i>Ringkasan</span>
-    <span class="il-nav is-on"><i class="ic ic--users"></i>Peserta<em>12</em></span>
-    <span class="il-nav"><i class="ic ic--cap"></i>Kampus &amp; jurusan</span>
-    <span class="il-nav"><i class="ic ic--file"></i>Arsip surat<em>31</em></span>
-    <span class="il-nav"><i class="ic ic--board"></i>Proyek</span>
-    <span class="il-nav"><i class="ic ic--msg"></i>Evaluasi<em>3</em></span>
+    <span class="il-nav"><x-ui.icon name="squares-2x2" size="16" />Ringkasan</span>
+    <span class="il-nav is-on"><x-ui.icon name="users" variant="solid" size="16" />Peserta<em>12</em></span>
+    <span class="il-nav"><x-ui.icon name="academic-cap" size="16" />Kampus &amp; jurusan</span>
+    <span class="il-nav"><x-ui.icon name="archive-box" size="16" />Arsip surat<em>31</em></span>
+    <span class="il-nav"><x-ui.icon name="folder" size="16" />Proyek</span>
+    <span class="il-nav"><x-ui.icon name="clipboard-document-check" size="16" />Evaluasi<em>3</em></span>
   </div>
   <div class="il-app__main" aria-hidden="true">
-    <div class="il-app__top"><b>Peserta magang</b><span class="il-badge il-badge--plain">November 2026</span><span class="il-sp"></span><span class="il-search"><i class="ic ic--search"></i>Cari nama atau NIM</span><span class="il-btn">Tambah peserta</span></div>
+    <div class="il-app__top"><b>Peserta magang</b><span class="il-badge il-badge--plain">November 2026</span><span class="il-sp"></span><span class="il-search"><x-ui.icon name="magnifying-glass" size="16" />Cari nama atau NIM</span><span class="il-btn">Tambah peserta</span></div>
     <div class="il-stats">
       <div class="il-stat"><span>Peserta aktif</span><b>12<small>dari 2 jalur</small></b><span class="il-meter" style="--v:67"><i></i></span></div>
       <div class="il-stat"><span>Kuota terisi</span><b>12/18<small>kursi</small></b><span class="il-meter" style="--v:67;--c:var(--bps-green)"><i></i></span></div>

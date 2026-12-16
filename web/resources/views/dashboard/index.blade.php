@@ -52,9 +52,9 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
           'items' => [
               ['id' => 'interns', 'label' => 'Data Peserta', 'icon' => 'users', 'roles' => ['SUPER_ADMIN', 'MENTOR']],
               ['id' => 'logbooks', 'label' => 'Absen & Logbook', 'icon' => 'calendar-days', 'roles' => ['SUPER_ADMIN', 'MENTOR', 'INTERN']],
-              ['id' => 'mentors', 'label' => 'Kelompok Bimbingan', 'icon' => 'user-plus', 'roles' => ['SUPER_ADMIN', 'MENTOR']],
+              ['id' => 'mentors', 'label' => 'Kelompok Bimbingan', 'icon' => 'user-group', 'roles' => ['SUPER_ADMIN', 'MENTOR']],
               ['id' => 'projects', 'label' => 'Proyek Akhir', 'icon' => 'folder', 'roles' => $showProjects ? ['SUPER_ADMIN', 'MENTOR', 'INTERN'] : []],
-              ['id' => 'reviews', 'label' => 'Evaluasi', 'icon' => 'chat-bubble-left-ellipsis', 'roles' => ['SUPER_ADMIN', 'MENTOR', 'INTERN']],
+              ['id' => 'reviews', 'label' => 'Evaluasi', 'icon' => 'clipboard-document-check', 'roles' => ['SUPER_ADMIN', 'MENTOR', 'INTERN']],
               ['id' => 'archives', 'label' => 'Arsip Surat', 'icon' => 'archive-box', 'roles' => ['SUPER_ADMIN', 'MENTOR', 'INTERN']],
           ],
       ],
@@ -160,7 +160,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
             <img src="{{ asset('bps.avif') }}" alt="BPS">
           </span>
           <span class="db-brand-btn__expand" aria-hidden="true">
-            <x-iconsax-out-sidebar-right class="ic ic-svg ic-16" />
+            <x-ui.icon name="chevron-double-right" size="16" />
           </span>
         </span>
         <span class="db-logo__text">
@@ -170,14 +170,14 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
 
       <!-- Single Sidebar Toggle Button -->
       <button type="button" class="db-collapse-btn" onclick="toggleSidebar()" title="Ciutkan sidebar" aria-label="Ciutkan sidebar">
-        <x-iconsax-out-sidebar-left class="ic ic-svg ic-16" aria-hidden="true" />
+        <x-ui.icon name="chevron-double-left" size="16" />
       </button>
     </div>
 
     <!-- Quick Jump / Global Search Trigger inside Sidebar -->
     <div class="db-side__search">
       <button type="button" class="db-cmd-trigger" onclick="openCommandPalette()" title="Cari cepat (Ctrl+K)" aria-label="Cari cepat atau lompat ke menu (Ctrl+K)">
-        <x-heroicon-o-magnifying-glass class="ic ic-svg ic-16" aria-hidden="true" />
+        <x-ui.icon name="magnifying-glass" size="16" />
         <span class="db-cmd-trigger__text">Cari cepat...</span>
         <span class="db-cmd-trigger__kbd">Ctrl K</span>
       </button>
@@ -206,7 +206,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
                   class="db-nav-item {{ $isActive ? 'is-active' : '' }}"
                   @if ($isActive) aria-current="page" @endif
                 >
-                  @svg('heroicon-o-' . $item['icon'], 'ic ic-svg ic-16', ['aria-hidden' => 'true'])
+                  <x-db.nav-icon :name="$item['icon']" />
                   <span class="db-nav-item__label">{{ $item['label'] }}</span>
                   @if ($badges->get($item['id']))
                     <span class="db-nav-item__badge" aria-label="{{ $badges[$item['id']] }} perlu ditindaklanjuti">{{ $badges[$item['id']] }}</span>
@@ -222,7 +222,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
     <!-- Pinned Footer in Sidebar: Panduan & Pengaturan -->
     <div class="db-side__foot">
       <a href="{{ route('panduan') }}" class="db-nav-item" title="Panduan PRISMA">
-        <x-heroicon-o-question-mark-circle class="ic ic-svg ic-16" aria-hidden="true" />
+        <x-db.nav-icon name="question-mark-circle" />
         <span class="db-nav-item__label">Panduan</span>
       </a>
       <button
@@ -232,8 +232,9 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
         onclick="switchTab('settings', 'Pengaturan')"
         title="Pengaturan"
         class="db-nav-item {{ $activeTab === 'settings' ? 'is-active' : '' }}"
+        @if ($activeTab === 'settings') aria-current="page" @endif
       >
-        <x-heroicon-o-cog-6-tooth class="ic ic-svg ic-16" aria-hidden="true" />
+        <x-db.nav-icon name="cog-6-tooth" />
         <span class="db-nav-item__label">Pengaturan</span>
       </button>
     </div>
@@ -248,7 +249,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
       <div class="db-top__left">
         <!-- Mobile-only drawer button (hidden on desktop so only sidebar has toggle) -->
         <button type="button" class="db-mobile-open-btn" onclick="toggleSidebar()" aria-label="Buka menu">
-          <x-iconsax-out-sidebar-right class="ic ic-svg ic-16" aria-hidden="true" />
+          <x-ui.icon name="bars-3" size="16" />
         </button>
 
         @php
@@ -292,14 +293,15 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
                     <span class="db-notif-item__dot" aria-hidden="true"></span>
                     <span class="db-notif-item__body">
                       <span class="db-notif-item__text">{{ $todo['text'] }}</span>
-                      <span class="db-notif-item__tab">Buka {{ $todo['label'] }} →</span>
+                      <span class="db-notif-item__tab"><span>Buka {{ $todo['label'] }}</span><x-ui.icon name="chevron-right" size="12" class="db-link-chev" /></span>
                     </span>
                   </button>
                 @endforeach
               </div>
               <div style="padding:8px 12px;border-top:1px solid var(--u-line-soft);background:var(--u-fill);">
                 <button type="button" class="db-btn db-btn--sm" style="width:100%;justify-content:center;" onclick="switchTab('activities', 'Aktivitas & Tindak Lanjut'); closeNotifMenu();">
-                  Lihat Semua Aktivitas &amp; Tindak Lanjut &rarr;
+                  <span>Lihat Semua Aktivitas &amp; Tindak Lanjut</span>
+                  <x-ui.icon name="chevron-right" size="14" class="db-link-chev" />
                 </button>
               </div>
             </div>
@@ -338,12 +340,12 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
           </div>
 
           <button type="button" class="db-acct-menu__item" onclick="switchTab('profile', 'Akun Saya'); closeAccountMenu();">
-            <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <x-ui.icon name="user" size="16" />
             <span>Akun Saya</span>
           </button>
 
           <a href="{{ route('landing') }}" class="db-acct-menu__item">
-            <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            <x-ui.icon name="home" size="16" />
             <span>Halaman Beranda</span>
           </a>
 
@@ -352,7 +354,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
           <form action="{{ route('logout') }}" method="POST">
             @csrf
             <button type="submit" class="db-acct-menu__item db-acct-menu__item--danger">
-              <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
+              <x-ui.icon name="arrow-right-on-rectangle" size="16" />
               <span>Keluar</span>
             </button>
           </form>
@@ -381,7 +383,9 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
           <div id="mentorDetailSub" class="db-card__sub" style="margin-top:2px;">Fungsi BPS</div>
         </div>
       </div>
-      <button type="button" class="db-collapse-btn" onclick="closeModal('modalMentorDetail')" aria-label="Tutup">&times;</button>
+      <button type="button" class="db-icon-btn" onclick="closeModal('modalMentorDetail')" aria-label="Tutup">
+        <x-ui.icon name="x-mark" size="16" />
+      </button>
     </div>
 
     <div class="db-card__body" style="display:grid;gap:14px;">
@@ -435,7 +439,9 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
   <div class="db-modal__panel" style="max-width:440px;">
     <div class="db-card__head">
       <h3 id="photoLightboxTitle" class="db-card__title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Foto Profil</h3>
-      <button type="button" class="db-collapse-btn" onclick="closeModal('modalPhotoLightbox')" aria-label="Tutup">&times;</button>
+      <button type="button" class="db-icon-btn" onclick="closeModal('modalPhotoLightbox')" aria-label="Tutup">
+        <x-ui.icon name="x-mark" size="16" />
+      </button>
     </div>
     <div class="db-card__body" style="display:grid;place-items:center;padding:16px;">
       <img id="photoLightboxImg" src="" alt="" style="max-width:100%;max-height:70vh;border-radius:12px;object-fit:contain;border:1px solid var(--u-line);">
@@ -458,7 +464,9 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
         <a id="pdfPreviewDownloadBtn" href="#" class="db-btn db-btn--primary db-btn--sm">
           <span>Unduh PDF</span>
         </a>
-        <button type="button" class="db-collapse-btn" onclick="closePdfPreview()" aria-label="Tutup">&times;</button>
+        <button type="button" class="db-icon-btn" onclick="closePdfPreview()" aria-label="Tutup">
+          <x-ui.icon name="x-mark" size="16" />
+        </button>
       </div>
     </div>
     <iframe id="pdfPreviewFrame" class="db-pdf-frame" title="Pratinjau PDF" src="about:blank"></iframe>
@@ -471,7 +479,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
     <div class="db-card__head">
       <h3 class="db-card__title" id="confirmTitle">Konfirmasi Tindakan</h3>
       <button type="button" class="db-icon-btn" onclick="closeModal('modalConfirm')" aria-label="Tutup">
-        <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        <x-ui.icon name="x-mark" size="16" />
       </button>
     </div>
     <div class="db-card__body" style="display:grid;gap:16px;">
@@ -522,7 +530,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
 <div id="modalCommandPalette" class="db-cmd-modal" role="dialog" aria-modal="true" aria-label="Pencarian cepat PRISMA" onclick="if(event.target===this)closeCommandPalette()">
   <div class="db-cmd-panel">
     <div class="db-cmd-head">
-      <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <x-ui.icon name="magnifying-glass" size="16" />
       <input id="cmdSearchInput" type="search" placeholder="Cari menu, peserta, pembimbing, proyek, atau surat..." autocomplete="off">
       <span class="db-cmd-trigger__kbd">ESC</span>
     </div>
@@ -746,18 +754,21 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
   let currentTab = @json($activeTab);
 
   // Floating Toast System dengan countdown progress bar & pause-on-hover
+  @php
+    $toastIcons = [
+        'ok' => svg('heroicon-o-check', 'ic ic-svg ic-16', ['width' => 16, 'height' => 16, 'aria-hidden' => 'true'])->toHtml(),
+        'err' => svg('heroicon-o-exclamation-circle', 'ic ic-svg ic-16', ['width' => 16, 'height' => 16, 'aria-hidden' => 'true'])->toHtml(),
+        'warn' => svg('heroicon-o-exclamation-triangle', 'ic ic-svg ic-16', ['width' => 16, 'height' => 16, 'aria-hidden' => 'true'])->toHtml(),
+        'info' => svg('heroicon-o-information-circle', 'ic ic-svg ic-16', ['width' => 16, 'height' => 16, 'aria-hidden' => 'true'])->toHtml(),
+        'close' => svg('heroicon-o-x-mark', 'ic ic-svg ic-14', ['width' => 14, 'height' => 14, 'aria-hidden' => 'true'])->toHtml(),
+    ];
+  @endphp
   const toastStack = document.getElementById('dbToastStack');
+  const toastIcons = @json($toastIcons);
   function showToast(message, type, duration) {
     if (!toastStack || !message) return;
     const tone = ['ok', 'err', 'warn', 'info'].includes(type) ? type : 'ok';
     const ms = Number(duration) || (tone === 'err' ? 7000 : 4800);
-
-    const icons = {
-      ok: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
-      err: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>',
-      warn: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/></svg>',
-      info: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
-    };
 
     const el = document.createElement('div');
     el.className = 'db-toast-item db-toast-item--' + tone;
@@ -766,7 +777,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
 
     const iconWrap = document.createElement('span');
     iconWrap.className = 'db-toast-item__icon';
-    iconWrap.innerHTML = icons[tone];
+    iconWrap.innerHTML = toastIcons[tone];
 
     const body = document.createElement('div');
     body.className = 'db-toast-item__body';
@@ -784,7 +795,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     closeBtn.type = 'button';
     closeBtn.className = 'db-toast-item__close';
     closeBtn.setAttribute('aria-label', 'Tutup notifikasi');
-    closeBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+    closeBtn.innerHTML = toastIcons.close;
 
     const bar = document.createElement('div');
     bar.className = 'db-toast-item__bar';

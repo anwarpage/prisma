@@ -25,7 +25,7 @@
   <div class="db-card__head">
     <div style="display:flex;align-items:center;gap:10px;min-width:0;">
       <span style="width:36px;height:36px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;background:color-mix(in oklab, var(--bps-blue) 12%, var(--p-surface));color:var(--p-accent);flex-shrink:0;">
-        <svg class="ic ic-svg ic-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg>
+        <x-ui.icon name="clipboard-document-check" size="16" />
       </span>
       <div style="min-width:0;">
         <h2 class="db-card__title">Evaluasi Bulanan — {{ $slot['label'] }}</h2>
@@ -161,7 +161,7 @@
                 <tr>
                   <td colspan="5" style="color:var(--u-muted);font-size:12.5px;">
                     Anda belum menambahkan aspek Capaian Kurikulum.
-                    <a href="{{ route('dashboard', ['tab' => 'reviews', 'view' => 'curriculum']) }}" style="color:var(--p-accent);font-weight:500;">Atur Capaian Kurikulum (maks. 5) →</a>
+                    <a href="{{ route('dashboard', ['tab' => 'reviews', 'view' => 'curriculum']) }}" style="color:var(--p-accent);font-weight:500;display:inline-flex;align-items:center;gap:3px;"><span>Atur Capaian Kurikulum (maks. 5)</span><x-ui.icon name="chevron-right" size="14" class="db-link-chev" /></a>
                   </td>
                 </tr>
               @endforelse

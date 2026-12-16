@@ -6,7 +6,7 @@
       <ol class="db-journey__steps" aria-label="Alur magang Anda" style="border-top:0;">
         @foreach ($steps as $n => [$stepTitle, $stepNote, $stepState])
           <li class="db-journey__step" data-state="{{ $stepState }}" @if ($stepState === 'current') aria-current="step" @endif title="{{ $stepNote }}">
-            <span class="db-journey__step-dot" aria-hidden="true">{{ $stepState === 'done' ? '✓' : $n + 1 }}</span>
+            <span class="db-journey__step-dot" aria-hidden="true">@if ($stepState === 'done')<x-ui.icon name="check" size="12" />@else{{ $n + 1 }}@endif</span>
             <span>{{ $stepTitle }}</span>
           </li>
         @endforeach
@@ -72,7 +72,7 @@
       <ol class="db-journey__steps" aria-label="Tahapan magang Anda">
         @foreach ($steps as $n => [$stepTitle, $stepNote, $stepState])
           <li class="db-journey__step" data-state="{{ $stepState }}" @if ($stepState === 'current') aria-current="step" @endif title="{{ $stepNote }}">
-            <span class="db-journey__step-dot" aria-hidden="true">{{ $stepState === 'done' ? '✓' : $n + 1 }}</span>
+            <span class="db-journey__step-dot" aria-hidden="true">@if ($stepState === 'done')<x-ui.icon name="check" size="12" />@else{{ $n + 1 }}@endif</span>
             <span>{{ $stepTitle }}</span>
           </li>
         @endforeach
@@ -90,7 +90,7 @@
             </div>
             <div style="display:flex;align-items:center;gap:6px;">
               <span class="ui-chip {{ $todos->isEmpty() ? 'ui-chip--ok' : 'ui-chip--warn' }}">{{ $todos->isEmpty() ? 'Beres' : $todos->count() . ' hal' }}</span>
-              <a href="{{ route('dashboard', ['tab' => 'activities', 'view' => 'todos']) }}" class="db-btn db-btn--ghost db-btn--sm">Semua &rarr;</a>
+              <a href="{{ route('dashboard', ['tab' => 'activities', 'view' => 'todos']) }}" class="db-btn db-btn--ghost db-btn--sm"><span>Semua</span><x-ui.icon name="chevron-right" size="14" class="db-link-chev" /></a>
             </div>
           </div>
           <div>
@@ -101,7 +101,7 @@
                   <span>{{ $todo['text'] }}</span>
                 </span>
                 @if ($todo['tab'])
-                  <button type="button" class="db-btn db-btn--ghost db-btn--sm" onclick="switchTab('{{ $todo['tab'] }}', '{{ $todo['label'] }}')">Buka &rarr;</button>
+                  <button type="button" class="db-btn db-btn--ghost db-btn--sm" onclick="switchTab('{{ $todo['tab'] }}', '{{ $todo['label'] }}')">Buka</button>
                 @endif
               </div>
             @empty
@@ -159,7 +159,7 @@
                     class="db-btn db-btn--sm"
                   >{{ $lTypeLabel }}</button>
                 @elseif ($l->hasExternalUrl())
-                  <a href="{{ $l->external_url }}" target="_blank" rel="noopener noreferrer" class="db-btn db-btn--sm">{{ $lTypeLabel }} (Drive &nearr;)</a>
+                  <a href="{{ $l->external_url }}" target="_blank" rel="noopener noreferrer" class="db-btn db-btn--sm"><span>{{ $lTypeLabel }} (Drive)</span><x-ui.icon name="arrow-top-right-on-square" size="14" /></a>
                 @endif
               @endforeach
               @if (! $me->cv_file_path && $me->letters->isEmpty())
@@ -228,7 +228,7 @@
         <div class="db-card">
           <div class="db-card__head">
             <h2 class="db-card__title">Jejak Aktivitas Saya</h2>
-            <a href="{{ route('dashboard', ['tab' => 'activities', 'view' => 'history']) }}" class="db-btn db-btn--ghost db-btn--sm">Semua &rarr;</a>
+            <a href="{{ route('dashboard', ['tab' => 'activities', 'view' => 'history']) }}" class="db-btn db-btn--ghost db-btn--sm"><span>Semua</span><x-ui.icon name="chevron-right" size="14" class="db-link-chev" /></a>
           </div>
           <div>
             @forelse ($feed->take(5) as [$feedAt, $feedText])

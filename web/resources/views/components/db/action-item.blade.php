@@ -29,7 +29,7 @@
       <img class="db-action-item__img" src="{{ $img }}" alt="" aria-hidden="true">
     @elseif ($icon)
       <span class="db-action-item__icon" aria-hidden="true">
-        @svg('heroicon-o-' . $icon, 'ic ic-svg ic-16', ['aria-hidden' => 'true'])
+        <x-ui.icon :name="$icon" size="16" />
       </span>
     @endif
     <span class="db-action-item__body">
@@ -52,7 +52,7 @@
       <img class="db-action-item__img" src="{{ $img }}" alt="" aria-hidden="true">
     @elseif ($icon)
       <span class="db-action-item__icon" aria-hidden="true">
-        @svg('heroicon-o-' . $icon, 'ic ic-svg ic-16', ['aria-hidden' => 'true'])
+        <x-ui.icon :name="$icon" size="16" />
       </span>
     @endif
     <span class="db-action-item__body">
