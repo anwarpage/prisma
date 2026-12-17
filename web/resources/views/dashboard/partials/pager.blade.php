@@ -2,6 +2,13 @@
   @php
     $cur = $paginator->currentPage();
     $last = $paginator->lastPage();
+    $currentPerPage = (int) $paginator->perPage();
+    $perPageOptions = $perPageOptions ?? [12, 24, 48, 96];
+    if (! in_array($currentPerPage, $perPageOptions, true)) {
+        $perPageOptions[] = $currentPerPage;
+        sort($perPageOptions);
+    }
+
     // Tampilkan halaman pertama, terakhir, dan cur ± 1 dengan elipsis jika lompat
     $pages = [];
     for ($p = 1; $p <= $last; $p++) {
@@ -13,10 +20,27 @@
         }
     }
   @endphp
-  <nav aria-label="Navigasi halaman" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-top:1px solid var(--u-line-soft);background:var(--u-fill);font-size:12.5px;color:var(--u-muted);">
-    <span style="font-variant-numeric:tabular-nums;">
-      Menampilkan {{ $paginator->firstItem() }}–{{ $paginator->lastItem() }} dari {{ $paginator->total() }} data
-    </span>
+  <nav aria-label="Navigasi halaman" class="db-pager">
+    <div class="db-pager__meta">
+      <span style="font-variant-numeric:tabular-nums;">
+        Menampilkan {{ $paginator->firstItem() }}–{{ $paginator->lastItem() }} dari {{ $paginator->total() }} data
+      </span>
+
+      <div class="db-pager__size">
+        <span>Tampilkan</span>
+        <select
+          class="db-select db-pager__select"
+          style="width:auto;min-width:66px;height:28px;font-size:12px;"
+          aria-label="Jumlah data per halaman"
+          onchange="window.changeDashboardPerPage ? window.changeDashboardPerPage(this.value) : (function(v){var u=new window.URL(window.location.href);u.searchParams.set('per_page',v);u.searchParams.delete('page');window.location.href=u.toString();})(this.value)"
+        >
+          @foreach ($perPageOptions as $opt)
+            <option value="{{ $opt }}" @selected($currentPerPage === (int) $opt)>{{ $opt }}</option>
+          @endforeach
+        </select>
+      </div>
+    </div>
+
     @if ($paginator->hasPages())
       <div style="display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px;">
         @if ($paginator->onFirstPage())

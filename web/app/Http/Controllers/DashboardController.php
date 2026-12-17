@@ -48,6 +48,9 @@ class DashboardController extends Controller
 
         $base = $this->buildBaseContext($user, $request, $activeTab, $showProjects, $isPartial);
         $mentorId = $user->isMentor() ? ($user->mentorProfile?->id ?? 0) : null;
+        $allowedPerPage = [12, 24, 48, 96];
+        $requestedPerPage = $request->integer('per_page');
+        $perPage = in_array($requestedPerPage, $allowedPerPage, true) ? $requestedPerPage : 12;
 
         // Tab Data Peserta (Pembimbing hanya melihat peserta yang sedang atau pernah ia bimbing)
         $internGroup = in_array($request->query('filter_group'), ['alumni', 'all'], true) ? $request->query('filter_group') : 'active';
@@ -82,10 +85,10 @@ class DashboardController extends Controller
                 $internsQuery->where(fn ($q) => $q->where('status', '!=', 'ACTIVE')->orWhereDate('end_date', '<', today()));
             }
 
-            $interns = $internsQuery->paginate(10)->withQueryString();
+            $interns = $internsQuery->paginate($perPage)->withQueryString();
         }
 
-        $needsMasterData = in_array($activeTab, ['interns', 'institutions', 'archives'], true) || $user->needsOnboarding();
+        $needsMasterData = in_array($activeTab, ['interns', 'archives'], true) || $user->needsOnboarding();
         $institutions = $needsMasterData
             ? Institution::withCount([
                 'interns',
@@ -93,7 +96,7 @@ class DashboardController extends Controller
             ])->orderByDesc('interns_count')->get()
             : collect();
 
-        $majors = ($activeTab === 'institutions' || $user->needsOnboarding())
+        $majors = $user->needsOnboarding()
             ? Major::withCount([
                 'interns',
                 'interns as active_interns_count' => fn ($q) => $q->activeNow(),
@@ -154,7 +157,7 @@ class DashboardController extends Controller
                             ->when($user->isIntern(), fn ($iq) => $iq->where('user_id', $user->id))
                             ->when($user->isMentor(), fn ($iq) => $iq->accessibleToMentor($mentorId))
                             ->with('user'),
-                    ])->withCount('interns')->orderByDesc('letter_date')->paginate(12)->withQueryString();
+                    ])->withCount('interns')->orderByDesc('letter_date')->paginate($perPage)->withQueryString();
             }
         }
 
@@ -203,7 +206,7 @@ class DashboardController extends Controller
                     'histories.actor:id,name',
                 ])
                 ->latest('updated_at')
-                ->paginate(12)
+                ->paginate($perPage)
                 ->withQueryString();
         }
 
@@ -271,7 +274,7 @@ class DashboardController extends Controller
                 ->with(['intern.user:id,name', 'intern.institution:id,canonical_name', 'intern.mentor:id,bps_division', 'reviewer:id,name'])
                 ->orderByDesc('log_date')
                 ->orderByDesc('id')
-                ->paginate(20)
+                ->paginate($perPage)
                 ->withQueryString();
 
             if ($user->isIntern() && $user->internProfile) {
@@ -329,7 +332,7 @@ class DashboardController extends Controller
                 ->with(['actor:id,name,role', 'intern.user:id,name', 'mentor.user:id,name'])
                 ->orderByDesc('created_at')
                 ->orderByDesc('id')
-                ->paginate(20)
+                ->paginate($perPage)
                 ->withQueryString();
         }
 
@@ -379,7 +382,7 @@ class DashboardController extends Controller
             $visibleMentorFeedbacks = $allFeedbacks;
             $unlockedMentorFeedbacks = $allFeedbacks->filter(fn (MentorFeedback $f) => $f->isUnlockedFor($user))->values();
 
-            $visibleMonthlyEvaluations = MonthlyEvaluation::visibleTo($user)->paginate(10)->withQueryString();
+            $visibleMonthlyEvaluations = MonthlyEvaluation::visibleTo($user)->paginate($perPage)->withQueryString();
             $globalAspects = EvaluationAspect::global()->ordered()->get();
 
             if ($user->isMentor() && $user->mentorProfile) {
@@ -432,7 +435,7 @@ class DashboardController extends Controller
             $accounts = User::with(['mentorProfile', 'internProfile.institution'])
                 ->orderBy('role')
                 ->orderBy('name')
-                ->paginate(15)
+                ->paginate($perPage)
                 ->withQueryString();
         }
 
@@ -691,6 +694,9 @@ class DashboardController extends Controller
         $officeActiveCount = InternProfile::activeNow()->count();
         $showMentorAlumni = $request->boolean('show_alumni');
         $mentorId = $user->isMentor() ? ($user->mentorProfile?->id ?? 0) : null;
+        $allowedPerPage = [12, 24, 48, 96];
+        $requestedPerPage = $request->integer('per_page');
+        $perPage = in_array($requestedPerPage, $allowedPerPage, true) ? $requestedPerPage : 12;
 
         $needsMentors = ! $isPartial
             || in_array($activeTab, ['overview', 'interns', 'mentors', 'projects', 'users', 'intern-detail'], true);

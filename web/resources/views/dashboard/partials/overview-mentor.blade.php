@@ -93,7 +93,7 @@
                 <td>
                   <div style="display:flex;align-items:center;gap:10px;min-width:0;">
                     @if ($mi->photo_url)
-                      <img src="{{ $mi->photo_url }}" alt="{{ $mi->user->name }}" onclick="openPhotoLightbox(this.src, this.alt)" style="width:34px;height:34px;border-radius:8px;object-fit:cover;border:1px solid var(--u-line);cursor:zoom-in;flex-shrink:0;">
+                      <img src="{{ $mi->photo_url }}" alt="{{ $mi->user->name }}" onclick="openPhotoLightbox(this.src, this.alt)" style="width:36px;height:40px;border-radius:8px;object-fit:cover;object-position:50% 18%;border:1px solid var(--u-line);cursor:zoom-in;flex-shrink:0;">
                     @else
                       <span class="ui-avatar" style="width:34px;height:34px;font-size:12px;border-radius:8px;flex-shrink:0;">{{ $miInitials }}</span>
                     @endif

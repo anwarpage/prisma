@@ -41,10 +41,6 @@
   <section data-tab-panel="intern-detail">
     @include('dashboard.partials.tab-intern-detail')
   </section>
-@elseif ($activeTab === 'institutions' && ($user->isSuperAdmin() || $user->isMentor()))
-  <section data-tab-panel="institutions">
-    @include('dashboard.partials.tab-institutions')
-  </section>
 @elseif ($activeTab === 'mentors' && ($user->isSuperAdmin() || $user->isMentor()))
   <section data-tab-panel="mentors">
     @include('dashboard.partials.tab-mentors')

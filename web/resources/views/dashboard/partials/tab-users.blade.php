@@ -58,7 +58,7 @@
               <td>
                 <div style="display:flex;align-items:center;gap:10px;">
                   @if ($accPhoto)
-                    <img src="{{ $accPhoto }}" alt="{{ $acc->name }}" onclick="openPhotoLightbox(this.src, this.alt)" title="Klik untuk memperbesar" style="width:40px;height:40px;border-radius:10px;object-fit:cover;border:1px solid var(--u-line);cursor:zoom-in;flex-shrink:0;">
+                    <img src="{{ $accPhoto }}" alt="{{ $acc->name }}" onclick="openPhotoLightbox(this.src, this.alt)" title="Klik untuk memperbesar" style="width:40px;height:40px;border-radius:10px;object-fit:cover;object-position:50% 18%;border:1px solid var(--u-line);cursor:zoom-in;flex-shrink:0;">
                   @else
                     <span class="ui-avatar" style="width:40px;height:40px;font-size:12px;border-radius:10px;flex-shrink:0;">{{ $accInitials }}</span>
                   @endif

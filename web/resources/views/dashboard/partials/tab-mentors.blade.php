@@ -188,7 +188,7 @@
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;border:1px solid var(--u-line-soft);background:var(--u-fill);">
                     <div style="display:flex;align-items:center;gap:9px;min-width:0;">
                       @if ($member->photo_url)
-                        <img src="{{ $member->photo_url }}" alt="{{ $member->user->name }}" onclick="openPhotoLightbox(this.src, this.alt)" title="Klik untuk memperbesar" style="width:38px;height:38px;border-radius:9px;object-fit:cover;border:1px solid var(--u-line);cursor:zoom-in;flex-shrink:0;">
+                        <img src="{{ $member->photo_url }}" alt="{{ $member->user->name }}" onclick="openPhotoLightbox(this.src, this.alt)" title="Klik untuk memperbesar" style="width:38px;height:42px;border-radius:9px;object-fit:cover;object-position:50% 18%;border:1px solid var(--u-line);cursor:zoom-in;flex-shrink:0;">
                       @else
                         <span class="ui-avatar" style="width:38px;height:38px;font-size:12px;border-radius:9px;flex-shrink:0;">{{ $memInitials }}</span>
                       @endif

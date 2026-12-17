@@ -29,9 +29,9 @@ class DashboardNavigationTest extends TestCase
         $this->assertSame(['utama', 'magang'], array_column($internWithoutProjects, 'key'));
         $this->assertSame(['logbooks', 'reviews', 'archives'], array_column($internWithoutProjects[1]['items'], 'id'));
 
-        // Sub-tabs inside Data Peserta (only Peserta & Kampus & Jurusan; Pengguna stays standalone)
-        $this->assertSame(['interns', 'institutions'], array_column(DashboardNavigation::internsSubTabsFor('SUPER_ADMIN'), 'id'));
-        $this->assertSame(['interns', 'institutions'], array_column(DashboardNavigation::internsSubTabsFor('MENTOR'), 'id'));
+        // Sub-tabs inside Data Peserta removed (Kampus & Jurusan dihapus)
+        $this->assertSame([], DashboardNavigation::internsSubTabsFor('SUPER_ADMIN'));
+        $this->assertSame([], DashboardNavigation::internsSubTabsFor('MENTOR'));
         $this->assertSame([], DashboardNavigation::internsSubTabsFor('INTERN'));
 
         // Unknown role falls back safely to INTERN privileges
@@ -41,11 +41,11 @@ class DashboardNavigationTest extends TestCase
     public function test_allowed_tabs_respect_role_and_project_flag(): void
     {
         $this->assertSame(
-            ['overview', 'interns', 'logbooks', 'mentors', 'projects', 'reviews', 'archives', 'users', 'activities', 'institutions', 'profile', 'settings'],
+            ['overview', 'interns', 'logbooks', 'mentors', 'projects', 'reviews', 'archives', 'users', 'activities', 'profile', 'settings'],
             DashboardNavigation::allowedTabsFor('SUPER_ADMIN', true)
         );
         $this->assertSame(
-            ['overview', 'interns', 'logbooks', 'mentors', 'projects', 'reviews', 'archives', 'activities', 'institutions', 'profile', 'settings'],
+            ['overview', 'interns', 'logbooks', 'mentors', 'projects', 'reviews', 'archives', 'activities', 'profile', 'settings'],
             DashboardNavigation::allowedTabsFor('MENTOR', true)
         );
         $this->assertSame(
@@ -66,7 +66,7 @@ class DashboardNavigationTest extends TestCase
         $this->assertSame(['group' => 'Utama', 'title' => 'Aktivitas'], $meta['activities']);
         $this->assertSame(['group' => 'Magang', 'title' => 'Data Mentor'], $meta['mentors']);
         $this->assertSame(['group' => 'Data Peserta', 'title' => 'Kaspul Anwar'], $meta['intern-detail']);
-        $this->assertSame(['group' => 'Data Peserta', 'title' => 'Kampus & Jurusan'], $meta['institutions']);
+        $this->assertArrayNotHasKey('institutions', $meta);
         $this->assertSame(['group' => 'Administrasi', 'title' => 'Pengguna'], $meta['users']);
         $this->assertSame(['group' => 'Akun', 'title' => 'Akun Saya'], $meta['profile']);
         $this->assertSame(['group' => 'Akun', 'title' => 'Pengaturan'], $meta['settings']);

@@ -674,7 +674,7 @@ class PrismaDashboardAndRbacTest extends TestCase
             ->assertSee('function schedulePrefetch(', false);
 
         // Partial navigation returns only fragment slots (no full HTML document shell)
-        foreach (['overview', 'interns', 'archives', 'projects', 'institutions', 'users', 'mentors', 'reviews', 'settings'] as $tab) {
+        foreach (['overview', 'interns', 'archives', 'projects', 'users', 'mentors', 'reviews', 'settings'] as $tab) {
             $res = $this->actingAs($admin)
                 ->withHeader('X-Prisma-Partial', '1')
                 ->get('/dashboard?tab=' . $tab);
@@ -769,5 +769,31 @@ class PrismaDashboardAndRbacTest extends TestCase
             ->assertOk()
             ->assertSee('Periode belum ditetapkan')
             ->assertDontSee("'CV — Syafi'i", false);
+    }
+
+    public function test_per_page_whitelist_grid_view_and_removed_institutions_tab(): void
+    {
+        $admin = User::where('email', 'kepala.banjar@bps.go.id')->firstOrFail();
+
+        // Tab institutions sudah dihapus dan jatuh kembali ke overview dengan aman
+        $this->actingAs($admin)
+            ->withHeader('X-Prisma-Partial', '1')
+            ->get('/dashboard?tab=institutions')
+            ->assertOk()
+            ->assertSee('data-tab="overview"', false);
+
+        // per_page valid (24) dan mode Grid dirender di tab interns
+        $this->actingAs($admin)
+            ->get('/dashboard?tab=interns&filter_group=all&per_page=24')
+            ->assertOk()
+            ->assertSee('id="internsGridView"', false)
+            ->assertSee('window.changeDashboardPerPage', false)
+            ->assertSee('<option value="24" selected>24</option>', false);
+
+        // per_page tidak valid (99999) jatuh kembali ke default 12
+        $this->actingAs($admin)
+            ->get('/dashboard?tab=interns&filter_group=all&per_page=99999')
+            ->assertOk()
+            ->assertSee('<option value="12" selected>12</option>', false);
     }
 }

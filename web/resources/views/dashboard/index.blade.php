@@ -784,6 +784,8 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
           applyProjectFilters();
         } else if (targetTab === 'archives' && typeof applyArchiveFilters === 'function') {
           applyArchiveFilters();
+        } else if (targetTab === 'interns' && typeof applyInternFilters === 'function') {
+          applyInternFilters();
         } else {
           filterTabRows(targetTab, input.value);
         }
@@ -1267,6 +1269,8 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     } else if (resolvedTab === 'projects' && typeof window.setProjectView === 'function') {
       const defaultProjView = document.documentElement.dataset.role === 'INTERN' ? 'grid' : 'list';
       window.setProjectView(localStorage.getItem('prisma_projects_view') || defaultProjView);
+    } else if (resolvedTab === 'interns' && typeof window.setInternView === 'function') {
+      window.setInternView(localStorage.getItem('prisma_interns_view') || 'list');
     }
 
     const urlHasQ = new URL(urlKey, window.location.origin).searchParams.has('q');
@@ -1490,6 +1494,18 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
 
     navigateDashboard(targetUrl, { targetTab: tabId, targetLabel: label || null });
   }
+
+  function changeDashboardPerPage(perPageValue) {
+    const u = new window.URL(window.location.href);
+    u.searchParams.set('per_page', String(perPageValue));
+    u.searchParams.delete('page');
+    if (typeof navigateDashboard === 'function') {
+      navigateDashboard(u.toString());
+    } else {
+      window.location.href = u.toString();
+    }
+  }
+  window.changeDashboardPerPage = changeDashboardPerPage;
 
   // Intent Prefetch on Hover / Focus (sidebar nav + internal dashboard links)
   let hoverPrefetchTimer = null;

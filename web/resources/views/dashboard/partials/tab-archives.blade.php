@@ -389,7 +389,9 @@
       const url = new URL(@json(route('dashboard')), window.location.origin);
       url.searchParams.set('tab', 'archives');
       const activeType = new URLSearchParams(window.location.search).get('filter_type') || '';
+      const activePerPage = new URLSearchParams(window.location.search).get('per_page') || '';
       if (activeType) url.searchParams.set('filter_type', activeType);
+      if (activePerPage) url.searchParams.set('per_page', activePerPage);
       const mode = document.getElementById('archiveModeFilter')?.value || '';
       const inst = document.getElementById('archiveInstFilter')?.value || '';
       const yr = document.getElementById('archiveYearFilter')?.value || '';

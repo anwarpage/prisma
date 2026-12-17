@@ -57,43 +57,76 @@
   </div>
 
   <!-- Profile Hero Card -->
-  <div class="db-card">
+  <div class="db-card db-detail-card">
     <div class="db-detail-hero">
       <div class="db-detail-hero__who">
         @if ($di->photo_url)
-          <img src="{{ $di->photo_url }}" alt="{{ $di->user->name }}" onclick="openPhotoLightbox(this.src, this.alt)" title="Klik untuk memperbesar" style="width:76px;height:76px;border-radius:14px;object-fit:cover;border:1px solid var(--u-line);cursor:zoom-in;flex-shrink:0;">
+          <button
+            type="button"
+            class="db-detail-photo"
+            onclick="const img=this.querySelector('img');if(img)openPhotoLightbox(img.src,img.alt)"
+            title="Klik untuk memperbesar foto"
+            aria-label="Perbesar foto {{ $di->user->name }}"
+          >
+            <img src="{{ $di->photo_url }}" alt="{{ $di->user->name }}">
+            <span class="db-detail-photo__zoom" aria-hidden="true">
+              <x-ui.icon name="search" size="13" />
+            </span>
+          </button>
         @else
-          <span class="ui-avatar" style="width:76px;height:76px;font-size:22px;border-radius:14px;flex-shrink:0;">{{ $diInitials }}</span>
+          <div class="db-detail-photo db-detail-photo--empty" aria-hidden="true">
+            <span class="db-detail-photo__fallback">{{ $diInitials }}</span>
+          </div>
         @endif
 
-        <div style="min-width:0;display:grid;gap:6px;">
-          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-            <h1 style="margin:0;font-size:20px;line-height:1.25;color:var(--p-heading);">{{ $di->user->name }}</h1>
+        <div class="db-detail-identity">
+          <div class="db-detail-identity__top">
+            <h1 class="db-detail-identity__name">{{ $di->user->name }}</h1>
             <span class="ui-chip {{ $diStageTone }}"><span class="ui-dot"></span>{{ \App\Models\InternProfile::STAGES[$di->stage] }}</span>
-            <span class="ui-chip {{ $di->admission_track === 'MAGANGHUB_KEMNAKER' ? 'ui-chip--orange' : 'ui-chip--green' }}">
-              {{ $di->track_label }}
-            </span>
           </div>
-          <div style="font-size:13px;color:var(--u-muted);display:flex;flex-wrap:wrap;gap:4px 12px;">
-            <span style="font-family:var(--font-mono);">{{ $di->nim_nisn ?: 'NIM belum diisi' }}</span>
-            <span>·</span>
-            <span>{{ $di->institution?->canonical_name ?? 'Institusi belum diisi' }}{{ $di->major ? ' — ' . $di->major->canonical_name : '' }}</span>
+
+          <div class="db-detail-identity__org">
+            {{ $di->institution?->canonical_name ?? 'Institusi belum diisi' }}@if ($di->major)<span class="db-detail-identity__sep">·</span><span>{{ $di->major->canonical_name }}</span>@endif
           </div>
-          <div style="font-size:12.5px;color:var(--u-muted);display:flex;flex-wrap:wrap;gap:4px 14px;font-variant-numeric:tabular-nums;">
-            <span>Pembimbing: <strong style="color:var(--u-ink);font-weight:500;">{{ $di->mentor?->user?->name ?? 'Belum ditetapkan' }}</strong>{{ $di->mentor?->bps_division ? ' (Fungsi ' . $di->mentor->bps_division . ')' : '' }}</span>
-            <span>·</span>
-            <span>Periode: {{ $di->start_date?->format('d M Y') ?? '-' }} – {{ $di->end_date?->format('d M Y') ?? '-' }}{{ $di->duration_days ? ' (' . $di->duration_days . ' hari)' : '' }}</span>
-          </div>
+
+          <dl class="db-detail-meta-grid">
+            <div>
+              <dt>NIM / NISN</dt>
+              <dd style="font-family:var(--font-mono);">{{ $di->nim_nisn ?: 'Belum diisi' }}</dd>
+            </div>
+            <div>
+              <dt>Program</dt>
+              <dd>{{ $di->track_label }}</dd>
+            </div>
+            <div>
+              <dt>Pembimbing BPS</dt>
+              <dd>
+                {{ $di->mentor?->user?->name ?? 'Belum ditetapkan' }}
+                @if ($di->mentor?->bps_division)
+                  <span style="color:var(--u-muted);font-weight:400;">({{ $di->mentor->bps_division }})</span>
+                @endif
+              </dd>
+            </div>
+            <div>
+              <dt>Periode Magang</dt>
+              <dd style="font-variant-numeric:tabular-nums;">
+                {{ $di->start_date?->format('d M Y') ?? '-' }} – {{ $di->end_date?->format('d M Y') ?? '-' }}
+                @if ($di->duration_days)
+                  <span style="color:var(--u-muted);font-weight:400;">({{ $di->duration_days }} hari)</span>
+                @endif
+              </dd>
+            </div>
+          </dl>
         </div>
       </div>
 
       @if ($canViewEvaluations)
-        <div class="db-detail-hero__kpis">
+        <div class="db-detail-hero__kpis" aria-label="Ringkasan evaluasi peserta">
           <div class="db-detail-kpi">
             <span>Indeks Evaluasi</span>
             <strong>
               @if ($diAvg !== null)
-                {{ number_format($diAvg, 2) }} <small style="font-size:12px;font-weight:500;color:var(--u-muted);">({{ $diGrade }})</small>
+                {{ number_format($diAvg, 2) }} <small>({{ $diGrade }})</small>
               @else
                 –
               @endif
@@ -101,7 +134,7 @@
           </div>
           <div class="db-detail-kpi">
             <span>Evaluasi Bulanan</span>
-            <strong>{{ $detailEvalSummary['completed'] }} / {{ $detailEvalSummary['total'] }} <small style="font-size:12px;font-weight:500;color:var(--u-muted);">bulan</small></strong>
+            <strong>{{ $detailEvalSummary['completed'] }}<small>/{{ $detailEvalSummary['total'] }} bln</small></strong>
           </div>
           @if ($canViewFeedback)
             <div class="db-detail-kpi">
@@ -113,34 +146,37 @@
       @endif
     </div>
 
-    <!-- Section Sub-Tabs -->
-    <div style="padding:10px 20px;border-top:1px solid var(--u-line-soft);background:var(--u-fill);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
-      <nav aria-label="Bagian detail peserta" class="db-seg-nav">
-        <a href="{{ route('dashboard.interns.show', ['intern' => $di, 'section' => 'profile']) }}" class="{{ $detailSection === 'profile' ? 'is-active' : '' }}">
-          Profil &amp; Berkas
+    <!-- Underline Section Tabs -->
+    <div class="db-detail-tabs-wrap">
+      <nav aria-label="Bagian detail peserta" class="db-detail-tabs">
+        <a href="{{ route('dashboard.interns.show', ['intern' => $di, 'section' => 'profile']) }}" class="{{ $detailSection === 'profile' ? 'is-active' : '' }}" @if ($detailSection === 'profile') aria-current="page" @endif>
+          <span>Profil &amp; Berkas</span>
         </a>
-        <a href="{{ route('dashboard.interns.show', ['intern' => $di, 'section' => 'logbooks']) }}" class="{{ $detailSection === 'logbooks' ? 'is-active' : '' }}">
-          Absen &amp; Logbook ({{ $detailLogbookTotalCount ?? 0 }})
+        <a href="{{ route('dashboard.interns.show', ['intern' => $di, 'section' => 'logbooks']) }}" class="{{ $detailSection === 'logbooks' ? 'is-active' : '' }}" @if ($detailSection === 'logbooks') aria-current="page" @endif>
+          <span>Absen &amp; Logbook</span>
+          <span class="db-detail-tabs__count">{{ $detailLogbookTotalCount ?? 0 }}</span>
         </a>
         @if ($canViewEvaluations)
-          <a href="{{ route('dashboard.interns.show', ['intern' => $di, 'section' => 'evaluations']) }}" class="{{ $detailSection === 'evaluations' ? 'is-active' : '' }}">
-            Evaluasi Bulanan ({{ $detailEvalSummary['completed'] }}/{{ $detailEvalSummary['total'] }})
+          <a href="{{ route('dashboard.interns.show', ['intern' => $di, 'section' => 'evaluations']) }}" class="{{ $detailSection === 'evaluations' ? 'is-active' : '' }}" @if ($detailSection === 'evaluations') aria-current="page" @endif>
+            <span>Evaluasi Bulanan</span>
+            <span class="db-detail-tabs__count">{{ $detailEvalSummary['completed'] }}/{{ $detailEvalSummary['total'] }}</span>
           </a>
         @endif
         @if ($di->has_project)
-          <a href="{{ route('dashboard.interns.show', ['intern' => $di, 'section' => 'projects']) }}" class="{{ $detailSection === 'projects' ? 'is-active' : '' }}">
-            Proyek Akhir ({{ $di->projects->count() }})
+          <a href="{{ route('dashboard.interns.show', ['intern' => $di, 'section' => 'projects']) }}" class="{{ $detailSection === 'projects' ? 'is-active' : '' }}" @if ($detailSection === 'projects') aria-current="page" @endif>
+            <span>Proyek Akhir</span>
+            <span class="db-detail-tabs__count">{{ $di->projects->count() }}</span>
           </a>
         @endif
         @if ($canViewFeedback)
-          <a href="{{ route('dashboard.interns.show', ['intern' => $di, 'section' => 'feedback']) }}" class="{{ $detailSection === 'feedback' ? 'is-active' : '' }}">
-            Umpan Balik Pembimbing
+          <a href="{{ route('dashboard.interns.show', ['intern' => $di, 'section' => 'feedback']) }}" class="{{ $detailSection === 'feedback' ? 'is-active' : '' }}" @if ($detailSection === 'feedback') aria-current="page" @endif>
+            <span>Umpan Balik Pembimbing</span>
           </a>
         @endif
       </nav>
 
       @if (! $canViewEvaluations)
-        <span style="font-size:12px;color:var(--u-muted);">Data evaluasi hanya dapat diakses oleh Super Admin, pembimbing terkait, dan peserta bersangkutan.</span>
+        <span style="font-size:12px;color:var(--u-muted);padding:10px 0;">Data evaluasi hanya dapat diakses oleh Super Admin, pembimbing terkait, dan peserta bersangkutan.</span>
       @endif
     </div>
   </div>
@@ -148,7 +184,7 @@
   <div data-prisma-swap="body" style="display:grid;gap:20px;">
   <!-- SECTION 1: PROFIL & BERKAS -->
   @if ($detailSection === 'profile')
-    <div class="db-grid-2" style="align-items:start;">
+    <div class="db-detail-profile-grid">
       <div class="db-card">
         <div class="db-card__head">
           <div>
@@ -156,61 +192,76 @@
             <div class="db-card__sub">Data diri, domisili, dan kontak darurat</div>
           </div>
           @if ($canEditIntern)
-            <button type="button" class="db-btn db-btn--sm" onclick="document.getElementById('detailEditBiodataCard').hidden = !document.getElementById('detailEditBiodataCard').hidden">
+            <button type="button" class="db-btn db-btn--sm" onclick="openModal('modalEditInternBiodata')">
               Edit Biodata
             </button>
           @endif
         </div>
-        <div class="db-card__body">
-          <dl class="db-kv">
-            <div>
-              <dt>Email Akun</dt>
-              <dd style="word-break:break-word;">{{ $di->user->email }}</dd>
-            </div>
-            <div>
-              <dt>No. WhatsApp / Telepon</dt>
-              <dd style="font-family:var(--font-mono);font-size:12.5px;">{{ $di->phone ?: '-' }}</dd>
-            </div>
-            <div>
-              <dt>Jenis Kelamin</dt>
-              <dd>{{ $di->gender === 'L' ? 'Laki-laki' : ($di->gender === 'P' ? 'Perempuan' : '-') }}</dd>
-            </div>
-            <div>
-              <dt>Semester / Kelas</dt>
-              <dd>{{ $di->semester ? 'Semester ' . $di->semester : '-' }}</dd>
-            </div>
-            <div>
-              <dt>Tempat &amp; Tanggal Lahir</dt>
-              <dd>
-                @php
-                  $birthParts = array_filter([$di->birth_place, $di->birth_date?->locale('id')->translatedFormat('d F Y')]);
-                @endphp
-                {{ $birthParts ? implode(', ', $birthParts) : '-' }}
-              </dd>
-            </div>
-            <div>
-              <dt>Alamat Domisili</dt>
-              <dd>{{ $di->address ?: '-' }}</dd>
-            </div>
-            <div>
-              <dt>Kontak Darurat (Orang Tua / Wali)</dt>
-              <dd>
-                {{ $di->emergency_contact_name ?: '-' }}
-                @if ($di->emergency_contact_phone)
-                  <div style="font-family:var(--font-mono);font-size:12px;color:var(--u-muted);">{{ $di->emergency_contact_phone }}</div>
-                @endif
-              </dd>
-            </div>
-            <div>
-              <dt>Dosen / Guru Pembimbing</dt>
-              <dd>
-                {{ $di->supervisor_name ?: '-' }}
-                @if ($di->supervisor_contact)
-                  <div style="font-size:12px;color:var(--u-muted);word-break:break-word;">{{ $di->supervisor_contact }}</div>
-                @endif
-              </dd>
-            </div>
-          </dl>
+        <div class="db-card__body" style="display:grid;gap:20px;">
+          <div class="db-detail-bio-group">
+            <div class="db-detail-bio-group__label">Kontak</div>
+            <dl class="db-kv">
+              <div>
+                <dt>Email Akun</dt>
+                <dd style="word-break:break-word;">{{ $di->user->email }}</dd>
+              </div>
+              <div>
+                <dt>No. WhatsApp / Telepon</dt>
+                <dd style="font-family:var(--font-mono);font-size:12.5px;">{{ $di->phone ?: '-' }}</dd>
+              </div>
+            </dl>
+          </div>
+
+          <div class="db-detail-bio-group">
+            <div class="db-detail-bio-group__label">Data Pribadi</div>
+            <dl class="db-kv">
+              <div>
+                <dt>Jenis Kelamin</dt>
+                <dd>{{ $di->gender === 'L' ? 'Laki-laki' : ($di->gender === 'P' ? 'Perempuan' : '-') }}</dd>
+              </div>
+              <div>
+                <dt>Semester / Kelas</dt>
+                <dd>{{ $di->semester ? 'Semester ' . $di->semester : '-' }}</dd>
+              </div>
+              <div>
+                <dt>Tempat &amp; Tanggal Lahir</dt>
+                <dd>
+                  @php
+                    $birthParts = array_filter([$di->birth_place, $di->birth_date?->locale('id')->translatedFormat('d F Y')]);
+                  @endphp
+                  {{ $birthParts ? implode(', ', $birthParts) : '-' }}
+                </dd>
+              </div>
+              <div>
+                <dt>Alamat Domisili</dt>
+                <dd>{{ $di->address ?: '-' }}</dd>
+              </div>
+            </dl>
+          </div>
+
+          <div class="db-detail-bio-group">
+            <div class="db-detail-bio-group__label">Akademik &amp; Kontak Darurat</div>
+            <dl class="db-kv">
+              <div>
+                <dt>Kontak Darurat (Orang Tua / Wali)</dt>
+                <dd>
+                  {{ $di->emergency_contact_name ?: '-' }}
+                  @if ($di->emergency_contact_phone)
+                    <div style="font-family:var(--font-mono);font-size:12px;color:var(--u-muted);margin-top:2px;">{{ $di->emergency_contact_phone }}</div>
+                  @endif
+                </dd>
+              </div>
+              <div>
+                <dt>Dosen / Guru Pembimbing</dt>
+                <dd>
+                  {{ $di->supervisor_name ?: '-' }}
+                  @if ($di->supervisor_contact)
+                    <div style="font-size:12px;color:var(--u-muted);word-break:break-word;margin-top:2px;">{{ $di->supervisor_contact }}</div>
+                  @endif
+                </dd>
+              </div>
+            </dl>
+          </div>
         </div>
       </div>
 
@@ -330,95 +381,99 @@
       </div>
     </div>
 
-    <!-- Form Edit Biodata (Collapsible) -->
+    <!-- Modal Edit Biodata -->
     @if ($canEditIntern)
-      <div class="db-card" id="detailEditBiodataCard" hidden>
-        <div class="db-card__head">
-          <div>
-            <h2 class="db-card__title">Edit Biodata Peserta</h2>
-            <div class="db-card__sub">Pembaruan tersimpan langsung ke profil {{ $di->user->name }}</div>
+      <div id="modalEditInternBiodata" class="db-modal" onclick="if(event.target===this)closeModal('modalEditInternBiodata')">
+        <div class="db-modal__panel" style="max-width:680px;">
+          <div class="db-card__head">
+            <div>
+              <h2 class="db-card__title">Edit Biodata Peserta</h2>
+              <div class="db-card__sub">Pembaruan tersimpan langsung ke profil {{ $di->user->name }}</div>
+            </div>
+            <button type="button" class="db-icon-btn" onclick="closeModal('modalEditInternBiodata')" aria-label="Tutup">
+              <x-ui.icon name="x" size="16" />
+            </button>
           </div>
-          <button type="button" class="db-btn db-btn--sm" onclick="document.getElementById('detailEditBiodataCard').hidden = true">Tutup</button>
-        </div>
-        <div class="db-card__body">
-          <form action="{{ route('dashboard.interns.metadata', $di) }}" method="POST" enctype="multipart/form-data" style="display:grid;gap:12px;">
-            @csrf
-            @method('PATCH')
-            <input type="hidden" name="redirect_to" value="intern-detail">
+          <div class="db-card__body">
+            <form action="{{ route('dashboard.interns.metadata', $di) }}" method="POST" enctype="multipart/form-data" style="display:grid;gap:12px;">
+              @csrf
+              @method('PATCH')
+              <input type="hidden" name="redirect_to" value="intern-detail">
 
-            <div class="db-grid-3">
-              <div class="db-field">
-                <label class="db-label">No. WhatsApp / Telepon</label>
-                <input type="tel" name="phone" value="{{ old('phone', $di->phone) }}" class="db-input">
+              <div class="db-grid-3">
+                <div class="db-field">
+                  <label class="db-label">No. WhatsApp / Telepon</label>
+                  <input type="tel" name="phone" value="{{ old('phone', $di->phone) }}" class="db-input">
+                </div>
+                <div class="db-field">
+                  <label class="db-label">Jenis Kelamin</label>
+                  <select name="gender" class="db-select">
+                    <option value="">-- Pilih --</option>
+                    <option value="L" @selected(old('gender', $di->gender) === 'L')>Laki-laki (L)</option>
+                    <option value="P" @selected(old('gender', $di->gender) === 'P')>Perempuan (P)</option>
+                  </select>
+                </div>
+                <div class="db-field">
+                  <label class="db-label">Semester / Kelas</label>
+                  <input type="number" name="semester" min="1" max="14" value="{{ old('semester', $di->semester) }}" class="db-input">
+                </div>
               </div>
-              <div class="db-field">
-                <label class="db-label">Jenis Kelamin</label>
-                <select name="gender" class="db-select">
-                  <option value="">-- Pilih --</option>
-                  <option value="L" @selected(old('gender', $di->gender) === 'L')>Laki-laki (L)</option>
-                  <option value="P" @selected(old('gender', $di->gender) === 'P')>Perempuan (P)</option>
-                </select>
-              </div>
-              <div class="db-field">
-                <label class="db-label">Semester / Kelas</label>
-                <input type="number" name="semester" min="1" max="14" value="{{ old('semester', $di->semester) }}" class="db-input">
-              </div>
-            </div>
 
-            <div class="db-grid-2">
-              <div class="db-field">
-                <label class="db-label">Tempat Lahir</label>
-                <input type="text" name="birth_place" maxlength="100" value="{{ old('birth_place', $di->birth_place) }}" class="db-input">
+              <div class="db-grid-2">
+                <div class="db-field">
+                  <label class="db-label">Tempat Lahir</label>
+                  <input type="text" name="birth_place" maxlength="100" value="{{ old('birth_place', $di->birth_place) }}" class="db-input">
+                </div>
+                <div class="db-field">
+                  <label class="db-label">Tanggal Lahir</label>
+                  <input type="date" name="birth_date" value="{{ old('birth_date', $di->birth_date?->toDateString()) }}" class="db-input">
+                </div>
               </div>
-              <div class="db-field">
-                <label class="db-label">Tanggal Lahir</label>
-                <input type="date" name="birth_date" value="{{ old('birth_date', $di->birth_date?->toDateString()) }}" class="db-input">
-              </div>
-            </div>
 
-            <div class="db-grid-2">
-              <div class="db-field">
-                <label class="db-label">Alamat Domisili</label>
-                <input type="text" name="address" maxlength="255" value="{{ old('address', $di->address) }}" class="db-input">
+              <div class="db-grid-2">
+                <div class="db-field">
+                  <label class="db-label">Alamat Domisili</label>
+                  <input type="text" name="address" maxlength="255" value="{{ old('address', $di->address) }}" class="db-input">
+                </div>
+                <div class="db-field">
+                  <label class="db-label">Perbarui Foto Profil (Maks 2MB)</label>
+                  <input type="file" name="photo_file" accept="image/*" class="db-input" style="padding-top:5px;font-size:12px;">
+                </div>
               </div>
-              <div class="db-field">
-                <label class="db-label">Perbarui Foto Profil (Maks 2MB)</label>
-                <input type="file" name="photo_file" accept="image/*" class="db-input" style="padding-top:5px;font-size:12px;">
-              </div>
-            </div>
 
-            <div class="db-grid-2">
-              <div class="db-field">
-                <label class="db-label">Kontak Darurat (Orang Tua / Wali)</label>
-                <input type="text" name="emergency_contact_name" maxlength="120" value="{{ old('emergency_contact_name', $di->emergency_contact_name) }}" class="db-input">
+              <div class="db-grid-2">
+                <div class="db-field">
+                  <label class="db-label">Kontak Darurat (Orang Tua / Wali)</label>
+                  <input type="text" name="emergency_contact_name" maxlength="120" value="{{ old('emergency_contact_name', $di->emergency_contact_name) }}" class="db-input">
+                </div>
+                <div class="db-field">
+                  <label class="db-label">No. Telepon Kontak Darurat</label>
+                  <input type="tel" name="emergency_contact_phone" maxlength="32" value="{{ old('emergency_contact_phone', $di->emergency_contact_phone) }}" class="db-input">
+                </div>
               </div>
-              <div class="db-field">
-                <label class="db-label">No. Telepon Kontak Darurat</label>
-                <input type="tel" name="emergency_contact_phone" maxlength="32" value="{{ old('emergency_contact_phone', $di->emergency_contact_phone) }}" class="db-input">
-              </div>
-            </div>
 
-            <div class="db-grid-2">
-              <div class="db-field">
-                <label class="db-label">Dosen / Guru Pembimbing</label>
-                <input type="text" name="supervisor_name" maxlength="120" value="{{ old('supervisor_name', $di->supervisor_name) }}" class="db-input">
+              <div class="db-grid-2">
+                <div class="db-field">
+                  <label class="db-label">Dosen / Guru Pembimbing</label>
+                  <input type="text" name="supervisor_name" maxlength="120" value="{{ old('supervisor_name', $di->supervisor_name) }}" class="db-input">
+                </div>
+                <div class="db-field">
+                  <label class="db-label">Kontak Dosen / Guru Pembimbing</label>
+                  <input type="text" name="supervisor_contact" maxlength="120" value="{{ old('supervisor_contact', $di->supervisor_contact) }}" class="db-input">
+                </div>
               </div>
+
               <div class="db-field">
-                <label class="db-label">Kontak Dosen / Guru Pembimbing</label>
-                <input type="text" name="supervisor_contact" maxlength="120" value="{{ old('supervisor_contact', $di->supervisor_contact) }}" class="db-input">
+                <label class="db-label">Ganti Berkas CV PDF (Opsional, Maks 5MB)</label>
+                <input type="file" name="cv_file" accept=".pdf,application/pdf" class="db-input" style="padding-top:5px;font-size:12px;">
               </div>
-            </div>
 
-            <div class="db-field">
-              <label class="db-label">Ganti Berkas CV PDF (Opsional, Maks 5MB)</label>
-              <input type="file" name="cv_file" accept=".pdf,application/pdf" class="db-input" style="padding-top:5px;font-size:12px;">
-            </div>
-
-            <div style="display:flex;justify-content:flex-end;gap:8px;">
-              <button type="button" class="db-btn" onclick="document.getElementById('detailEditBiodataCard').hidden = true">Batal</button>
-              <button type="submit" class="db-btn db-btn--primary">Simpan Perubahan</button>
-            </div>
-          </form>
+              <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:4px;">
+                <button type="button" class="db-btn" onclick="closeModal('modalEditInternBiodata')">Batal</button>
+                <button type="submit" class="db-btn db-btn--primary">Simpan Perubahan</button>
+              </div>
+            </form>
+          </div>
         </div>
       </div>
     @endif

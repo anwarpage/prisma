@@ -83,71 +83,6 @@
 </div>
 @endif
 
-@if (($user->isSuperAdmin() || $user->isMentor()) && $activeTab === 'institutions')
-<!-- MODAL: TAMBAH MASTER KAMPUS / JURUSAN -->
-<div id="modalAddMaster" class="db-modal" onclick="if(event.target===this)closeModal('modalAddMaster')">
-  <div class="db-modal__panel">
-    <div class="db-card__head">
-      <div>
-        <h3 class="db-card__title">Tambah Master Kampus / Jurusan</h3>
-        <div class="db-card__sub">Standarisasi nama kanonik di dalam database</div>
-      </div>
-      <button type="button" class="db-icon-btn" onclick="closeModal('modalAddMaster')" aria-label="Tutup">
-        <x-ui.icon name="x" size="16" />
-      </button>
-    </div>
-
-    <form action="{{ route('dashboard.master.store') }}" method="POST" class="db-card__body" style="display:grid;gap:14px;">
-      @csrf
-      <div class="db-field">
-        <label class="db-label">Jenis Master Data</label>
-        <select name="entity_type" id="masterEntityType" onchange="toggleMasterType(this.value)" class="db-select">
-          <option value="institution">Institusi / Kampus / Sekolah</option>
-          <option value="major">Program Studi / Jurusan</option>
-        </select>
-      </div>
-
-      <div class="db-field">
-        <label class="db-label">Nama Kanonik Resmi</label>
-        <input type="text" name="canonical_name" required placeholder="Contoh: Universitas Lambung Mangkurat" class="db-input">
-      </div>
-
-      <div class="db-field" id="fieldInstType">
-        <label class="db-label">Tipe Institusi</label>
-        <select name="type" class="db-select">
-          <option value="UNIVERSITAS">UNIVERSITAS</option>
-          <option value="POLITEKNIK">POLITEKNIK</option>
-          <option value="SEKOLAH_TINGGI">SEKOLAH_TINGGI</option>
-          <option value="SMK">SMK</option>
-        </select>
-      </div>
-
-      <div class="db-field" id="fieldMajorCat" style="display:none;">
-        <label class="db-label">Kategori Rumpun Keilmuan</label>
-        <select name="category" class="db-select">
-          <option value="IT">IT</option>
-          <option value="STATISTIKA">STATISTIKA</option>
-          <option value="EKONOMI">EKONOMI</option>
-          <option value="SOSIAL">SOSIAL</option>
-          <option value="ADMINISTRASI">ADMINISTRASI</option>
-          <option value="LAINNYA">LAINNYA</option>
-        </select>
-      </div>
-
-      <div class="db-field">
-        <label class="db-label">Daftar Singkatan / Alias (Pisahkan dengan koma)</label>
-        <input type="text" name="aliases_raw" placeholder="Contoh: ULM, Unlam" class="db-input">
-      </div>
-
-      <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:6px;">
-        <button type="button" class="db-btn" onclick="closeModal('modalAddMaster')">Batal</button>
-        <button type="submit" class="db-btn db-btn--primary">Simpan Master Data</button>
-      </div>
-    </form>
-  </div>
-</div>
-@endif
-
 @if (($user->isSuperAdmin() || $user->isIntern()) && $activeTab === 'archives')
 <!-- MODAL: UNGGAH / EDIT ARSIP SURAT HYBRID (PDF / GOOGLE DRIVE / KEDUANYA) -->
 <div id="modalAddLetter" class="db-modal" onclick="if(event.target===this)closeModal('modalAddLetter')">
@@ -682,13 +617,6 @@
 @endif
 
 <script>
-  function toggleMasterType(val) {
-    const instField = document.getElementById('fieldInstType');
-    const majorField = document.getElementById('fieldMajorCat');
-    if (instField) instField.style.display = val === 'institution' ? '' : 'none';
-    if (majorField) majorField.style.display = val === 'major' ? '' : 'none';
-  }
-
   function filterLetterInterns(q) {
     const needle = (q || '').trim().toLowerCase();
     document.querySelectorAll('#letterInternList [data-letter-intern]').forEach(function (el) {

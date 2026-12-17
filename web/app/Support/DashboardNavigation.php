@@ -58,7 +58,6 @@ final class DashboardNavigation
      */
     private const EXTRA_TABS = [
         ['id' => 'activities', 'label' => 'Aktivitas', 'group' => 'Utama', 'icon' => 'inbox', 'roles' => self::ALL_ROLES, 'search' => 'aktivitas utama notifikasi riwayat'],
-        ['id' => 'institutions', 'label' => 'Kampus & Jurusan', 'group' => 'Data Peserta', 'icon' => 'school', 'roles' => self::STAFF_ROLES, 'search' => 'kampus jurusan institusi data peserta master'],
         ['id' => 'profile', 'label' => 'Akun Saya', 'group' => 'Akun', 'icon' => 'circle-user', 'roles' => self::ALL_ROLES, 'search' => 'akun saya profil kata sandi'],
         ['id' => 'settings', 'label' => 'Pengaturan', 'group' => 'Akun', 'icon' => 'settings', 'roles' => self::ALL_ROLES, 'search' => 'pengaturan tema gelap terang font'],
     ];
@@ -68,7 +67,7 @@ final class DashboardNavigation
      *
      * @var list<string>
      */
-    public const INTERNS_SUB_TABS = ['interns', 'intern-detail', 'institutions'];
+    public const INTERNS_SUB_TABS = ['interns', 'intern-detail'];
 
     private static function normalizeRole(string $role): string
     {
@@ -115,20 +114,13 @@ final class DashboardNavigation
     }
 
     /**
-     * Sub-tab di dalam halaman Data Peserta (Peserta, Kampus & Jurusan) sesuai peran.
+     * Sub-tab di dalam halaman Data Peserta (kosong setelah Kampus & Jurusan dihapus).
      *
      * @return list<array{id: string, label: string, icon: string}>
      */
     public static function internsSubTabsFor(string $role): array
     {
-        if (! in_array(self::normalizeRole($role), self::STAFF_ROLES, true)) {
-            return [];
-        }
-
-        return [
-            ['id' => 'interns', 'label' => 'Peserta', 'icon' => 'users'],
-            ['id' => 'institutions', 'label' => 'Kampus & Jurusan', 'icon' => 'school'],
-        ];
+        return [];
     }
 
     /**
