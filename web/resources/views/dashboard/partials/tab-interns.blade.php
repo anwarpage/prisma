@@ -18,6 +18,8 @@
     @endif
   </div>
 
+  @include('dashboard.partials.interns-subnav')
+
   <!-- Single-Row Filter & Search Toolbar -->
   <div class="db-toolbar">
     <div class="db-toolbar__group">

@@ -663,8 +663,8 @@
   const smooth = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
 
   @php
-    $calJumpLeftSvg = svg('tabler-chevron-left', 'ic ic-svg ic-14', ['width' => 14, 'height' => 14, 'aria-hidden' => 'true'])->toHtml();
-    $calJumpRightSvg = svg('tabler-chevron-right', 'ic ic-svg ic-14', ['width' => 14, 'height' => 14, 'aria-hidden' => 'true'])->toHtml();
+    $calJumpLeftSvg = svg('lucide-chevron-left', 'ic ic-svg ic-14', ['width' => 14, 'height' => 14, 'aria-hidden' => 'true'])->toHtml();
+    $calJumpRightSvg = svg('lucide-chevron-right', 'ic ic-svg ic-14', ['width' => 14, 'height' => 14, 'aria-hidden' => 'true'])->toHtml();
   @endphp
   const calJumpLeftSvg = @json($calJumpLeftSvg);
   const calJumpRightSvg = @json($calJumpRightSvg);

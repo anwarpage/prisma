@@ -16,7 +16,7 @@
       <div class="il-rub"><span>Fasilitas</span><span class="il-skel" style="--w:62px"></span></div>
       <i class="il-badge il-badge--amber" style="justify-self:start">Belum dikirim</i>
     </div>
-    <span class="il-lock"><x-ui.icon name="lock-closed" size="18" /></span>
+    <span class="il-lock"><x-ui.icon name="lock" size="18" /></span>
   </div>
   <div class="il-foot" aria-hidden="true"><x-ui.icon name="shield-check" size="16" style="color:var(--bps-blue)" />Isi ulasan pasangan terbuka setelah kedua pihak mengirim.</div>
 </div>

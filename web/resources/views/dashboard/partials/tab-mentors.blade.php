@@ -126,7 +126,7 @@
 
             <x-db.action-menu :compact="true" :aria-label="'Aksi pembimbing ' . $m->user->name" width="252px">
               <x-db.action-item
-                icon="id"
+                icon="id-card"
                 label="Lihat Profil Pembimbing"
                 description="NIP, jabatan, kontak, dan keahlian"
                 onclick="openMentorDetailModal({{ Js::from($m->detailPayload()) }})"
@@ -145,7 +145,7 @@
                   <input type="hidden" name="redirect_tab" value="mentors">
                   <x-db.action-item
                     type="submit"
-                    icon="trash"
+                    icon="trash-2"
                     label="Hapus Pembimbing"
                     description="Peserta bimbingan otomatis dilepas"
                     :danger="true"

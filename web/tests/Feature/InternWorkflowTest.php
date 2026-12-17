@@ -93,7 +93,7 @@ class InternWorkflowTest extends TestCase
 
         // Admin menetapkan pembimbing secara manual (peserta sudah langsung aktif tanpa tahap verifikasi)
         $mentor = $this->u('andi.ipds@bps.go.id');
-        $this->actingAs($admin)->get('/dashboard')->assertSee('belum punya pembimbing')->assertSee('db-nav-item__badge', false);
+        $this->actingAs($admin)->get('/dashboard')->assertSee('belum punya pembimbing')->assertSee('db-top-icon-btn__dot', false);
         $this->actingAs($mentor)->patch(route('dashboard.interns.status', $p), ['status' => 'ACTIVE', 'mentor_id' => $mentor->mentorProfile->id])->assertForbidden();
         $this->actingAs($admin)->patch(route('dashboard.interns.status', $p), ['status' => 'ACTIVE', 'mentor_id' => $mentor->mentorProfile->id])->assertSessionHasNoErrors();
         $p->refresh();

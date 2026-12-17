@@ -3,7 +3,7 @@
   <div class="il-app__side" aria-hidden="true">
     <div class="il-app__brand"><img src="{{ asset('bps.avif') }}" alt=""><span><b>PRISMA</b><small>BPS Kab. Banjar</small></span></div>
     <span class="il-nav"><x-ui.icon name="layout-grid" size="16" />Ringkasan</span>
-    <span class="il-nav is-on"><x-ui.icon name="user" variant="solid" size="16" />Peserta<em>12</em></span>
+    <span class="il-nav is-on"><x-ui.icon name="user" size="16" />Peserta<em>12</em></span>
     <span class="il-nav"><x-ui.icon name="school" size="16" />Kampus &amp; jurusan</span>
     <span class="il-nav"><x-ui.icon name="archive" size="16" />Arsip surat<em>31</em></span>
     <span class="il-nav"><x-ui.icon name="folder" size="16" />Proyek</span>

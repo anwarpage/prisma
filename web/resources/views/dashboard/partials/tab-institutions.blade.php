@@ -13,6 +13,8 @@
     </div>
   </div>
 
+  @include('dashboard.partials.interns-subnav')
+
   <div class="db-grid-2">
     <!-- Master Institutions -->
     <div class="db-card">

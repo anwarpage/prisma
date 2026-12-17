@@ -10,24 +10,29 @@ class DashboardNavigationTest extends TestCase
     public function test_sidebar_groups_for_all_roles_and_project_visibility(): void
     {
         $adminGroups = DashboardNavigation::sidebarGroupsFor('SUPER_ADMIN', true);
-        $this->assertSame(['utama', 'magang', 'data-master'], array_column($adminGroups, 'key'));
-        $this->assertSame(['Utama', 'Magang', 'Data Master'], array_column($adminGroups, 'group'));
-        $this->assertSame(['overview', 'activities'], array_column($adminGroups[0]['items'], 'id'));
+        $this->assertSame(['utama', 'magang', 'administrasi'], array_column($adminGroups, 'key'));
+        $this->assertSame(['Utama', 'Magang', 'Administrasi'], array_column($adminGroups, 'group'));
+        $this->assertSame(['overview'], array_column($adminGroups[0]['items'], 'id'));
         $this->assertSame(['interns', 'logbooks', 'mentors', 'projects', 'reviews', 'archives'], array_column($adminGroups[1]['items'], 'id'));
-        $this->assertSame(['institutions', 'users'], array_column($adminGroups[2]['items'], 'id'));
+        $this->assertSame(['users'], array_column($adminGroups[2]['items'], 'id'));
 
         $mentorGroups = DashboardNavigation::sidebarGroupsFor('MENTOR', true);
-        $this->assertSame(['utama', 'magang', 'data-master'], array_column($mentorGroups, 'key'));
-        $this->assertSame(['institutions'], array_column($mentorGroups[2]['items'], 'id'));
+        $this->assertSame(['utama', 'magang'], array_column($mentorGroups, 'key'));
+        $this->assertSame(['interns', 'logbooks', 'mentors', 'projects', 'reviews', 'archives'], array_column($mentorGroups[1]['items'], 'id'));
 
         $internWithProjects = DashboardNavigation::sidebarGroupsFor('INTERN', true);
         $this->assertSame(['utama', 'magang'], array_column($internWithProjects, 'key'));
-        $this->assertSame(['overview', 'activities'], array_column($internWithProjects[0]['items'], 'id'));
+        $this->assertSame(['overview'], array_column($internWithProjects[0]['items'], 'id'));
         $this->assertSame(['logbooks', 'projects', 'reviews', 'archives'], array_column($internWithProjects[1]['items'], 'id'));
 
         $internWithoutProjects = DashboardNavigation::sidebarGroupsFor('INTERN', false);
         $this->assertSame(['utama', 'magang'], array_column($internWithoutProjects, 'key'));
         $this->assertSame(['logbooks', 'reviews', 'archives'], array_column($internWithoutProjects[1]['items'], 'id'));
+
+        // Sub-tabs inside Data Peserta (only Peserta & Kampus & Jurusan; Pengguna stays standalone)
+        $this->assertSame(['interns', 'institutions'], array_column(DashboardNavigation::internsSubTabsFor('SUPER_ADMIN'), 'id'));
+        $this->assertSame(['interns', 'institutions'], array_column(DashboardNavigation::internsSubTabsFor('MENTOR'), 'id'));
+        $this->assertSame([], DashboardNavigation::internsSubTabsFor('INTERN'));
 
         // Unknown role falls back safely to INTERN privileges
         $this->assertSame($internWithoutProjects, DashboardNavigation::sidebarGroupsFor('UNKNOWN_ROLE', false));
@@ -36,19 +41,19 @@ class DashboardNavigationTest extends TestCase
     public function test_allowed_tabs_respect_role_and_project_flag(): void
     {
         $this->assertSame(
-            ['overview', 'activities', 'interns', 'logbooks', 'mentors', 'projects', 'reviews', 'archives', 'institutions', 'users', 'profile', 'settings'],
+            ['overview', 'interns', 'logbooks', 'mentors', 'projects', 'reviews', 'archives', 'users', 'activities', 'institutions', 'profile', 'settings'],
             DashboardNavigation::allowedTabsFor('SUPER_ADMIN', true)
         );
         $this->assertSame(
-            ['overview', 'activities', 'interns', 'logbooks', 'mentors', 'projects', 'reviews', 'archives', 'institutions', 'profile', 'settings'],
+            ['overview', 'interns', 'logbooks', 'mentors', 'projects', 'reviews', 'archives', 'activities', 'institutions', 'profile', 'settings'],
             DashboardNavigation::allowedTabsFor('MENTOR', true)
         );
         $this->assertSame(
-            ['overview', 'activities', 'logbooks', 'projects', 'reviews', 'archives', 'profile', 'settings'],
+            ['overview', 'logbooks', 'projects', 'reviews', 'archives', 'activities', 'profile', 'settings'],
             DashboardNavigation::allowedTabsFor('INTERN', true)
         );
         $this->assertSame(
-            ['overview', 'activities', 'logbooks', 'reviews', 'archives', 'profile', 'settings'],
+            ['overview', 'logbooks', 'reviews', 'archives', 'activities', 'profile', 'settings'],
             DashboardNavigation::allowedTabsFor('INTERN', false)
         );
     }
@@ -61,6 +66,8 @@ class DashboardNavigationTest extends TestCase
         $this->assertSame(['group' => 'Utama', 'title' => 'Aktivitas'], $meta['activities']);
         $this->assertSame(['group' => 'Magang', 'title' => 'Data Mentor'], $meta['mentors']);
         $this->assertSame(['group' => 'Data Peserta', 'title' => 'Kaspul Anwar'], $meta['intern-detail']);
+        $this->assertSame(['group' => 'Data Peserta', 'title' => 'Kampus & Jurusan'], $meta['institutions']);
+        $this->assertSame(['group' => 'Administrasi', 'title' => 'Pengguna'], $meta['users']);
         $this->assertSame(['group' => 'Akun', 'title' => 'Akun Saya'], $meta['profile']);
         $this->assertSame(['group' => 'Akun', 'title' => 'Pengaturan'], $meta['settings']);
 
@@ -79,6 +86,9 @@ class DashboardNavigationTest extends TestCase
 
         $this->assertSame('Utama', $byTab['overview']['meta']);
         $this->assertStringContainsString('utama', $byTab['overview']['search']);
+        $this->assertSame('Logbook', $byTab['logbooks']['title']);
+        $this->assertStringContainsString('absen', $byTab['logbooks']['search']);
+        $this->assertStringContainsString('presensi', $byTab['logbooks']['search']);
         $this->assertSame('Utama', $byTab['activities']['meta']);
         $this->assertStringContainsString('utama', $byTab['activities']['search']);
         $this->assertArrayHasKey('profile', $byTab);

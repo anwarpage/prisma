@@ -98,7 +98,9 @@ class PrismaDashboardAndRbacTest extends TestCase
         $dash->assertSee('<sup class="db-logo__ver">v1.0</sup>', false);
         $dash->assertDontSee('db-acct-btn__name', false);
         $dash->assertDontSee('Selamat datang kembali');
-        $dash->assertSee('notifMenuBtn', false);
+        $dash->assertSee('activitiesTopBtn', false);
+        $dash->assertDontSee('notifMenuBtn', false);
+        $dash->assertDontSee('db-todo-pill', false);
         $dash->assertDontSee('db-nav-group__chev', false);
         $dash->assertSee('bps.avif', false);
         $this->get('/dashboard?tab=interns')->assertOk()->assertSee('data-tab-search="interns"', false);
@@ -491,26 +493,26 @@ class PrismaDashboardAndRbacTest extends TestCase
         $this->assertDatabaseMissing('internship_letters', ['id' => $accept->id]);
     }
 
-    public function test_dashboard_sidebar_uses_unified_tabler_icons_dual_state_and_clean_navigation_for_all_roles(): void
+    public function test_dashboard_sidebar_uses_unified_lucide_icons_single_layer_and_clean_navigation_for_all_roles(): void
     {
-        $layoutSidebarRect = 'd="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12"';
-        $layoutSidebarDivider = 'd="M9 4l0 16"';
-        $menu2Path = 'd="M4 6l16 0"';
+        $panelLeftRect = 'width="18" height="18" x="3" y="3" rx="2"';
+        $panelLeftDivider = 'd="M9 3v18"';
+        $menuPath = 'd="M4 5h16"';
         $oldHeroiconBars3Path = 'M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5';
         $oldIconsaxLeftPath = 'M7.97 22.75c-.41 0-.75-.34-.75-.75V2';
         $oldIconsaxRightPath = 'M14.97 22.75c-.41 0-.75-.34-.75-.75V2';
 
-        $mailOutlinePath = 'd="M3 7l9 6l9 -6"';
-        $mailFilledPath = 'd="M22 7.535v9.465a3 3 0 0 1 -2.824 2.995';
-        $clipboardCheckOutlinePath = 'd="M9 14l2 2l4 -4"';
-        $clipboardCheckFilledPath = 'd="M17.997 4.17a3 3 0 0 1 2.003 2.83v12';
-        $briefcaseOutlinePath = 'd="M3 9a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v9';
-        $schoolOutlinePath = 'd="M22 9l-10 -4l-10 4l10 4l10 -4v6"';
+        $archivePath = 'd="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"';
+        $fileCheckPath = 'd="m9 15 2 2 4-4"';
+        $folderUserPath = 'd="M10.254 20H4a2 2 0 0 1-2-2V5';
+        $shieldKeyholePath = 'd="M12 13v3"';
+        $inboxPath = 'points="22 12 16 12 14 15 10 15 8 12 2 12"';
+        $circleUserPath = 'd="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"';
 
         $roles = [
-            ['email' => 'kepala.banjar@bps.go.id', 'hasAdminMentorMenus' => true],
-            ['email' => 'andi.ipds@bps.go.id', 'hasAdminMentorMenus' => true],
-            ['email' => 'kaspul.anwar@mhs.ulm.ac.id', 'hasAdminMentorMenus' => false],
+            ['email' => 'kepala.banjar@bps.go.id', 'hasAdminMentorMenus' => true, 'isSuperAdmin' => true],
+            ['email' => 'andi.ipds@bps.go.id', 'hasAdminMentorMenus' => true, 'isSuperAdmin' => false],
+            ['email' => 'kaspul.anwar@mhs.ulm.ac.id', 'hasAdminMentorMenus' => false, 'isSuperAdmin' => false],
         ];
 
         foreach ($roles as $case) {
@@ -518,10 +520,10 @@ class PrismaDashboardAndRbacTest extends TestCase
             $res = $this->actingAs($user)->get('/dashboard');
 
             $res->assertOk();
-            $res->assertSee($layoutSidebarRect, false);
-            $res->assertSee($layoutSidebarDivider, false);
+            $res->assertSee($panelLeftRect, false);
+            $res->assertSee($panelLeftDivider, false);
             $res->assertSee('ic-18', false);
-            $res->assertSee($menu2Path, false);
+            $res->assertSee($menuPath, false);
             $res->assertDontSee($oldHeroiconBars3Path, false);
             $res->assertDontSee($oldIconsaxLeftPath, false);
             $res->assertDontSee($oldIconsaxRightPath, false);
@@ -529,13 +531,17 @@ class PrismaDashboardAndRbacTest extends TestCase
             $res->assertDontSee('window.innerWidth <= 960', false);
             $res->assertDontSee('window.innerWidth > 960', false);
 
-            // Dual-layer outline + filled sidebar icons
-            $res->assertSee('db-nav-icon__outline', false);
-            $res->assertSee('db-nav-icon__solid', false);
-            $res->assertSee($mailOutlinePath, false);
-            $res->assertSee($mailFilledPath, false);
-            $res->assertSee($clipboardCheckOutlinePath, false);
-            $res->assertSee($clipboardCheckFilledPath, false);
+            // Single-layer Lucide sidebar icons, no sidebar badges, Aktivitas in topbar
+            $res->assertSee('db-nav-icon__glyph', false);
+            $res->assertDontSee('db-nav-icon__outline', false);
+            $res->assertDontSee('db-nav-icon__solid', false);
+            $res->assertDontSee('db-nav-item__badge', false);
+            $res->assertDontSee('id="navGroup-data-master"', false);
+            $res->assertSee('class="db-top-icon-btn', false);
+            $res->assertSee($inboxPath, false);
+            $res->assertSee($circleUserPath, false);
+            $res->assertSee($archivePath, false);
+            $res->assertSee($fileCheckPath, false);
 
             // Tidak ada karakter panah mentah di HTML dashboard overview
             $res->assertDontSee('&rarr;', false);
@@ -544,13 +550,17 @@ class PrismaDashboardAndRbacTest extends TestCase
             $res->assertDontSee('&rsaquo;', false);
 
             if ($case['hasAdminMentorMenus']) {
-                $res->assertSee($briefcaseOutlinePath, false);
-                $res->assertSee($schoolOutlinePath, false);
-                $res->assertSee('id="navGroup-data-master">Data Master</div>', false);
+                $res->assertSee($folderUserPath, false);
             } else {
-                $res->assertDontSee($briefcaseOutlinePath, false);
-                $res->assertDontSee($schoolOutlinePath, false);
-                $res->assertDontSee('id="navGroup-data-master">Data Master</div>', false);
+                $res->assertDontSee($folderUserPath, false);
+            }
+
+            if ($case['isSuperAdmin']) {
+                $res->assertSee('id="navGroup-administrasi">Administrasi</div>', false);
+                $res->assertSee($shieldKeyholePath, false);
+            } else {
+                $res->assertDontSee('id="navGroup-administrasi"', false);
+                $res->assertDontSee($shieldKeyholePath, false);
             }
 
             // Label grup sidebar "Utama" & "Magang", aksesibilitas grup, serta breadcrumb "Utama / Ringkasan"

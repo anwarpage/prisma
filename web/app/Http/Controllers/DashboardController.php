@@ -861,9 +861,8 @@ class DashboardController extends Controller
         $navGroups = $isPartial ? [] : DashboardNavigation::sidebarGroupsFor($user->role, $showProjects);
         $cmdNavItems = $isPartial ? [] : DashboardNavigation::commandPaletteNavItemsFor($user->role, $showProjects);
 
-        // Todos & badges: dihitung saat full load, overview, atau halaman pusat aktivitas
+        // Todos: dihitung saat full load, overview, atau halaman pusat aktivitas
         $todos = collect();
-        $badges = collect();
         if (! $isPartial || in_array($activeTab, ['overview', 'activities'], true)) {
             $todos = $this->buildTodos(
                 $user,
@@ -872,10 +871,6 @@ class DashboardController extends Controller
                 $activeTab === 'overview' ? $summaryInterns : $mentorSupervised,
                 $evaluationSummaries
             );
-            $badges = $todos->groupBy('tab')->map(fn ($g) => $g->sum(fn ($t) => $t['n'] ?? 1));
-            if ($todos->isNotEmpty()) {
-                $badges->put('activities', $todos->count());
-            }
         }
 
         // Daftar cepat Command Palette (ketat per role & riwayat pembimbingan)
@@ -934,7 +929,6 @@ class DashboardController extends Controller
             'navGroups',
             'cmdNavItems',
             'todos',
-            'badges',
             'cmdInterns',
             'cmdProjects',
             'cmdLetters'

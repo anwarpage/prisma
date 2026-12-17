@@ -157,7 +157,7 @@
               <td>
                 <div style="display:flex;align-items:center;gap:10px;">
                   @if ($row['hasFile'])
-                    <x-ui.icon name="file-type-pdf" size="24" style="color:#dc2626;" />
+                    <x-ui.icon name="file-pdf-box" size="24" style="color:#dc2626;" />
                   @else
                     <span class="ui-avatar" style="width:26px;height:26px;border-radius:6px;font-size:10.5px;background:color-mix(in oklab, var(--p-accent) 14%, var(--p-surface));color:var(--p-accent);">GD</span>
                   @endif
@@ -218,7 +218,7 @@
                     @endif
                     @if ($row['canManage'])
                       <x-db.action-item
-                        icon="edit"
+                        icon="square-pen"
                         label="Edit Surat"
                         description="Ubah metadata, berkas PDF, atau tautan Drive"
                         onclick="openLetterFormModal({{ Js::from($row['payload']) }})"
@@ -229,7 +229,7 @@
                         @method('DELETE')
                         <x-db.action-item
                           type="submit"
-                          icon="trash"
+                          icon="trash-2"
                           label="Hapus Surat"
                           description="Hapus data surat dari daftar arsip"
                           :danger="true"
@@ -259,7 +259,7 @@
           <div class="db-item-card__top">
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               @if ($row['hasFile'])
-                <x-ui.icon name="file-type-pdf" size="24" style="color:#dc2626;" />
+                <x-ui.icon name="file-pdf-box" size="24" style="color:#dc2626;" />
               @endif
               <span class="ui-chip {{ $row['typeTone'] }}"><span class="ui-dot"></span>{{ $row['typeLabel'] }}</span>
               <span class="ui-chip {{ $row['storageTone'] }}" style="font-size:10.5px;">{{ $row['storageLabel'] }}</span>
@@ -320,7 +320,7 @@
               @endif
               @if ($row['canManage'])
                 <x-db.action-item
-                  icon="edit"
+                  icon="square-pen"
                   label="Edit Surat"
                   description="Ubah metadata, berkas PDF, atau tautan Drive"
                   onclick="openLetterFormModal({{ Js::from($row['payload']) }})"
@@ -331,7 +331,7 @@
                   @method('DELETE')
                   <x-db.action-item
                     type="submit"
-                    icon="trash"
+                    icon="trash-2"
                     label="Hapus Surat"
                     description="Hapus data surat dari daftar arsip"
                     :danger="true"

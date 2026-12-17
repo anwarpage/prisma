@@ -116,7 +116,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
             <img src="{{ asset('bps.avif') }}" alt="BPS">
           </span>
           <span class="db-brand-btn__expand" aria-hidden="true">
-            <x-ui.icon name="layout-sidebar" size="18" />
+            <x-ui.icon name="panel-left" size="18" />
           </span>
         </span>
         <span class="db-logo__text">
@@ -126,16 +126,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
 
       <!-- Single Sidebar Toggle Button -->
       <button type="button" class="db-collapse-btn" onclick="toggleSidebar()" title="Ciutkan sidebar" aria-label="Ciutkan sidebar">
-        <x-ui.icon name="layout-sidebar" size="18" />
-      </button>
-    </div>
-
-    <!-- Quick Jump / Global Search Trigger inside Sidebar -->
-    <div class="db-side__search">
-      <button type="button" class="db-cmd-trigger" onclick="openCommandPalette()" title="Cari cepat (Ctrl+K)" aria-label="Cari cepat atau lompat ke menu (Ctrl+K)">
-        <x-ui.icon name="search" size="16" />
-        <span class="db-cmd-trigger__text">Cari cepat...</span>
-        <span class="db-cmd-trigger__kbd">Ctrl K</span>
+        <x-ui.icon name="panel-left" size="18" />
       </button>
     </div>
 
@@ -146,7 +137,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
 
           <div class="db-nav-group__items">
             @foreach ($group['items'] as $item)
-              @php $isActive = $activeTab === $item['id'] || ($activeTab === 'intern-detail' && $item['id'] === 'interns'); @endphp
+              @php $isActive = $activeTab === $item['id'] || ($item['id'] === 'interns' && in_array($activeTab, \App\Support\DashboardNavigation::INTERNS_SUB_TABS, true)); @endphp
               <button
                 type="button"
                 data-nav-id="{{ $item['id'] }}"
@@ -158,35 +149,12 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
               >
                 <x-db.nav-icon :name="$item['icon']" />
                 <span class="db-nav-item__label">{{ $item['label'] }}</span>
-                @if ($badges->get($item['id']))
-                  <span class="db-nav-item__badge" aria-label="{{ $badges[$item['id']] }} perlu ditindaklanjuti">{{ $badges[$item['id']] }}</span>
-                @endif
               </button>
             @endforeach
           </div>
         </div>
       @endforeach
     </nav>
-
-    <!-- Pinned Footer in Sidebar: Panduan & Pengaturan -->
-    <div class="db-side__foot">
-      <a href="{{ route('panduan') }}" class="db-nav-item" title="Panduan PRISMA">
-        <x-db.nav-icon name="help-circle" />
-        <span class="db-nav-item__label">Panduan</span>
-      </a>
-      <button
-        type="button"
-        data-nav-id="settings"
-        data-nav-label="Pengaturan"
-        onclick="switchTab('settings', 'Pengaturan')"
-        title="Pengaturan"
-        class="db-nav-item {{ $activeTab === 'settings' ? 'is-active' : '' }}"
-        @if ($activeTab === 'settings') aria-current="page" @endif
-      >
-        <x-db.nav-icon name="settings" />
-        <span class="db-nav-item__label">Pengaturan</span>
-      </button>
-    </div>
   </aside>
 
   <!-- MAIN WORKSPACE -->
@@ -198,7 +166,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
       <div class="db-top__left">
         <!-- Mobile-only drawer button (hidden on desktop so only sidebar has toggle) -->
         <button type="button" class="db-mobile-open-btn" onclick="toggleSidebar()" aria-label="Buka menu">
-          <x-ui.icon name="menu-2" size="16" />
+          <x-ui.icon name="menu" size="16" />
         </button>
 
         <div class="db-top__context" aria-label="Halaman aktif">
@@ -208,52 +176,47 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
         </div>
       </div>
 
-      <!-- Calm, Restraint-First Topbar Right -->
+      <!-- Balanced Google-Style Topbar Right (tonal pill search + circular utils + 32px avatar, no divider) -->
       <div class="db-top__right">
-        @if ($todoCount > 0)
-          <div class="db-notif-wrap">
-            <button
-              type="button"
-              class="db-todo-pill"
-              id="notifMenuBtn"
-              onclick="toggleNotifMenu(event)"
-              aria-expanded="false"
-              aria-haspopup="menu"
-            >
-              <span class="db-todo-pill__dot" aria-hidden="true"></span>
-              <span>{{ $todoCount }} perlu ditindak</span>
-            </button>
+        <button
+          type="button"
+          class="db-cmd-trigger"
+          onclick="openCommandPalette()"
+          title="Cari cepat (Ctrl+K)"
+          aria-label="Cari cepat atau lompat ke menu (Ctrl+K)"
+        >
+          <x-ui.icon name="search" size="16" />
+          <span class="db-cmd-trigger__text">Cari cepat...</span>
+          <span class="db-cmd-trigger__kbd">Ctrl K</span>
+        </button>
 
-            <div class="db-notif-menu" id="notifMenu" role="menu">
-              <div class="db-notif-menu__head">
-                <span class="db-notif-menu__title">Perlu Ditindaklanjuti</span>
-                <span class="ui-chip ui-chip--orange">{{ $todoCount }} item</span>
-              </div>
-              <div class="db-notif-menu__list">
-                @foreach ($todos->take(6) as $todo)
-                  <button
-                    type="button"
-                    class="db-notif-item"
-                    onclick="switchTab('{{ $todo['tab'] }}'); closeNotifMenu();"
-                  >
-                    <span class="db-notif-item__dot" aria-hidden="true"></span>
-                    <span class="db-notif-item__body">
-                      <span class="db-notif-item__text">{{ $todo['text'] }}</span>
-                      <span class="db-notif-item__tab"><span>Buka {{ $todo['label'] }}</span><x-ui.icon name="chevron-right" size="12" class="db-link-chev" /></span>
-                    </span>
-                  </button>
-                @endforeach
-              </div>
-              <div style="padding:8px 12px;border-top:1px solid var(--u-line-soft);background:var(--u-fill);">
-                <button type="button" class="db-btn db-btn--sm" style="width:100%;justify-content:center;" onclick="switchTab('activities', 'Aktivitas'); closeNotifMenu();">
-                  <span>Lihat Semua Aktivitas</span>
-                  <x-ui.icon name="chevron-right" size="14" class="db-link-chev" />
-                </button>
-              </div>
-            </div>
-          </div>
-          <span class="db-top__div" aria-hidden="true"></span>
-        @endif
+        <div class="db-top__utils">
+          <a
+            href="{{ route('panduan') }}"
+            class="db-top-icon-btn"
+            title="Panduan PRISMA"
+            aria-label="Panduan PRISMA"
+          >
+            <x-ui.icon name="circle-question-mark" size="20" />
+          </a>
+
+          <button
+            type="button"
+            class="db-top-icon-btn {{ $activeTab === 'activities' ? 'is-active' : '' }}"
+            id="activitiesTopBtn"
+            data-nav-id="activities"
+            data-nav-label="Aktivitas"
+            onclick="switchTab('activities', 'Aktivitas')"
+            title="{{ $todoCount > 0 ? 'Aktivitas (' . $todoCount . ' perlu ditindaklanjuti)' : 'Aktivitas' }}"
+            aria-label="{{ $todoCount > 0 ? 'Aktivitas, ' . $todoCount . ' perlu ditindaklanjuti' : 'Aktivitas' }}"
+            @if ($activeTab === 'activities') aria-current="page" @endif
+          >
+            <x-ui.icon name="inbox" size="20" />
+            @if ($todoCount > 0)
+              <span class="db-top-icon-btn__dot" aria-hidden="true"></span>
+            @endif
+          </button>
+        </div>
 
         <button
           type="button"
@@ -286,12 +249,17 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
           </div>
 
           <button type="button" class="db-acct-menu__item" onclick="switchTab('profile', 'Akun Saya'); closeAccountMenu();">
-            <x-ui.icon name="user" size="16" />
+            <x-ui.icon name="circle-user" size="16" />
             <span>Akun Saya</span>
           </button>
 
+          <button type="button" class="db-acct-menu__item" onclick="switchTab('settings', 'Pengaturan'); closeAccountMenu();">
+            <x-ui.icon name="settings" size="16" />
+            <span>Pengaturan</span>
+          </button>
+
           <a href="{{ route('landing') }}" class="db-acct-menu__item">
-            <x-ui.icon name="home" size="16" />
+            <x-ui.icon name="house" size="16" />
             <span>Halaman Beranda</span>
           </a>
 
@@ -300,7 +268,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
           <form action="{{ route('logout') }}" method="POST">
             @csrf
             <button type="submit" class="db-acct-menu__item db-acct-menu__item--danger">
-              <x-ui.icon name="logout" size="16" />
+              <x-ui.icon name="log-out" size="16" />
               <span>Keluar</span>
             </button>
           </form>
@@ -400,7 +368,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
   <div class="db-modal__panel db-modal__panel--pdf">
     <div class="db-card__head">
       <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-        <x-ui.icon name="file-type-pdf" size="20" style="color:#dc2626;" />
+        <x-ui.icon name="file-pdf-box" size="20" style="color:#dc2626;" />
         <div style="min-width:0;">
           <h3 id="pdfPreviewTitle" class="db-card__title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Preview Dokumen PDF</h3>
           <div class="db-card__sub">Pratinjau dokumen arsip resmi PRISMA BPS</div>
@@ -525,7 +493,6 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
 
   function toggleAccountMenu(event) {
     event.stopPropagation();
-    closeNotifMenu();
     closeAllActionMenus();
     const menu = document.getElementById('acctMenu');
     const btn = document.getElementById('acctMenuBtn');
@@ -538,25 +505,6 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
   function closeAccountMenu() {
     const menu = document.getElementById('acctMenu');
     const btn = document.getElementById('acctMenuBtn');
-    if (menu) menu.classList.remove('is-open');
-    if (btn) btn.setAttribute('aria-expanded', 'false');
-  }
-
-  function toggleNotifMenu(event) {
-    event.stopPropagation();
-    closeAccountMenu();
-    closeAllActionMenus();
-    const menu = document.getElementById('notifMenu');
-    const btn = document.getElementById('notifMenuBtn');
-    if (menu) {
-      const open = menu.classList.toggle('is-open');
-      if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    }
-  }
-
-  function closeNotifMenu() {
-    const menu = document.getElementById('notifMenu');
-    const btn = document.getElementById('notifMenuBtn');
     if (menu) menu.classList.remove('is-open');
     if (btn) btn.setAttribute('aria-expanded', 'false');
   }
@@ -613,7 +561,6 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     if (!menu) return;
     const willOpen = !menu.classList.contains('is-open');
     closeAccountMenu();
-    closeNotifMenu();
     closeAllActionMenus(willOpen ? menu : null);
     if (!willOpen) return;
 
@@ -691,26 +638,22 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     if (menu && menu.classList.contains('is-open') && !menu.contains(e.target) && (!btn || !btn.contains(e.target))) {
       closeAccountMenu();
     }
-    const notif = document.getElementById('notifMenu');
-    const notifBtn = document.getElementById('notifMenuBtn');
-    if (notif && notif.classList.contains('is-open') && !notif.contains(e.target) && (!notifBtn || !notifBtn.contains(e.target))) {
-      closeNotifMenu();
-    }
   });
 
   const cmdItems = @json($cmdItems);
   const tabMetaMap = @json($tabMeta);
+  const internsSubTabs = @json(\App\Support\DashboardNavigation::INTERNS_SUB_TABS);
   let currentTab = @json($activeTab);
 
   // Floating Toast System dengan countdown progress bar & pause-on-hover
   @php
     $toastIcons = collect([
         'ok' => ['check', 16],
-        'err' => ['alert-circle', 16],
-        'warn' => ['alert-triangle', 16],
-        'info' => ['info-circle', 16],
+        'err' => ['circle-alert', 16],
+        'warn' => ['triangle-alert', 16],
+        'info' => ['info', 16],
         'close' => ['x', 14],
-    ])->map(fn (array $cfg) => svg('tabler-' . $cfg[0], 'ic ic-svg ic-' . $cfg[1], ['width' => $cfg[1], 'height' => $cfg[1], 'aria-hidden' => 'true'])->toHtml())->all();
+    ])->map(fn (array $cfg) => svg('lucide-' . $cfg[0], 'ic ic-svg ic-' . $cfg[1], ['width' => $cfg[1], 'height' => $cfg[1], 'aria-hidden' => 'true'])->toHtml())->all();
   @endphp
   const toastStack = document.getElementById('dbToastStack');
   const toastIcons = @json($toastIcons);
@@ -877,7 +820,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     cmdActiveIdx = 0;
 
     if (!cmdFiltered.length) {
-      cmdResults.innerHTML = '<div class="db-notif-empty">Tidak ada hasil untuk "' + term.replace(/</g, '&lt;') + '".</div>';
+      cmdResults.innerHTML = '<div class="db-search-empty">Tidak ada hasil untuk "' + term.replace(/</g, '&lt;') + '".</div>';
       return;
     }
 
@@ -920,7 +863,6 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
   function openCommandPalette() {
     if (!cmdModal) return;
     closeAccountMenu();
-    closeNotifMenu();
     cmdModal.classList.add('is-open');
     if (cmdInput) {
       cmdInput.value = '';
@@ -1113,7 +1055,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
   }
 
   function setOptimisticShellState(tabId, labelOverride) {
-    const navMatchTab = tabId === 'intern-detail' ? 'interns' : tabId;
+    const navMatchTab = internsSubTabs.includes(tabId) ? 'interns' : tabId;
     document.querySelectorAll('[data-nav-id]').forEach(function (btn) {
       const hit = btn.getAttribute('data-nav-id') === navMatchTab;
       btn.classList.toggle('is-active', hit);
@@ -1352,7 +1294,6 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
 
     closeMobileSidebar();
     closeAccountMenu();
-    closeNotifMenu();
     closeAllActionMenus();
     closeCommandPalette();
 
@@ -1808,7 +1749,6 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     if (e.key === 'Escape') {
       closeCommandPalette();
       closeAccountMenu();
-      closeNotifMenu();
       closeAllActionMenus();
       closePdfPreview();
       // modal kata sandi sementara hanya ditutup lewat tombolnya, supaya tidak hilang sebelum dicatat

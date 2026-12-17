@@ -101,7 +101,7 @@
                         @method('DELETE')
                         <x-db.action-item
                           type="submit"
-                          icon="trash"
+                          icon="trash-2"
                           label="Hapus Aspek"
                           description="Riwayat nilai lama tetap tersimpan utuh"
                           :danger="true"
@@ -202,7 +202,7 @@
                         @method('DELETE')
                         <x-db.action-item
                           type="submit"
-                          icon="trash"
+                          icon="trash-2"
                           label="Hapus Kurikulum"
                           description="Riwayat evaluasi lama tetap utuh"
                           :danger="true"

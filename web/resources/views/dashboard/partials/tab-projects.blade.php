@@ -249,7 +249,7 @@
                 @endif
                 @if ($row['docPreviewUrl'])
                   <x-db.action-item
-                    icon="file-type-pdf"
+                    icon="file-pdf-box"
                     label="Laporan PDF"
                     description="Pratinjau & unduh dokumen laporan"
                     onclick="openPdfPreview({{ Js::from($row['docPreviewUrl']) }}, {{ Js::from('Laporan — ' . $proj->title) }}, {{ Js::from($row['docDownloadUrl']) }})"
@@ -260,7 +260,7 @@
                 @endif
                 @if ($payload['can_manage'])
                   <x-db.action-item
-                    icon="edit"
+                    icon="square-pen"
                     label="Edit Proyek"
                     description="Perbarui judul, deskripsi, atau lampiran"
                     onclick="openProjectFormModal({{ Js::from($payload) }})"
@@ -271,7 +271,7 @@
                     @method('DELETE')
                     <x-db.action-item
                       type="submit"
-                      icon="trash"
+                      icon="trash-2"
                       label="Hapus Proyek"
                       description="Tindakan ini tidak dapat dibatalkan"
                       :danger="true"
@@ -374,7 +374,7 @@
                   @if ($payload['can_manage'])
                     <x-db.action-menu :compact="true" :aria-label="'Aksi proyek ' . $proj->title" width="248px">
                       <x-db.action-item
-                        icon="edit"
+                        icon="square-pen"
                         label="Edit Proyek"
                         description="Perbarui judul, deskripsi, atau lampiran"
                         onclick="openProjectFormModal({{ Js::from($payload) }})"
@@ -385,7 +385,7 @@
                         @method('DELETE')
                         <x-db.action-item
                           type="submit"
-                          icon="trash"
+                          icon="trash-2"
                           label="Hapus Proyek"
                           description="Tindakan ini tidak dapat dibatalkan"
                           :danger="true"

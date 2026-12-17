@@ -33,7 +33,7 @@
             <x-db.action-item
               :href="$diWa"
               :external="true"
-              icon="brand-whatsapp"
+              icon="message-circle"
               label="Chat WhatsApp"
               :description="$di->phone"
             />
@@ -230,7 +230,7 @@
                 onclick="openPdfPreview('{{ route('dashboard.archives.preview', ['type' => 'cv', 'id' => $di->id]) }}', 'CV — {{ addslashes($di->user->name) }}', '{{ route('dashboard.archives.download', ['type' => 'cv', 'id' => $di->id]) }}')"
                 class="db-btn db-btn--sm"
               >
-                <x-ui.icon name="file-type-pdf" size="16" style="color:#dc2626;" />
+                <x-ui.icon name="file-pdf-box" size="16" style="color:#dc2626;" />
                 <span>Preview CV PDF</span>
               </button>
             @endif
@@ -242,7 +242,7 @@
                   onclick="openPdfPreview('{{ route('dashboard.archives.preview', ['type' => 'letter', 'id' => $l->id]) }}', '{{ $lLabel }} — {{ addslashes($di->user->name) }}', '{{ route('dashboard.archives.download', ['type' => 'letter', 'id' => $l->id]) }}')"
                   class="db-btn db-btn--sm"
                 >
-                  <x-ui.icon name="file-type-pdf" size="16" style="color:#dc2626;" />
+                  <x-ui.icon name="file-pdf-box" size="16" style="color:#dc2626;" />
                   <span>{{ $lLabel }} ({{ $l->letter_number }})</span>
                 </button>
               @endif

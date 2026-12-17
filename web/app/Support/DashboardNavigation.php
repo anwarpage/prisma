@@ -19,7 +19,7 @@ final class DashboardNavigation
      * @var list<array{
      *     key: string,
      *     group: string,
-     *     items: list<array{id: string, label: string, icon: string, roles: list<string>, requires_projects?: bool}>
+     *     items: list<array{id: string, label: string, icon: string, roles: list<string>, requires_projects?: bool, search?: string}>
      * }>
      */
     private const SIDEBAR_GROUPS = [
@@ -28,40 +28,47 @@ final class DashboardNavigation
             'group' => 'Utama',
             'items' => [
                 ['id' => 'overview', 'label' => 'Ringkasan', 'icon' => 'layout-grid', 'roles' => self::ALL_ROLES],
-                ['id' => 'activities', 'label' => 'Aktivitas', 'icon' => 'bell', 'roles' => self::ALL_ROLES],
             ],
         ],
         [
             'key' => 'magang',
             'group' => 'Magang',
             'items' => [
-                ['id' => 'interns', 'label' => 'Data Peserta', 'icon' => 'id-badge', 'roles' => self::STAFF_ROLES],
-                ['id' => 'logbooks', 'label' => 'Absen & Logbook', 'icon' => 'calendar-event', 'roles' => self::ALL_ROLES],
-                ['id' => 'mentors', 'label' => 'Data Mentor', 'icon' => 'briefcase', 'roles' => self::STAFF_ROLES],
-                ['id' => 'projects', 'label' => 'Proyek Akhir', 'icon' => 'folder', 'roles' => self::ALL_ROLES, 'requires_projects' => true],
-                ['id' => 'reviews', 'label' => 'Evaluasi', 'icon' => 'clipboard-check', 'roles' => self::ALL_ROLES],
-                ['id' => 'archives', 'label' => 'Arsip Surat', 'icon' => 'mail', 'roles' => self::ALL_ROLES],
+                ['id' => 'interns', 'label' => 'Data Peserta', 'icon' => 'users', 'roles' => self::STAFF_ROLES],
+                ['id' => 'logbooks', 'label' => 'Logbook', 'icon' => 'folder-clock', 'roles' => self::ALL_ROLES, 'search' => 'absen presensi harian'],
+                ['id' => 'mentors', 'label' => 'Data Mentor', 'icon' => 'folder-user', 'roles' => self::STAFF_ROLES],
+                ['id' => 'projects', 'label' => 'Proyek Akhir', 'icon' => 'folder-code', 'roles' => self::ALL_ROLES, 'requires_projects' => true],
+                ['id' => 'reviews', 'label' => 'Evaluasi', 'icon' => 'file-check', 'roles' => self::ALL_ROLES],
+                ['id' => 'archives', 'label' => 'Arsip Surat', 'icon' => 'archive', 'roles' => self::ALL_ROLES],
             ],
         ],
         [
-            'key' => 'data-master',
-            'group' => 'Data Master',
+            'key' => 'administrasi',
+            'group' => 'Administrasi',
             'items' => [
-                ['id' => 'institutions', 'label' => 'Kampus & Jurusan', 'icon' => 'school', 'roles' => self::STAFF_ROLES],
-                ['id' => 'users', 'label' => 'Pengguna', 'icon' => 'shield-check', 'roles' => ['SUPER_ADMIN']],
+                ['id' => 'users', 'label' => 'Pengguna', 'icon' => 'shield-keyhole', 'roles' => ['SUPER_ADMIN']],
             ],
         ],
     ];
 
     /**
-     * Tab akun di luar daftar grup utama sidebar (diakses via menu akun & footer sidebar).
+     * Tab di luar sidebar (diakses via topbar, sub-tab Data Peserta, atau menu akun).
      *
-     * @var list<array{id: string, label: string, group: string, search: string}>
+     * @var list<array{id: string, label: string, group: string, icon: string, roles: list<string>, search: string}>
      */
-    private const ACCOUNT_TABS = [
-        ['id' => 'profile', 'label' => 'Akun Saya', 'group' => 'Akun', 'search' => 'akun saya profil kata sandi'],
-        ['id' => 'settings', 'label' => 'Pengaturan', 'group' => 'Akun', 'search' => 'pengaturan tema gelap terang font'],
+    private const EXTRA_TABS = [
+        ['id' => 'activities', 'label' => 'Aktivitas', 'group' => 'Utama', 'icon' => 'inbox', 'roles' => self::ALL_ROLES, 'search' => 'aktivitas utama notifikasi riwayat'],
+        ['id' => 'institutions', 'label' => 'Kampus & Jurusan', 'group' => 'Data Peserta', 'icon' => 'school', 'roles' => self::STAFF_ROLES, 'search' => 'kampus jurusan institusi data peserta master'],
+        ['id' => 'profile', 'label' => 'Akun Saya', 'group' => 'Akun', 'icon' => 'circle-user', 'roles' => self::ALL_ROLES, 'search' => 'akun saya profil kata sandi'],
+        ['id' => 'settings', 'label' => 'Pengaturan', 'group' => 'Akun', 'icon' => 'settings', 'roles' => self::ALL_ROLES, 'search' => 'pengaturan tema gelap terang font'],
     ];
+
+    /**
+     * Tab yang masih berada di bawah induk menu sidebar "Data Peserta".
+     *
+     * @var list<string>
+     */
+    public const INTERNS_SUB_TABS = ['interns', 'intern-detail', 'institutions'];
 
     private static function normalizeRole(string $role): string
     {
@@ -108,21 +115,41 @@ final class DashboardNavigation
     }
 
     /**
+     * Sub-tab di dalam halaman Data Peserta (Peserta, Kampus & Jurusan) sesuai peran.
+     *
+     * @return list<array{id: string, label: string, icon: string}>
+     */
+    public static function internsSubTabsFor(string $role): array
+    {
+        if (! in_array(self::normalizeRole($role), self::STAFF_ROLES, true)) {
+            return [];
+        }
+
+        return [
+            ['id' => 'interns', 'label' => 'Peserta', 'icon' => 'users'],
+            ['id' => 'institutions', 'label' => 'Kampus & Jurusan', 'icon' => 'school'],
+        ];
+    }
+
+    /**
      * Daftar seluruh ID tab yang boleh dibuka oleh peran tertentu.
      *
      * @return list<string>
      */
     public static function allowedTabsFor(string $role, bool $showProjects): array
     {
+        $normalizedRole = self::normalizeRole($role);
         $tabs = [];
-        foreach (self::sidebarGroupsFor($role, $showProjects) as $group) {
+        foreach (self::sidebarGroupsFor($normalizedRole, $showProjects) as $group) {
             foreach ($group['items'] as $item) {
                 $tabs[] = $item['id'];
             }
         }
 
-        foreach (self::ACCOUNT_TABS as $accountTab) {
-            $tabs[] = $accountTab['id'];
+        foreach (self::EXTRA_TABS as $extraTab) {
+            if (in_array($normalizedRole, $extraTab['roles'], true)) {
+                $tabs[] = $extraTab['id'];
+            }
         }
 
         return $tabs;
@@ -152,10 +179,10 @@ final class DashboardNavigation
             }
         }
 
-        foreach (self::ACCOUNT_TABS as $accountTab) {
-            $meta[$accountTab['id']] = [
-                'group' => $accountTab['group'],
-                'title' => $accountTab['label'],
+        foreach (self::EXTRA_TABS as $extraTab) {
+            $meta[$extraTab['id']] = [
+                'group' => $extraTab['group'],
+                'title' => $extraTab['label'],
             ];
         }
 
@@ -180,26 +207,43 @@ final class DashboardNavigation
      */
     public static function commandPaletteNavItemsFor(string $role, bool $showProjects): array
     {
+        $normalizedRole = self::normalizeRole($role);
         $items = [];
-        foreach (self::sidebarGroupsFor($role, $showProjects) as $group) {
+
+        foreach (self::SIDEBAR_GROUPS as $group) {
             foreach ($group['items'] as $item) {
+                if (! in_array($normalizedRole, $item['roles'], true)) {
+                    continue;
+                }
+                if (! empty($item['requires_projects']) && ! $showProjects) {
+                    continue;
+                }
+
+                $searchParts = [$item['label'], $group['group']];
+                if (! empty($item['search'])) {
+                    $searchParts[] = $item['search'];
+                }
+
                 $items[] = [
                     'group' => 'Navigasi',
                     'title' => $item['label'],
                     'meta' => $group['group'],
                     'tab' => $item['id'],
-                    'search' => mb_strtolower($item['label'] . ' ' . $group['group']),
+                    'search' => mb_strtolower(implode(' ', $searchParts)),
                 ];
             }
         }
 
-        foreach (self::ACCOUNT_TABS as $accountTab) {
+        foreach (self::EXTRA_TABS as $extraTab) {
+            if (! in_array($normalizedRole, $extraTab['roles'], true)) {
+                continue;
+            }
             $items[] = [
                 'group' => 'Navigasi',
-                'title' => $accountTab['label'],
-                'meta' => $accountTab['group'],
-                'tab' => $accountTab['id'],
-                'search' => $accountTab['search'],
+                'title' => $extraTab['label'],
+                'meta' => $extraTab['group'],
+                'tab' => $extraTab['id'],
+                'search' => $extraTab['search'],
             ];
         }
 
