@@ -491,20 +491,21 @@ class PrismaDashboardAndRbacTest extends TestCase
         $this->assertDatabaseMissing('internship_letters', ['id' => $accept->id]);
     }
 
-    public function test_dashboard_sidebar_uses_unified_heroicons_dual_state_and_clean_navigation_for_all_roles(): void
+    public function test_dashboard_sidebar_uses_unified_tabler_icons_dual_state_and_clean_navigation_for_all_roles(): void
     {
-        $chevronLeftDoublePath = 'm18.75 4.5-7.5 7.5 7.5 7.5m-6-15L5.25 12l7.5 7.5';
-        $chevronRightDoublePath = 'm5.25 4.5 7.5 7.5-7.5 7.5m6-15 7.5 7.5-7.5 7.5';
-        $bars3Path = 'M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5';
+        $layoutSidebarRect = 'd="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12"';
+        $layoutSidebarDivider = 'd="M9 4l0 16"';
+        $menu2Path = 'd="M4 6l16 0"';
+        $oldHeroiconBars3Path = 'M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5';
         $oldIconsaxLeftPath = 'M7.97 22.75c-.41 0-.75-.34-.75-.75V2';
         $oldIconsaxRightPath = 'M14.97 22.75c-.41 0-.75-.34-.75-.75V2';
 
-        $archiveBoxOutlinePath = 'm20.25 7.5-.625 10.632';
-        $archiveBoxSolidPath = 'M3.375 3C2.339 3 1.5 3.84 1.5 4.875';
-        $clipboardCheckOutlinePath = 'M11.35 3.836c-.065.21-.1.433-.1.664';
-        $clipboardCheckSolidPath = 'M7.502 6h7.128A3.375 3.375 0 0 1 18 9.375';
-        $userGroupPath = 'M18 18.72a9.094 9.094 0 0 0 3.741-.479';
-        $academicCapPath = 'M4.26 10.147a60.438 60.438 0 0 0-.491 6.347';
+        $mailOutlinePath = 'd="M3 7l9 6l9 -6"';
+        $mailFilledPath = 'd="M22 7.535v9.465a3 3 0 0 1 -2.824 2.995';
+        $clipboardCheckOutlinePath = 'd="M9 14l2 2l4 -4"';
+        $clipboardCheckFilledPath = 'd="M17.997 4.17a3 3 0 0 1 2.003 2.83v12';
+        $briefcaseOutlinePath = 'd="M3 9a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v9';
+        $schoolOutlinePath = 'd="M22 9l-10 -4l-10 4l10 4l10 -4v6"';
 
         $roles = [
             ['email' => 'kepala.banjar@bps.go.id', 'hasAdminMentorMenus' => true],
@@ -517,19 +518,24 @@ class PrismaDashboardAndRbacTest extends TestCase
             $res = $this->actingAs($user)->get('/dashboard');
 
             $res->assertOk();
-            $res->assertSee($chevronLeftDoublePath, false);
-            $res->assertSee($chevronRightDoublePath, false);
-            $res->assertSee($bars3Path, false);
+            $res->assertSee($layoutSidebarRect, false);
+            $res->assertSee($layoutSidebarDivider, false);
+            $res->assertSee('ic-18', false);
+            $res->assertSee($menu2Path, false);
+            $res->assertDontSee($oldHeroiconBars3Path, false);
             $res->assertDontSee($oldIconsaxLeftPath, false);
             $res->assertDontSee($oldIconsaxRightPath, false);
+            $res->assertSee('const SIDEBAR_MOBILE_MAX_WIDTH = 1080;', false);
+            $res->assertDontSee('window.innerWidth <= 960', false);
+            $res->assertDontSee('window.innerWidth > 960', false);
 
-            // Dual-layer outline + solid sidebar icons
+            // Dual-layer outline + filled sidebar icons
             $res->assertSee('db-nav-icon__outline', false);
             $res->assertSee('db-nav-icon__solid', false);
-            $res->assertSee($archiveBoxOutlinePath, false);
-            $res->assertSee($archiveBoxSolidPath, false);
+            $res->assertSee($mailOutlinePath, false);
+            $res->assertSee($mailFilledPath, false);
             $res->assertSee($clipboardCheckOutlinePath, false);
-            $res->assertSee($clipboardCheckSolidPath, false);
+            $res->assertSee($clipboardCheckFilledPath, false);
 
             // Tidak ada karakter panah mentah di HTML dashboard overview
             $res->assertDontSee('&rarr;', false);
@@ -538,12 +544,12 @@ class PrismaDashboardAndRbacTest extends TestCase
             $res->assertDontSee('&rsaquo;', false);
 
             if ($case['hasAdminMentorMenus']) {
-                $res->assertSee($userGroupPath, false);
-                $res->assertSee($academicCapPath, false);
+                $res->assertSee($briefcaseOutlinePath, false);
+                $res->assertSee($schoolOutlinePath, false);
                 $res->assertSee('id="navGroup-data-master">Data Master</div>', false);
             } else {
-                $res->assertDontSee($userGroupPath, false);
-                $res->assertDontSee($academicCapPath, false);
+                $res->assertDontSee($briefcaseOutlinePath, false);
+                $res->assertDontSee($schoolOutlinePath, false);
                 $res->assertDontSee('id="navGroup-data-master">Data Master</div>', false);
             }
 

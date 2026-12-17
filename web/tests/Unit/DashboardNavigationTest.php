@@ -58,7 +58,8 @@ class DashboardNavigationTest extends TestCase
         $meta = DashboardNavigation::tabMeta('Kaspul Anwar');
 
         $this->assertSame(['group' => 'Utama', 'title' => 'Ringkasan'], $meta['overview']);
-        $this->assertSame(['group' => 'Utama', 'title' => 'Aktivitas & Tindak Lanjut'], $meta['activities']);
+        $this->assertSame(['group' => 'Utama', 'title' => 'Aktivitas'], $meta['activities']);
+        $this->assertSame(['group' => 'Magang', 'title' => 'Data Mentor'], $meta['mentors']);
         $this->assertSame(['group' => 'Data Peserta', 'title' => 'Kaspul Anwar'], $meta['intern-detail']);
         $this->assertSame(['group' => 'Akun', 'title' => 'Akun Saya'], $meta['profile']);
         $this->assertSame(['group' => 'Akun', 'title' => 'Pengaturan'], $meta['settings']);

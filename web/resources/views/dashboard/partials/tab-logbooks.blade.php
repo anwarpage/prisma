@@ -34,7 +34,7 @@
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
       @if ($pdfDownloadUrl)
         <a href="{{ $pdfDownloadUrl }}" data-no-pjax class="db-btn">
-          <x-ui.icon name="arrow-down-tray" size="16" />
+          <x-ui.icon name="download" size="16" />
           <span>Unduh PDF {{ $logbookMonthLabel }}</span>
         </a>
       @elseif (! $user->isIntern())
@@ -164,7 +164,7 @@
     </div>
 
     <label class="db-local-search" aria-label="Cari aktivitas logbook">
-      <x-ui.icon name="magnifying-glass" size="16" />
+      <x-ui.icon name="search" size="16" />
       <input type="search" data-tab-search="logbooks" placeholder="Saring kegiatan atau peserta..." autocomplete="off">
     </label>
   </div>

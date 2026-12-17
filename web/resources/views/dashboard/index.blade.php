@@ -116,7 +116,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
             <img src="{{ asset('bps.avif') }}" alt="BPS">
           </span>
           <span class="db-brand-btn__expand" aria-hidden="true">
-            <x-ui.icon name="chevron-double-right" size="16" />
+            <x-ui.icon name="layout-sidebar" size="18" />
           </span>
         </span>
         <span class="db-logo__text">
@@ -126,14 +126,14 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
 
       <!-- Single Sidebar Toggle Button -->
       <button type="button" class="db-collapse-btn" onclick="toggleSidebar()" title="Ciutkan sidebar" aria-label="Ciutkan sidebar">
-        <x-ui.icon name="chevron-double-left" size="16" />
+        <x-ui.icon name="layout-sidebar" size="18" />
       </button>
     </div>
 
     <!-- Quick Jump / Global Search Trigger inside Sidebar -->
     <div class="db-side__search">
       <button type="button" class="db-cmd-trigger" onclick="openCommandPalette()" title="Cari cepat (Ctrl+K)" aria-label="Cari cepat atau lompat ke menu (Ctrl+K)">
-        <x-ui.icon name="magnifying-glass" size="16" />
+        <x-ui.icon name="search" size="16" />
         <span class="db-cmd-trigger__text">Cari cepat...</span>
         <span class="db-cmd-trigger__kbd">Ctrl K</span>
       </button>
@@ -171,7 +171,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
     <!-- Pinned Footer in Sidebar: Panduan & Pengaturan -->
     <div class="db-side__foot">
       <a href="{{ route('panduan') }}" class="db-nav-item" title="Panduan PRISMA">
-        <x-db.nav-icon name="question-mark-circle" />
+        <x-db.nav-icon name="help-circle" />
         <span class="db-nav-item__label">Panduan</span>
       </a>
       <button
@@ -183,7 +183,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
         class="db-nav-item {{ $activeTab === 'settings' ? 'is-active' : '' }}"
         @if ($activeTab === 'settings') aria-current="page" @endif
       >
-        <x-db.nav-icon name="cog-6-tooth" />
+        <x-db.nav-icon name="settings" />
         <span class="db-nav-item__label">Pengaturan</span>
       </button>
     </div>
@@ -198,7 +198,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
       <div class="db-top__left">
         <!-- Mobile-only drawer button (hidden on desktop so only sidebar has toggle) -->
         <button type="button" class="db-mobile-open-btn" onclick="toggleSidebar()" aria-label="Buka menu">
-          <x-ui.icon name="bars-3" size="16" />
+          <x-ui.icon name="menu-2" size="16" />
         </button>
 
         <div class="db-top__context" aria-label="Halaman aktif">
@@ -245,8 +245,8 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
                 @endforeach
               </div>
               <div style="padding:8px 12px;border-top:1px solid var(--u-line-soft);background:var(--u-fill);">
-                <button type="button" class="db-btn db-btn--sm" style="width:100%;justify-content:center;" onclick="switchTab('activities', 'Aktivitas & Tindak Lanjut'); closeNotifMenu();">
-                  <span>Lihat Semua Aktivitas &amp; Tindak Lanjut</span>
+                <button type="button" class="db-btn db-btn--sm" style="width:100%;justify-content:center;" onclick="switchTab('activities', 'Aktivitas'); closeNotifMenu();">
+                  <span>Lihat Semua Aktivitas</span>
                   <x-ui.icon name="chevron-right" size="14" class="db-link-chev" />
                 </button>
               </div>
@@ -300,7 +300,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
           <form action="{{ route('logout') }}" method="POST">
             @csrf
             <button type="submit" class="db-acct-menu__item db-acct-menu__item--danger">
-              <x-ui.icon name="arrow-right-on-rectangle" size="16" />
+              <x-ui.icon name="logout" size="16" />
               <span>Keluar</span>
             </button>
           </form>
@@ -330,7 +330,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
         </div>
       </div>
       <button type="button" class="db-icon-btn" onclick="closeModal('modalMentorDetail')" aria-label="Tutup">
-        <x-ui.icon name="x-mark" size="16" />
+        <x-ui.icon name="x" size="16" />
       </button>
     </div>
 
@@ -386,7 +386,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
     <div class="db-card__head">
       <h3 id="photoLightboxTitle" class="db-card__title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Foto Profil</h3>
       <button type="button" class="db-icon-btn" onclick="closeModal('modalPhotoLightbox')" aria-label="Tutup">
-        <x-ui.icon name="x-mark" size="16" />
+        <x-ui.icon name="x" size="16" />
       </button>
     </div>
     <div class="db-card__body" style="display:grid;place-items:center;padding:16px;">
@@ -400,7 +400,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
   <div class="db-modal__panel db-modal__panel--pdf">
     <div class="db-card__head">
       <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-        <img class="ic ic-20" src="{{ asset('assets/icons/pdf.svg') }}" alt="PDF">
+        <x-ui.icon name="file-type-pdf" size="20" style="color:#dc2626;" />
         <div style="min-width:0;">
           <h3 id="pdfPreviewTitle" class="db-card__title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Preview Dokumen PDF</h3>
           <div class="db-card__sub">Pratinjau dokumen arsip resmi PRISMA BPS</div>
@@ -411,7 +411,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
           <span>Unduh PDF</span>
         </a>
         <button type="button" class="db-icon-btn" onclick="closePdfPreview()" aria-label="Tutup">
-          <x-ui.icon name="x-mark" size="16" />
+          <x-ui.icon name="x" size="16" />
         </button>
       </div>
     </div>
@@ -425,7 +425,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
     <div class="db-card__head">
       <h3 class="db-card__title" id="confirmTitle">Konfirmasi Tindakan</h3>
       <button type="button" class="db-icon-btn" onclick="closeModal('modalConfirm')" aria-label="Tutup">
-        <x-ui.icon name="x-mark" size="16" />
+        <x-ui.icon name="x" size="16" />
       </button>
     </div>
     <div class="db-card__body" style="display:grid;gap:16px;">
@@ -476,7 +476,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
 <div id="modalCommandPalette" class="db-cmd-modal" role="dialog" aria-modal="true" aria-label="Pencarian cepat PRISMA" onclick="if(event.target===this)closeCommandPalette()">
   <div class="db-cmd-panel">
     <div class="db-cmd-head">
-      <x-ui.icon name="magnifying-glass" size="16" />
+      <x-ui.icon name="search" size="16" />
       <input id="cmdSearchInput" type="search" placeholder="Cari menu, peserta, pembimbing, proyek, atau surat..." autocomplete="off">
       <span class="db-cmd-trigger__kbd">ESC</span>
     </div>
@@ -491,15 +491,18 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
 <script type="module" src="{{ asset('assets/diagrams/mount.js') }}"></script>
 <script src="{{ asset('assets/ui/fields/fields.js') }}" defer></script>
 <script>
+  const SIDEBAR_MOBILE_MAX_WIDTH = 1080;
+  const isMobileSidebarViewport = () => window.innerWidth <= SIDEBAR_MOBILE_MAX_WIDTH;
+
   (function () {
     const savedCollapsed = localStorage.getItem('prisma_sidebar_collapsed') === '1';
-    if (savedCollapsed && window.innerWidth > 960) {
+    if (savedCollapsed && !isMobileSidebarViewport()) {
       document.body.classList.add('is-collapsed');
     }
   })();
 
   function handleBrandClick(event) {
-    if (document.body.classList.contains('is-collapsed') && window.innerWidth > 960) {
+    if (document.body.classList.contains('is-collapsed') && !isMobileSidebarViewport()) {
       event.preventDefault();
       toggleSidebar();
       return;
@@ -508,7 +511,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
   }
 
   function toggleSidebar() {
-    if (window.innerWidth <= 960) {
+    if (isMobileSidebarViewport()) {
       document.body.classList.toggle('is-mobile-open');
       return;
     }
@@ -701,13 +704,13 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
 
   // Floating Toast System dengan countdown progress bar & pause-on-hover
   @php
-    $toastIcons = [
-        'ok' => svg('heroicon-o-check', 'ic ic-svg ic-16', ['width' => 16, 'height' => 16, 'aria-hidden' => 'true'])->toHtml(),
-        'err' => svg('heroicon-o-exclamation-circle', 'ic ic-svg ic-16', ['width' => 16, 'height' => 16, 'aria-hidden' => 'true'])->toHtml(),
-        'warn' => svg('heroicon-o-exclamation-triangle', 'ic ic-svg ic-16', ['width' => 16, 'height' => 16, 'aria-hidden' => 'true'])->toHtml(),
-        'info' => svg('heroicon-o-information-circle', 'ic ic-svg ic-16', ['width' => 16, 'height' => 16, 'aria-hidden' => 'true'])->toHtml(),
-        'close' => svg('heroicon-o-x-mark', 'ic ic-svg ic-14', ['width' => 14, 'height' => 14, 'aria-hidden' => 'true'])->toHtml(),
-    ];
+    $toastIcons = collect([
+        'ok' => ['check', 16],
+        'err' => ['alert-circle', 16],
+        'warn' => ['alert-triangle', 16],
+        'info' => ['info-circle', 16],
+        'close' => ['x', 14],
+    ])->map(fn (array $cfg) => svg('tabler-' . $cfg[0], 'ic ic-svg ic-' . $cfg[1], ['width' => $cfg[1], 'height' => $cfg[1], 'aria-hidden' => 'true'])->toHtml())->all();
   @endphp
   const toastStack = document.getElementById('dbToastStack');
   const toastIcons = @json($toastIcons);

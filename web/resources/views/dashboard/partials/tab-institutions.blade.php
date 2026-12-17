@@ -3,7 +3,7 @@
     <h1>Master Kampus & Jurusan</h1>
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
       <label class="db-local-search" aria-label="Saring kampus atau jurusan">
-        <x-ui.icon name="magnifying-glass" size="16" />
+        <x-ui.icon name="search" size="16" />
         <input type="search" data-tab-search="institutions" placeholder="Saring kampus atau jurusan..." autocomplete="off">
       </label>
       <button type="button" onclick="openModal('modalAddMaster')" class="db-btn db-btn--primary">

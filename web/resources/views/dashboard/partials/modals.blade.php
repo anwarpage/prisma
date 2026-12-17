@@ -8,7 +8,7 @@
         <div class="db-card__sub">Peserta langsung berstatus Aktif, lalu melengkapi biodata, CV, dan surat saat pertama masuk.</div>
       </div>
       <button type="button" class="db-icon-btn" onclick="closeModal('modalAddIntern')" aria-label="Tutup">
-        <x-ui.icon name="x-mark" size="16" />
+        <x-ui.icon name="x" size="16" />
       </button>
     </div>
 
@@ -61,7 +61,7 @@
         <div class="db-card__sub">Batas kursi magang aktif untuk seluruh kantor. Pembagian ke pembimbing diatur manual.</div>
       </div>
       <button type="button" class="db-icon-btn" onclick="closeModal('modalOfficeQuota')" aria-label="Tutup">
-        <x-ui.icon name="x-mark" size="16" />
+        <x-ui.icon name="x" size="16" />
       </button>
     </div>
 
@@ -93,7 +93,7 @@
         <div class="db-card__sub">Standarisasi nama kanonik di dalam database</div>
       </div>
       <button type="button" class="db-icon-btn" onclick="closeModal('modalAddMaster')" aria-label="Tutup">
-        <x-ui.icon name="x-mark" size="16" />
+        <x-ui.icon name="x" size="16" />
       </button>
     </div>
 
@@ -158,7 +158,7 @@
         <div class="db-card__sub" id="letterModalSub">Pilih metode penyimpanan: unggah PDF, tautan Google Drive, atau keduanya</div>
       </div>
       <button type="button" class="db-icon-btn" onclick="closeModal('modalAddLetter')" aria-label="Tutup">
-        <x-ui.icon name="x-mark" size="16" />
+        <x-ui.icon name="x" size="16" />
       </button>
     </div>
 
@@ -266,7 +266,7 @@
         <div class="db-card__sub" id="logbookModalSub">Isi kehadiran dan uraian pekerjaan Anda hari ini untuk diverifikasi pembimbing.</div>
       </div>
       <button type="button" class="db-icon-btn" onclick="closeModal('modalLogbookForm')" aria-label="Tutup">
-        <x-ui.icon name="x-mark" size="16" />
+        <x-ui.icon name="x" size="16" />
       </button>
     </div>
 
@@ -343,7 +343,7 @@
         <div class="db-card__sub" id="logRevMeta"></div>
       </div>
       <button type="button" class="db-icon-btn" onclick="closeModal('modalLogbookReview')" aria-label="Tutup">
-        <x-ui.icon name="x-mark" size="16" />
+        <x-ui.icon name="x" size="16" />
       </button>
     </div>
 
@@ -386,7 +386,7 @@
         <div class="db-card__sub" id="projectModalSub">Lengkapi detail proyek, teknologi, tautan, dan lampiran laporan PDF jika ada.</div>
       </div>
       <button type="button" class="db-icon-btn" onclick="closeModal('modalProjectForm')" aria-label="Tutup">
-        <x-ui.icon name="x-mark" size="16" />
+        <x-ui.icon name="x" size="16" />
       </button>
     </div>
 
@@ -481,7 +481,7 @@
         <div class="db-card__sub" id="projDetMeta"></div>
       </div>
       <button type="button" class="db-icon-btn" onclick="closeModal('modalProjectDetail')" aria-label="Tutup">
-        <x-ui.icon name="x-mark" size="16" />
+        <x-ui.icon name="x" size="16" />
       </button>
     </div>
 
@@ -513,7 +513,7 @@
             <div class="db-label" style="margin:0;">Milestone &amp; Tahapan Proyek</div>
             <div id="projMilestoneSummary" style="font-size:12px;color:var(--u-muted);margin-top:2px;"></div>
           </div>
-          <button type="button" id="projAddMilestoneToggle" class="db-btn db-btn--sm" style="display:none;" onclick="toggleMilestoneForm()">+ Tambah Milestone</button>
+          <button type="button" id="projAddMilestoneToggle" class="db-btn db-btn--sm" style="display:none;" onclick="toggleMilestoneForm()"><x-ui.icon name="plus" size="14" /><span>Tambah Milestone</span></button>
         </div>
 
         <div class="db-bar"><span id="projMilestoneBar" style="width:0%;"></span></div>
@@ -600,7 +600,7 @@
             <div class="db-card__sub">Pembuatan akun pembimbing fungsi BPS</div>
           </div>
         <button type="button" class="db-icon-btn" onclick="closeModal('modalAddMentor')" aria-label="Tutup">
-          <x-ui.icon name="x-mark" size="16" />
+          <x-ui.icon name="x" size="16" />
         </button>
       </div>
 
@@ -635,7 +635,7 @@
           <div class="db-card__sub">Pilih pembimbing fungsi BPS dan centang peserta magang yang akan dikelompokkan</div>
         </div>
         <button type="button" class="db-icon-btn" onclick="closeModal('modalAssignInterns')" aria-label="Tutup">
-          <x-ui.icon name="x-mark" size="16" />
+          <x-ui.icon name="x" size="16" />
         </button>
       </div>
 

@@ -118,17 +118,17 @@
 
     <div class="db-toolbar__group">
       <label class="db-local-search" aria-label="Saring arsip surat">
-        <x-ui.icon name="magnifying-glass" size="16" />
+        <x-ui.icon name="search" size="16" />
         <input id="archiveLocalSearch" type="search" data-tab-search="archives" placeholder="Saring nomor atau jenis surat..." autocomplete="off">
       </label>
 
       <div class="db-view-toggle" role="group" aria-label="Mode tampilan arsip surat" id="archiveViewToggle">
         <button type="button" data-view="list" onclick="setArchiveView('list')" title="Tampilan Daftar">
-          <x-ui.icon name="list-bullet" size="16" />
+          <x-ui.icon name="list" size="16" />
           <span>List</span>
         </button>
         <button type="button" data-view="grid" onclick="setArchiveView('grid')" title="Tampilan Grid Card">
-          <x-ui.icon name="squares-2x2" size="16" />
+          <x-ui.icon name="layout-grid" size="16" />
           <span>Grid</span>
         </button>
       </div>
@@ -157,7 +157,7 @@
               <td>
                 <div style="display:flex;align-items:center;gap:10px;">
                   @if ($row['hasFile'])
-                    <img class="ic ic-24" src="{{ asset('assets/icons/pdf.svg') }}" alt="PDF">
+                    <x-ui.icon name="file-type-pdf" size="24" style="color:#dc2626;" />
                   @else
                     <span class="ui-avatar" style="width:26px;height:26px;border-radius:6px;font-size:10.5px;background:color-mix(in oklab, var(--p-accent) 14%, var(--p-surface));color:var(--p-accent);">GD</span>
                   @endif
@@ -195,14 +195,14 @@
                       class="db-btn db-btn--sm"
                     >Preview</button>
                   @elseif ($row['driveUrl'])
-                    <a href="{{ $row['driveUrl'] }}" target="_blank" rel="noopener noreferrer" class="db-btn db-btn--sm"><span>Buka Drive</span><x-ui.icon name="arrow-top-right-on-square" size="14" /></a>
+                    <a href="{{ $row['driveUrl'] }}" target="_blank" rel="noopener noreferrer" class="db-btn db-btn--sm"><span>Buka Drive</span><x-ui.icon name="external-link" size="14" /></a>
                   @endif
 
                   <x-db.action-menu :compact="true" :aria-label="'Aksi surat ' . $letter->letter_number" width="256px">
                     @if ($row['downloadUrl'])
                       <x-db.action-item
                         :href="$row['downloadUrl']"
-                        icon="arrow-down-tray"
+                        icon="download"
                         label="Unduh PDF"
                         description="Simpan berkas PDF lokal ke perangkat"
                       />
@@ -211,14 +211,14 @@
                       <x-db.action-item
                         :href="$row['driveUrl']"
                         :external="true"
-                        icon="arrow-top-right-on-square"
+                        icon="external-link"
                         label="Buka di Google Drive"
                         description="Buka tautan dokumen eksternal di tab baru"
                       />
                     @endif
                     @if ($row['canManage'])
                       <x-db.action-item
-                        icon="pencil-square"
+                        icon="edit"
                         label="Edit Surat"
                         description="Ubah metadata, berkas PDF, atau tautan Drive"
                         onclick="openLetterFormModal({{ Js::from($row['payload']) }})"
@@ -259,7 +259,7 @@
           <div class="db-item-card__top">
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               @if ($row['hasFile'])
-                <img class="ic ic-24" src="{{ asset('assets/icons/pdf.svg') }}" alt="PDF">
+                <x-ui.icon name="file-type-pdf" size="24" style="color:#dc2626;" />
               @endif
               <span class="ui-chip {{ $row['typeTone'] }}"><span class="ui-dot"></span>{{ $row['typeLabel'] }}</span>
               <span class="ui-chip {{ $row['storageTone'] }}" style="font-size:10.5px;">{{ $row['storageLabel'] }}</span>
@@ -296,7 +296,7 @@
               >Preview PDF</button>
             @endif
             @if ($row['driveUrl'])
-              <a href="{{ $row['driveUrl'] }}" target="_blank" rel="noopener noreferrer" class="db-btn {{ $row['previewUrl'] ? '' : 'db-btn--primary' }} db-btn--sm"><span>Buka Drive</span><x-ui.icon name="arrow-top-right-on-square" size="14" /></a>
+              <a href="{{ $row['driveUrl'] }}" target="_blank" rel="noopener noreferrer" class="db-btn {{ $row['previewUrl'] ? '' : 'db-btn--primary' }} db-btn--sm"><span>Buka Drive</span><x-ui.icon name="external-link" size="14" /></a>
             @endif
           </div>
           <div class="db-item-card__actions">
@@ -304,7 +304,7 @@
               @if ($row['downloadUrl'])
                 <x-db.action-item
                   :href="$row['downloadUrl']"
-                  icon="arrow-down-tray"
+                  icon="download"
                   label="Unduh PDF"
                   description="Simpan berkas PDF lokal ke perangkat"
                 />
@@ -313,14 +313,14 @@
                 <x-db.action-item
                   :href="$row['driveUrl']"
                   :external="true"
-                  icon="arrow-top-right-on-square"
+                  icon="external-link"
                   label="Buka di Google Drive"
                   description="Buka tautan dokumen eksternal di tab baru"
                 />
               @endif
               @if ($row['canManage'])
                 <x-db.action-item
-                  icon="pencil-square"
+                  icon="edit"
                   label="Edit Surat"
                   description="Ubah metadata, berkas PDF, atau tautan Drive"
                   onclick="openLetterFormModal({{ Js::from($row['payload']) }})"

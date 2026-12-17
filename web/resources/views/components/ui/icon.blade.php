@@ -5,11 +5,9 @@
 ])
 
 @php
-  $prefix = match ($variant) {
-      'solid' => 'heroicon-s-',
-      'mini' => 'heroicon-m-',
-      'micro' => 'heroicon-c-',
-      default => 'heroicon-o-',
+  $iconName = match ($variant) {
+      'solid', 'filled' => 'tabler-' . $name . '-filled',
+      default => 'tabler-' . $name,
   };
 
   $classes = trim('ic ic-svg ic-' . $size . ' ' . $attributes->get('class', ''));
@@ -20,4 +18,4 @@
   }
 @endphp
 
-{!! svg($prefix . $name, $classes, $svgAttrs)->toHtml() !!}
+{!! svg($iconName, $classes, $svgAttrs)->toHtml() !!}

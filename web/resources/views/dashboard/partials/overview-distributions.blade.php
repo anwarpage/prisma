@@ -873,7 +873,7 @@
               aria-expanded="false"
               title="Filter rentang waktu & tampilan"
             >
-              <x-ui.icon name="funnel" size="15" />
+              <x-ui.icon name="filter" size="15" />
             </button>
 
             <div class="dist-pop dist-pop--filter" data-dist-pop="filter" data-dist-for="{{ $ck }}" role="dialog" aria-label="Pengaturan filter {{ strtolower($card['title']) }}">
@@ -978,7 +978,7 @@
               aria-expanded="false"
               title="Unduh diagram (PNG / JPG)"
             >
-              <x-ui.icon name="arrow-down-tray" size="15" />
+              <x-ui.icon name="download" size="15" />
             </button>
 
             <div class="dist-pop dist-pop--export" data-dist-pop="export" data-dist-for="{{ $ck }}" role="menu" aria-label="Pilih format unduh {{ strtolower($card['title']) }}">

@@ -9,7 +9,7 @@
     <div class="db-metric__label">
       <span>Peserta Aktif</span>
       <button type="button" class="db-info-tip" aria-label="Info Peserta Aktif" data-tip="Jumlah peserta yang sedang aktif menjalani magang hari ini.">
-        <x-ui.icon name="information-circle" size="14" />
+        <x-ui.icon name="info-circle" size="14" />
       </button>
     </div>
     <div class="db-metric__val">{{ $activeNow->count() }}</div>
@@ -19,7 +19,7 @@
     <div class="db-metric__label">
       <span>Total Peserta</span>
       <button type="button" class="db-info-tip" aria-label="Info Total Peserta" data-tip="Gabungan {{ $activeNow->count() }} peserta aktif dan {{ $alumniCount }} alumni.">
-        <x-ui.icon name="information-circle" size="14" />
+        <x-ui.icon name="info-circle" size="14" />
       </button>
     </div>
     <div class="db-metric__val">{{ $summaryInterns->count() }}</div>
@@ -29,7 +29,7 @@
     <div class="db-metric__label">
       <span>Indeks Peserta</span>
       <button type="button" class="db-info-tip" aria-label="Info Indeks Peserta" data-tip="Rata-rata evaluasi bulanan pembimbing ke peserta ({{ $scores['MENTOR_TO_INTERN']['n'] }} penilaian, skala SB=4 s.d. K=1).">
-        <x-ui.icon name="information-circle" size="14" />
+        <x-ui.icon name="info-circle" size="14" />
       </button>
     </div>
     <div class="db-metric__val">{{ $fmtScore($scores['MENTOR_TO_INTERN']['avg']) }} <small>/ 4{{ $scores['MENTOR_TO_INTERN']['grade'] ? ' · ' . $scores['MENTOR_TO_INTERN']['grade'] : '' }}</small></div>
@@ -40,7 +40,7 @@
     <div class="db-metric__label">
       <span>Indeks Pembimbing</span>
       <button type="button" class="db-info-tip" aria-label="Info Indeks Pembimbing" data-tip="Rata-rata umpan balik akhir dari peserta ke pembimbing ({{ $scores['INTERN_TO_MENTOR']['n'] }} ulasan, skala SB=4 s.d. K=1).">
-        <x-ui.icon name="information-circle" size="14" />
+        <x-ui.icon name="info-circle" size="14" />
       </button>
     </div>
     <div class="db-metric__val">{{ $fmtScore($scores['INTERN_TO_MENTOR']['avg']) }} <small>/ 4{{ $scores['INTERN_TO_MENTOR']['grade'] ? ' · ' . $scores['INTERN_TO_MENTOR']['grade'] : '' }}</small></div>

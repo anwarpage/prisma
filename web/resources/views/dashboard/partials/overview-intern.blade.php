@@ -159,7 +159,7 @@
                     class="db-btn db-btn--sm"
                   >{{ $lTypeLabel }}</button>
                 @elseif ($l->hasExternalUrl())
-                  <a href="{{ $l->external_url }}" target="_blank" rel="noopener noreferrer" class="db-btn db-btn--sm"><span>{{ $lTypeLabel }} (Drive)</span><x-ui.icon name="arrow-top-right-on-square" size="14" /></a>
+                  <a href="{{ $l->external_url }}" target="_blank" rel="noopener noreferrer" class="db-btn db-btn--sm"><span>{{ $lTypeLabel }} (Drive)</span><x-ui.icon name="external-link" size="14" /></a>
                 @endif
               @endforeach
               @if (! $me->cv_file_path && $me->letters->isEmpty())

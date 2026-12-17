@@ -128,17 +128,17 @@
 
     <div class="db-toolbar__group">
       <label class="db-local-search" aria-label="Saring proyek akhir">
-        <x-ui.icon name="magnifying-glass" size="16" />
+        <x-ui.icon name="search" size="16" />
         <input id="projectLocalSearch" type="search" data-tab-search="projects" placeholder="Saring proyek atau peserta..." autocomplete="off">
       </label>
 
       <div class="db-view-toggle" role="group" aria-label="Mode tampilan proyek" id="projectViewToggle">
       <button type="button" data-view="grid" onclick="setProjectView('grid')" title="Tampilan Grid Card">
-        <x-ui.icon name="squares-2x2" size="16" />
+        <x-ui.icon name="layout-grid" size="16" />
         <span>Grid</span>
       </button>
       <button type="button" data-view="list" onclick="setProjectView('list')" title="Tampilan Daftar">
-        <x-ui.icon name="list-bullet" size="16" />
+        <x-ui.icon name="list" size="16" />
         <span>List</span>
       </button>
     </div>
@@ -233,7 +233,7 @@
                   <x-db.action-item
                     :href="$proj->repo_url"
                     :external="true"
-                    icon="code-bracket"
+                    icon="code"
                     label="Buka Repositori"
                     description="Lihat kode sumber proyek di tab baru"
                   />
@@ -242,14 +242,14 @@
                   <x-db.action-item
                     :href="$proj->demo_url"
                     :external="true"
-                    icon="arrow-top-right-on-square"
+                    icon="external-link"
                     label="Buka Demo"
                     description="Lihat pratinjau langsung aplikasi"
                   />
                 @endif
                 @if ($row['docPreviewUrl'])
                   <x-db.action-item
-                    :img="asset('assets/icons/pdf.svg')"
+                    icon="file-type-pdf"
                     label="Laporan PDF"
                     description="Pratinjau & unduh dokumen laporan"
                     onclick="openPdfPreview({{ Js::from($row['docPreviewUrl']) }}, {{ Js::from('Laporan — ' . $proj->title) }}, {{ Js::from($row['docDownloadUrl']) }})"
@@ -260,7 +260,7 @@
                 @endif
                 @if ($payload['can_manage'])
                   <x-db.action-item
-                    icon="pencil-square"
+                    icon="edit"
                     label="Edit Proyek"
                     description="Perbarui judul, deskripsi, atau lampiran"
                     onclick="openProjectFormModal({{ Js::from($payload) }})"
@@ -374,7 +374,7 @@
                   @if ($payload['can_manage'])
                     <x-db.action-menu :compact="true" :aria-label="'Aksi proyek ' . $proj->title" width="248px">
                       <x-db.action-item
-                        icon="pencil-square"
+                        icon="edit"
                         label="Edit Proyek"
                         description="Perbarui judul, deskripsi, atau lampiran"
                         onclick="openProjectFormModal({{ Js::from($payload) }})"
@@ -470,7 +470,7 @@
                 <td style="text-align:right;white-space:nowrap;">
                   <div style="display:inline-flex;gap:6px;">
                     @if ($user->isSuperAdmin() && $int->has_project)
-                      <button type="button" onclick="openProjectFormModal(null, {{ $int->id }})" class="db-btn db-btn--sm">+ Proyek</button>
+                      <button type="button" onclick="openProjectFormModal(null, {{ $int->id }})" class="db-btn db-btn--sm"><x-ui.icon name="plus" size="14" /><span>Proyek</span></button>
                     @endif
                     <form action="{{ route('dashboard.interns.project', $int) }}" method="POST" style="display:inline;">
                       @csrf

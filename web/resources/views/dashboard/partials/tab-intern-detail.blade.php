@@ -33,7 +33,7 @@
             <x-db.action-item
               :href="$diWa"
               :external="true"
-              icon="chat-bubble-left-right"
+              icon="brand-whatsapp"
               label="Chat WhatsApp"
               :description="$di->phone"
             />
@@ -41,7 +41,7 @@
           @if ($di->user?->email)
             <x-db.action-item
               :href="'mailto:' . $di->user->email"
-              icon="envelope"
+              icon="mail"
               label="Kirim Email"
               :description="$di->user->email"
             />
@@ -230,7 +230,7 @@
                 onclick="openPdfPreview('{{ route('dashboard.archives.preview', ['type' => 'cv', 'id' => $di->id]) }}', 'CV — {{ addslashes($di->user->name) }}', '{{ route('dashboard.archives.download', ['type' => 'cv', 'id' => $di->id]) }}')"
                 class="db-btn db-btn--sm"
               >
-                <img class="ic ic-16" src="{{ asset('assets/icons/pdf.svg') }}" alt="">
+                <x-ui.icon name="file-type-pdf" size="16" style="color:#dc2626;" />
                 <span>Preview CV PDF</span>
               </button>
             @endif
@@ -242,13 +242,13 @@
                   onclick="openPdfPreview('{{ route('dashboard.archives.preview', ['type' => 'letter', 'id' => $l->id]) }}', '{{ $lLabel }} — {{ addslashes($di->user->name) }}', '{{ route('dashboard.archives.download', ['type' => 'letter', 'id' => $l->id]) }}')"
                   class="db-btn db-btn--sm"
                 >
-                  <img class="ic ic-16" src="{{ asset('assets/icons/pdf.svg') }}" alt="">
+                  <x-ui.icon name="file-type-pdf" size="16" style="color:#dc2626;" />
                   <span>{{ $lLabel }} ({{ $l->letter_number }})</span>
                 </button>
               @endif
               @if ($l->hasExternalUrl())
                 <a href="{{ $l->external_url }}" target="_blank" rel="noopener noreferrer" class="db-btn db-btn--sm">
-                  <span style="display:inline-flex;align-items:center;gap:5px;"><span>{{ $lLabel }} Drive ({{ $l->letter_number }})</span><x-ui.icon name="arrow-top-right-on-square" size="14" /></span>
+                  <span style="display:inline-flex;align-items:center;gap:5px;"><span>{{ $lLabel }} Drive ({{ $l->letter_number }})</span><x-ui.icon name="external-link" size="14" /></span>
                 </a>
               @endif
             @endforeach

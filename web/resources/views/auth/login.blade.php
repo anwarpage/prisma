@@ -637,16 +637,15 @@ main > section.login-shell,
   list-style: none;
 }
 .login-demo summary::-webkit-details-marker { display: none; }
-.login-demo summary::after {
-  content: "+";
-  font-family: var(--font-mono);
-  font-size: 15px;
+.login-demo__ic {
   color: #64748b;
+  flex-shrink: 0;
 }
 .login-demo[open] summary {
   border-bottom: 1px dashed #cbd5e1;
 }
-.login-demo[open] summary::after { content: "−"; }
+.login-demo[open] .login-demo__ic--plus { display: none; }
+.login-demo:not([open]) .login-demo__ic--minus { display: none; }
 .login-demo__list {
   display: grid;
   padding: var(--s-2);
@@ -873,7 +872,7 @@ main > section.login-shell,
                 onclick="const i = document.getElementById('password'), show = i.type === 'password'; i.type = show ? 'text' : 'password'; this.setAttribute('aria-pressed', String(show)); this.setAttribute('aria-label', show ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi');"
               >
                 <x-ui.icon name="eye" size="18" class="ic-eye-open" />
-                <x-ui.icon name="eye-slash" size="18" class="ic-eye-shut" />
+                <x-ui.icon name="eye-off" size="18" class="ic-eye-shut" />
               </button>
             </div>
             <p class="field__error" id="password-err" @unless($errors->has('password')) hidden @endunless>@error('password'){{ $message }}@enderror</p>
@@ -920,7 +919,11 @@ main > section.login-shell,
         {{-- shortcut: akun seeder ditulis tangan dan hanya tampil di APP_ENV=local, hapus blok ini sebelum deploy. --}}
         @env('local')
           <details class="login-demo">
-            <summary>Akun uji coba lokal</summary>
+            <summary>
+              <span>Akun uji coba lokal</span>
+              <x-ui.icon name="plus" size="15" class="login-demo__ic login-demo__ic--plus" />
+              <x-ui.icon name="minus" size="15" class="login-demo__ic login-demo__ic--minus" />
+            </summary>
             <div class="login-demo__list">
               <p class="login-demo__hint">Klik akun untuk mengisi email dan kata sandi (<code>password</code>) secara otomatis.</p>
               <button type="button" class="login-demo__item" data-demo-email="kepala.banjar@bps.go.id">

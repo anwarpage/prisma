@@ -25,7 +25,7 @@
   <div class="db-card__head">
     <div style="display:flex;align-items:center;gap:10px;min-width:0;">
       <span style="width:36px;height:36px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;background:color-mix(in oklab, var(--bps-blue) 12%, var(--p-surface));color:var(--p-accent);flex-shrink:0;">
-        <x-ui.icon name="clipboard-document-check" size="16" />
+        <x-ui.icon name="clipboard-check" size="16" />
       </span>
       <div style="min-width:0;">
         <h2 class="db-card__title">Evaluasi Bulanan — {{ $slot['label'] }}</h2>

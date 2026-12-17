@@ -93,7 +93,7 @@
     </div>
 
     <label class="db-local-search" aria-label="Saring aktivitas atau tindak lanjut">
-      <x-ui.icon name="magnifying-glass" size="16" />
+      <x-ui.icon name="search" size="16" />
       <input type="search" data-tab-search="activities" placeholder="Saring item di halaman ini..." autocomplete="off">
     </label>
   </div>

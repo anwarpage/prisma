@@ -1,4 +1,4 @@
-﻿@php
+@php
   $hasInternFilter = request()->filled('filter_institution') || request()->filled('filter_track');
 @endphp
 
@@ -58,7 +58,7 @@
     </div>
 
     <label class="db-local-search" aria-label="Saring peserta magang">
-      <x-ui.icon name="magnifying-glass" size="16" />
+      <x-ui.icon name="search" size="16" />
       <input type="search" data-tab-search="interns" placeholder="Cari nama, kampus, NIM..." autocomplete="off">
     </label>
   </div>

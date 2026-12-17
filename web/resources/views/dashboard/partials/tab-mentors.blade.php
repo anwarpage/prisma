@@ -4,7 +4,12 @@
 
 <div style="display:grid;gap:20px;">
   <div class="db-page-head">
-    <h1>Kelompok Bimbingan</h1>
+    <div>
+      <h1>Data Mentor</h1>
+      <div style="font-size:13px;color:var(--u-muted);margin-top:2px;">
+        Daftar pembimbing BPS dan pengelompokan peserta bimbingan.
+      </div>
+    </div>
 
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
       <nav aria-label="Cakupan anggota bimbingan" class="db-seg-nav">
@@ -12,7 +17,7 @@
         <a href="{{ route('dashboard', ['tab' => 'mentors', 'show_alumni' => 1]) }}" class="{{ $showMentorAlumni ? 'is-active' : '' }}">Termasuk Alumni</a>
       </nav>
       <label class="db-local-search" aria-label="Saring pembimbing atau fungsi">
-        <x-ui.icon name="magnifying-glass" size="16" />
+        <x-ui.icon name="search" size="16" />
         <input type="search" data-tab-search="mentors" placeholder="Saring pembimbing atau fungsi..." autocomplete="off">
       </label>
       @if ($user->isSuperAdmin())
@@ -121,7 +126,7 @@
 
             <x-db.action-menu :compact="true" :aria-label="'Aksi pembimbing ' . $m->user->name" width="252px">
               <x-db.action-item
-                icon="identification"
+                icon="id"
                 label="Lihat Profil Pembimbing"
                 description="NIP, jabatan, kontak, dan keahlian"
                 onclick="openMentorDetailModal({{ Js::from($m->detailPayload()) }})"
@@ -168,7 +173,7 @@
               </span>
               @if ($user->isSuperAdmin())
                 <button type="button" onclick="openAssignModalForMentor('{{ $m->id }}')" class="db-btn db-btn--sm">
-                  + Tambah Anggota
+                  <x-ui.icon name="plus" size="14" /><span>Tambah Anggota</span>
                 </button>
               @endif
             </div>

@@ -48,7 +48,7 @@
       <a class="btn btn--primary" href="{{ route('login') }}">Masuk</a>
     </div>
     <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
-      <x-ui.icon name="bars-3" size="18" />
+      <x-ui.icon name="menu-2" size="18" />
     </button>
   </div>
 </header>

@@ -432,7 +432,7 @@
         <h3 id="calModalTitle" class="cal-m-title">Detail Kategori</h3>
       </div>
       <button type="button" class="db-icon-btn" onclick="closeModal('modalCalCohort')" aria-label="Tutup">
-        <x-ui.icon name="x-mark" size="16" />
+        <x-ui.icon name="x" size="16" />
       </button>
     </div>
 
@@ -663,8 +663,8 @@
   const smooth = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
 
   @php
-    $calJumpLeftSvg = svg('heroicon-o-chevron-left', 'ic ic-svg ic-14', ['width' => 14, 'height' => 14, 'aria-hidden' => 'true'])->toHtml();
-    $calJumpRightSvg = svg('heroicon-o-chevron-right', 'ic ic-svg ic-14', ['width' => 14, 'height' => 14, 'aria-hidden' => 'true'])->toHtml();
+    $calJumpLeftSvg = svg('tabler-chevron-left', 'ic ic-svg ic-14', ['width' => 14, 'height' => 14, 'aria-hidden' => 'true'])->toHtml();
+    $calJumpRightSvg = svg('tabler-chevron-right', 'ic ic-svg ic-14', ['width' => 14, 'height' => 14, 'aria-hidden' => 'true'])->toHtml();
   @endphp
   const calJumpLeftSvg = @json($calJumpLeftSvg);
   const calJumpRightSvg = @json($calJumpRightSvg);

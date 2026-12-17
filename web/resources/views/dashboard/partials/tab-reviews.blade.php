@@ -34,7 +34,7 @@
       <span data-prisma-swap="toolbar-extra" style="display:contents;">
         @if (! $user->isIntern() && in_array($reviewView, ['evaluations', 'history', 'feedbacks', 'queue'], true))
           <label class="db-local-search" aria-label="Saring evaluasi">
-            <x-ui.icon name="magnifying-glass" size="16" />
+            <x-ui.icon name="search" size="16" />
             <input type="search" data-tab-search="reviews" placeholder="Saring nama peserta atau pembimbing..." autocomplete="off">
           </label>
         @endif
@@ -90,7 +90,7 @@
                         <input type="hidden" name="is_active" value="{{ $asp->is_active ? '0' : '1' }}">
                         <x-db.action-item
                           type="submit"
-                          :icon="$asp->is_active ? 'no-symbol' : 'check-circle'"
+                          :icon="$asp->is_active ? 'ban' : 'circle-check'"
                           :label="$asp->is_active ? 'Nonaktifkan Aspek' : 'Aktifkan Aspek'"
                           :description="$asp->is_active ? 'Sembunyikan dari formulir evaluasi baru' : 'Tampilkan kembali di formulir evaluasi'"
                         />
@@ -191,7 +191,7 @@
                         <input type="hidden" name="is_active" value="{{ $asp->is_active ? '0' : '1' }}">
                         <x-db.action-item
                           type="submit"
-                          :icon="$asp->is_active ? 'no-symbol' : 'check-circle'"
+                          :icon="$asp->is_active ? 'ban' : 'circle-check'"
                           :label="$asp->is_active ? 'Nonaktifkan Aspek' : 'Aktifkan Aspek'"
                           :description="$asp->is_active ? 'Sembunyikan dari evaluasi berikutnya' : 'Tampilkan kembali di formulir evaluasi'"
                         />

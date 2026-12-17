@@ -33,7 +33,7 @@
         <div class="db-card__sub">Akun baru mendapat kata sandi sementara acak yang hanya tampil sekali di layar. Pemilik akun bisa menggantinya di Akun Saya.</div>
       </div>
       <label class="db-local-search" aria-label="Saring pengguna">
-        <x-ui.icon name="magnifying-glass" size="16" />
+        <x-ui.icon name="search" size="16" />
         <input type="search" data-tab-search="users" placeholder="Saring nama, email, atau peran..." autocomplete="off">
       </label>
     </div>
@@ -130,7 +130,7 @@
                           type="submit"
                           name="action"
                           value="deactivate"
-                          icon="no-symbol"
+                          icon="ban"
                           label="Nonaktifkan Akun"
                           description="Kunci akses masuk sampai diaktifkan lagi"
                           :danger="true"
@@ -142,7 +142,7 @@
                           type="submit"
                           name="action"
                           value="activate"
-                          icon="check-circle"
+                          icon="circle-check"
                           label="Aktifkan Akun"
                           description="Buka kembali akses masuk pengguna"
                         />
