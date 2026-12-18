@@ -43,8 +43,8 @@ final class DashboardNavigation
             ],
         ],
         [
-            'key' => 'administrasi',
-            'group' => 'Administrasi',
+            'key' => 'sistem',
+            'group' => 'Sistem',
             'items' => [
                 ['id' => 'users', 'label' => 'Pengguna', 'icon' => 'shield-keyhole', 'roles' => ['SUPER_ADMIN']],
             ],

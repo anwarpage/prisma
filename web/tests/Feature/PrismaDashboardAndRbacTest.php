@@ -556,10 +556,10 @@ class PrismaDashboardAndRbacTest extends TestCase
             }
 
             if ($case['isSuperAdmin']) {
-                $res->assertSee('id="navGroup-administrasi">Administrasi</div>', false);
+                $res->assertSee('id="navGroup-sistem">Sistem</div>', false);
                 $res->assertSee($shieldKeyholePath, false);
             } else {
-                $res->assertDontSee('id="navGroup-administrasi"', false);
+                $res->assertDontSee('id="navGroup-sistem"', false);
                 $res->assertDontSee($shieldKeyholePath, false);
             }
 
