@@ -13,12 +13,12 @@ class DashboardNavigationTest extends TestCase
         $this->assertSame(['utama', 'magang', 'administrasi'], array_column($adminGroups, 'key'));
         $this->assertSame(['Utama', 'Magang', 'Administrasi'], array_column($adminGroups, 'group'));
         $this->assertSame(['overview'], array_column($adminGroups[0]['items'], 'id'));
-        $this->assertSame(['interns', 'logbooks', 'mentors', 'projects', 'reviews', 'archives'], array_column($adminGroups[1]['items'], 'id'));
+        $this->assertSame(['interns', 'mentors', 'logbooks', 'projects', 'reviews', 'archives'], array_column($adminGroups[1]['items'], 'id'));
         $this->assertSame(['users'], array_column($adminGroups[2]['items'], 'id'));
 
         $mentorGroups = DashboardNavigation::sidebarGroupsFor('MENTOR', true);
         $this->assertSame(['utama', 'magang'], array_column($mentorGroups, 'key'));
-        $this->assertSame(['interns', 'logbooks', 'mentors', 'projects', 'reviews', 'archives'], array_column($mentorGroups[1]['items'], 'id'));
+        $this->assertSame(['interns', 'mentors', 'logbooks', 'projects', 'reviews', 'archives'], array_column($mentorGroups[1]['items'], 'id'));
 
         $internWithProjects = DashboardNavigation::sidebarGroupsFor('INTERN', true);
         $this->assertSame(['utama', 'magang'], array_column($internWithProjects, 'key'));
@@ -41,11 +41,11 @@ class DashboardNavigationTest extends TestCase
     public function test_allowed_tabs_respect_role_and_project_flag(): void
     {
         $this->assertSame(
-            ['overview', 'interns', 'logbooks', 'mentors', 'projects', 'reviews', 'archives', 'users', 'activities', 'profile', 'settings'],
+            ['overview', 'interns', 'mentors', 'logbooks', 'projects', 'reviews', 'archives', 'users', 'activities', 'profile', 'settings'],
             DashboardNavigation::allowedTabsFor('SUPER_ADMIN', true)
         );
         $this->assertSame(
-            ['overview', 'interns', 'logbooks', 'mentors', 'projects', 'reviews', 'archives', 'activities', 'profile', 'settings'],
+            ['overview', 'interns', 'mentors', 'logbooks', 'projects', 'reviews', 'archives', 'activities', 'profile', 'settings'],
             DashboardNavigation::allowedTabsFor('MENTOR', true)
         );
         $this->assertSame(

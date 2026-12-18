@@ -35,8 +35,8 @@ final class DashboardNavigation
             'group' => 'Magang',
             'items' => [
                 ['id' => 'interns', 'label' => 'Data Peserta', 'icon' => 'users', 'roles' => self::STAFF_ROLES],
-                ['id' => 'logbooks', 'label' => 'Logbook', 'icon' => 'folder-clock', 'roles' => self::ALL_ROLES, 'search' => 'absen presensi harian'],
                 ['id' => 'mentors', 'label' => 'Data Mentor', 'icon' => 'folder-user', 'roles' => self::STAFF_ROLES],
+                ['id' => 'logbooks', 'label' => 'Logbook', 'icon' => 'folder-clock', 'roles' => self::ALL_ROLES, 'search' => 'absen presensi harian'],
                 ['id' => 'projects', 'label' => 'Proyek Akhir', 'icon' => 'folder-code', 'roles' => self::ALL_ROLES, 'requires_projects' => true],
                 ['id' => 'reviews', 'label' => 'Evaluasi', 'icon' => 'file-check', 'roles' => self::ALL_ROLES],
                 ['id' => 'archives', 'label' => 'Arsip Surat', 'icon' => 'archive', 'roles' => self::ALL_ROLES],
