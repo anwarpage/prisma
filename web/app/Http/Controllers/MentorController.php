@@ -78,17 +78,24 @@ class MentorController extends Controller
             ? ['photo_path' => $request->file('photo_file')->store('private/photos', 'local')]
             : [];
 
-        DB::transaction(function () use ($user, $mentor, $data, $tags, $photo) {
-            $user->update(['name' => $data['name'], 'phone' => $data['phone']] + $photo);
-            $mentor->update([
-                'nip' => $data['nip'],
-                'bps_division' => $data['bps_division'],
-                'position' => $data['position'],
-                'last_education' => $data['last_education'],
-                'expertise_tags' => $tags ?: ['Pembinaan Magang', $data['bps_division']],
-                'profile_completed_at' => now(),
-            ]);
-        });
+        try {
+            DB::transaction(function () use ($user, $mentor, $data, $tags, $photo) {
+                $user->update(['name' => $data['name'], 'phone' => $data['phone']] + $photo);
+                $mentor->update([
+                    'nip' => $data['nip'],
+                    'bps_division' => $data['bps_division'],
+                    'position' => $data['position'],
+                    'last_education' => $data['last_education'],
+                    'expertise_tags' => $tags ?: ['Pembinaan Magang', $data['bps_division']],
+                    'profile_completed_at' => now(),
+                ]);
+            });
+        } catch (\Throwable $e) {
+            if (isset($photo['photo_path'])) {
+                Storage::disk('local')->delete($photo['photo_path']);
+            }
+            throw $e;
+        }
 
         if ($photo !== [] && $oldPhoto && str_starts_with($oldPhoto, 'private/photos/') && $oldPhoto !== $photo['photo_path']) {
             Storage::disk('local')->delete($oldPhoto);

@@ -1,4 +1,11 @@
 @php
+  // Toggle visibilitas blok Ringkasan (single source of truth dari DashboardController::OVERVIEW_WIDGETS)
+  $overviewWidgets = $overviewWidgets ?? \App\Http\Controllers\DashboardController::OVERVIEW_WIDGETS;
+  $showOverviewTodos = (bool) ($overviewWidgets['todos'] ?? false);
+  $showOverviewActivities = (bool) ($overviewWidgets['activities'] ?? false);
+  $showOverviewDistributions = (bool) ($overviewWidgets['distributions'] ?? false);
+  $showOverviewTrackAndScores = (bool) ($overviewWidgets['track_and_scores'] ?? false);
+
   $today = today();
   $me = $user->internProfile;
   $staff = ! $user->isIntern();
@@ -93,17 +100,20 @@
       ]));
   }
 
-  $activityFeed = ($overviewActivities ?? collect())->map(fn ($a) => [$a->created_at, $a->title]);
-  $legacyFeed = collect()
-      ->merge($summaryInterns->filter(fn ($i) => $i->submitted_at)->map(fn ($i) => [$i->submitted_at, $i->user->name . ' melengkapi data pendaftaran']))
-      ->merge($summaryInterns->flatMap(fn ($i) => $i->projects->where('status', 'APPROVED')->filter(fn ($p) => $p->reviewed_at)->map(fn ($p) => [$p->reviewed_at, 'Proyek akhir ' . $i->user->name . ' disetujui'])))
-      ->merge($visibleMonthlyEvaluations->map(fn ($e) => [$e->submitted_at ?? $e->created_at, ($e->mentor?->user?->name ?? 'Pembimbing') . ' menilai Bulan ' . $e->period_number . ' untuk ' . $e->intern?->user?->name . ' (' . $e->grade_summary . ')']))
-      ->merge($visibleMentorFeedbacks->map(fn ($f) => [$f->submitted_at ?? $f->created_at, $f->intern?->user?->name . ' mengirim evaluasi akhir pembimbing']))
-      ->merge($letters->map(fn ($l) => [$l->uploaded_at ?? $l->created_at, (\App\Models\InternshipLetter::TYPES[$l->type] ?? 'Surat') . ' ' . $l->letter_number . ' diarsipkan']));
+  $feed = collect();
+  if ($showOverviewActivities) {
+      $activityFeed = ($overviewActivities ?? collect())->map(fn ($a) => [$a->created_at, $a->title]);
+      $legacyFeed = collect()
+          ->merge($summaryInterns->filter(fn ($i) => $i->submitted_at)->map(fn ($i) => [$i->submitted_at, $i->user->name . ' melengkapi data pendaftaran']))
+          ->merge($summaryInterns->flatMap(fn ($i) => $i->projects->where('status', 'APPROVED')->filter(fn ($p) => $p->reviewed_at)->map(fn ($p) => [$p->reviewed_at, 'Proyek akhir ' . $i->user->name . ' disetujui'])))
+          ->merge($visibleMonthlyEvaluations->map(fn ($e) => [$e->submitted_at ?? $e->created_at, ($e->mentor?->user?->name ?? 'Pembimbing') . ' menilai Bulan ' . $e->period_number . ' untuk ' . $e->intern?->user?->name . ' (' . $e->grade_summary . ')']))
+          ->merge($visibleMentorFeedbacks->map(fn ($f) => [$f->submitted_at ?? $f->created_at, $f->intern?->user?->name . ' mengirim evaluasi akhir pembimbing']))
+          ->merge($letters->map(fn ($l) => [$l->uploaded_at ?? $l->created_at, (\App\Models\InternshipLetter::TYPES[$l->type] ?? 'Surat') . ' ' . $l->letter_number . ' diarsipkan']));
 
-  $feed = $activityFeed->isNotEmpty()
-      ? $activityFeed->merge($legacyFeed)->unique(fn ($e) => $e[1])->filter(fn ($e) => $e[0])->sortByDesc(fn ($e) => $e[0]->timestamp)->take(8)->values()
-      : $legacyFeed->filter(fn ($e) => $e[0])->sortByDesc(fn ($e) => $e[0]->timestamp)->take(8)->values();
+      $feed = $activityFeed->isNotEmpty()
+          ? $activityFeed->merge($legacyFeed)->unique(fn ($e) => $e[1])->filter(fn ($e) => $e[0])->sortByDesc(fn ($e) => $e[0]->timestamp)->take(8)->values()
+          : $legacyFeed->filter(fn ($e) => $e[0])->sortByDesc(fn ($e) => $e[0]->timestamp)->take(8)->values();
+  }
 
   $trackTotal = max(1, $summaryInterns->count());
   $kampusCount = $summaryInterns->where('admission_track', 'KAMPUS_MANDIRI')->count();

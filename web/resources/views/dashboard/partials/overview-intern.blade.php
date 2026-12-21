@@ -79,9 +79,10 @@
       </ol>
     </section>
 
-    <!-- 2. Bento Utama: Kiri (Tugas + Penempatan & Dokumen), Kanan (Pembimbing BPS + Aktivitas) -->
-    <div class="db-bento-main">
-      <div style="display:grid;gap:20px;">
+    {{-- 2. Bento Utama: Penempatan & Dokumen + Pembimbing BPS (Tugas & Jejak Aktivitas disembunyikan sementara via toggle) --}}
+    <div class="{{ ($showOverviewTodos || $showOverviewActivities) ? 'db-bento-main' : 'db-grid-2' }}">
+      <div style="display:grid;gap:20px;align-content:start;">
+        @if ($showOverviewTodos)
         <div class="db-card">
           <div class="db-card__head">
             <div>
@@ -109,6 +110,7 @@
             @endforelse
           </div>
         </div>
+        @endif
 
         <div class="db-card">
           <div class="db-card__head">
@@ -170,7 +172,7 @@
         </div>
       </div>
 
-      <div style="display:grid;gap:20px;">
+      <div style="display:grid;gap:20px;align-content:start;">
         <!-- Pembimbing BPS -->
         <div class="db-card">
           <div class="db-card__head">
@@ -224,6 +226,7 @@
           </div>
         </div>
 
+        @if ($showOverviewActivities)
         <!-- Jejak Aktivitas Saya -->
         <div class="db-card">
           <div class="db-card__head">
@@ -241,10 +244,12 @@
             @endforelse
           </div>
         </div>
+        @endif
       </div>
     </div>
 
-    <!-- 3. Ringkasan Evaluasi Bulanan & Umpan Balik -->
+    {{-- 3. Ringkasan Evaluasi Bulanan & Umpan Balik (disembunyikan sementara via toggle) --}}
+    @if ($showOverviewTrackAndScores)
     <div class="db-card">
       <div class="db-card__head">
         <div>
@@ -277,6 +282,7 @@
         </div>
       </div>
     </div>
+    @endif
   @endif
 @else
   <div class="db-card"><div class="db-card__body" style="color:var(--u-muted);">Data penempatan magang Anda belum dibuat oleh admin.</div></div>

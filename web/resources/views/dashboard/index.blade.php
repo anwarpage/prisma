@@ -161,6 +161,12 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
   <div class="db-main">
 @php
   $todoCount = $todos->count();
+  $inboxUnread = (int) ($unreadActivityCount ?? 0);
+  $inboxUrgent = (int) ($urgentTodoCount ?? $todos->where('priority', 'high')->count());
+  $inboxTitleParts = [];
+  if ($inboxUnread > 0) $inboxTitleParts[] = $inboxUnread . ' aktivitas belum dibaca';
+  if ($todoCount > 0) $inboxTitleParts[] = $todoCount . ' perlu ditindaklanjuti';
+  $inboxTitle = $inboxTitleParts ? 'Aktivitas (' . implode(' · ', $inboxTitleParts) . ')' : 'Aktivitas';
 @endphp
     <header class="db-top">
       <div class="db-top__left">
@@ -206,15 +212,24 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
             id="activitiesTopBtn"
             data-nav-id="activities"
             data-nav-label="Aktivitas"
+            data-urgent-todos="{{ $inboxUrgent }}"
             onclick="switchTab('activities', 'Aktivitas')"
-            title="{{ $todoCount > 0 ? 'Aktivitas (' . $todoCount . ' perlu ditindaklanjuti)' : 'Aktivitas' }}"
-            aria-label="{{ $todoCount > 0 ? 'Aktivitas, ' . $todoCount . ' perlu ditindaklanjuti' : 'Aktivitas' }}"
+            title="{{ $inboxTitle }}"
+            aria-label="{{ $inboxTitle }}"
             @if ($activeTab === 'activities') aria-current="page" @endif
           >
             <x-ui.icon name="inbox" size="20" />
-            @if ($todoCount > 0)
-              <span class="db-top-icon-btn__dot" aria-hidden="true"></span>
-            @endif
+            <span
+              id="inboxBadgeCount"
+              class="db-top-icon-btn__badge"
+              @if ($inboxUnread <= 0) hidden @endif
+            >{{ $inboxUnread > 9 ? '9+' : $inboxUnread }}</span>
+            <span
+              id="inboxUrgentDot"
+              class="db-top-icon-btn__dot"
+              aria-hidden="true"
+              @if ($inboxUnread > 0 || $inboxUrgent <= 0) hidden @endif
+            ></span>
           </button>
         </div>
 
@@ -265,13 +280,10 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
 
           <div style="border-top:1px solid var(--u-line);margin:4px 0;"></div>
 
-          <form action="{{ route('logout') }}" method="POST">
-            @csrf
-            <button type="submit" class="db-acct-menu__item db-acct-menu__item--danger">
-              <x-ui.icon name="log-out" size="16" />
-              <span>Keluar</span>
-            </button>
-          </form>
+          <button type="button" class="db-acct-menu__item db-acct-menu__item--danger" onclick="openLogoutModal()">
+            <x-ui.icon name="log-out" size="16" />
+            <span>Keluar</span>
+          </button>
         </div>
       </div>
     </header>
@@ -384,6 +396,112 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
       </div>
     </div>
     <iframe id="pdfPreviewFrame" class="db-pdf-frame" title="Pratinjau PDF" src="about:blank"></iframe>
+  </div>
+</div>
+
+<!-- GLOBAL MODAL: DETAIL AKTIVITAS INBOX -->
+<div id="modalActivityDetail" class="db-modal" role="dialog" aria-modal="true" aria-labelledby="actDetailTitle" onclick="if(event.target===this)closeModal('modalActivityDetail')">
+  <div class="db-modal__panel" style="max-width:540px;">
+    <div class="db-card__head">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;">
+        <span id="actDetailCategory" class="ui-chip">Aktivitas</span>
+        <span id="actDetailReadChip" class="ui-chip" style="font-size:11px;">Sudah dibaca</span>
+      </div>
+      <button type="button" class="db-icon-btn" onclick="closeModal('modalActivityDetail')" aria-label="Tutup">
+        <x-ui.icon name="x" size="16" />
+      </button>
+    </div>
+    <div class="db-card__body" style="display:grid;gap:16px;">
+      <div style="display:grid;gap:6px;">
+        <h3 id="actDetailTitle" style="margin:0;font-size:16px;line-height:1.4;color:var(--p-heading);font-weight:600;">Detail Aktivitas</h3>
+        <p id="actDetailDesc" style="margin:0;font-size:13.5px;line-height:1.55;color:var(--p-body);"></p>
+      </div>
+
+      <dl class="db-grid-2" style="margin:0;padding:14px;border-radius:10px;background:var(--u-fill);border:1px solid var(--u-line-soft);font-size:12.5px;gap:12px 16px;">
+        <div>
+          <dt style="color:var(--u-muted);font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">Waktu</dt>
+          <dd id="actDetailTime" style="margin:2px 0 0;font-weight:500;color:var(--u-ink);font-variant-numeric:tabular-nums;">-</dd>
+        </div>
+        <div>
+          <dt style="color:var(--u-muted);font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">Pelaku</dt>
+          <dd id="actDetailActor" style="margin:2px 0 0;font-weight:500;color:var(--u-ink);">-</dd>
+        </div>
+        <div id="actDetailInternWrap" style="display:none;">
+          <dt style="color:var(--u-muted);font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">Peserta Terkait</dt>
+          <dd id="actDetailIntern" style="margin:2px 0 0;font-weight:500;color:var(--u-ink);">-</dd>
+        </div>
+        <div id="actDetailMentorWrap" style="display:none;">
+          <dt style="color:var(--u-muted);font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">Pembimbing Terkait</dt>
+          <dd id="actDetailMentor" style="margin:2px 0 0;font-weight:500;color:var(--u-ink);">-</dd>
+        </div>
+      </dl>
+
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+        <button type="button" id="actDetailToggleReadBtn" class="db-btn db-btn--ghost db-btn--sm" onclick="toggleCurrentActivityDetailRead()">Tandai belum dibaca</button>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button type="button" class="db-btn db-btn--sm" onclick="closeModal('modalActivityDetail')">Tutup</button>
+          <a id="actDetailTargetBtn" href="#" class="db-btn db-btn--primary db-btn--sm" style="display:none;" onclick="closeModal('modalActivityDetail')">
+            <span id="actDetailTargetLabel">Buka Halaman Terkait</span>
+            <x-ui.icon name="arrow-right" size="14" />
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- GLOBAL MODAL: KONFIRMASI KELUAR (3-state morph selaras dengan halaman login) -->
+<div id="modalLogout" class="db-modal" role="dialog" aria-modal="true" aria-labelledby="logoutModalTitle" onclick="if(event.target===this)closeLogoutModal()">
+  <div class="db-modal__panel db-logout-panel">
+    <div class="db-card__head">
+      <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+        <span class="db-logout-badge" aria-hidden="true">
+          <x-ui.icon name="log-out" size="17" />
+        </span>
+        <div style="min-width:0;">
+          <h3 class="db-card__title" id="logoutModalTitle">Keluar dari PRISMA?</h3>
+          <div class="db-card__sub">Akhiri sesi aktif Anda pada perangkat ini</div>
+        </div>
+      </div>
+      <button type="button" id="logoutCloseBtn" class="db-icon-btn" onclick="closeLogoutModal()" aria-label="Tutup">
+        <x-ui.icon name="x" size="16" />
+      </button>
+    </div>
+    <form id="logoutForm" action="{{ route('logout') }}" method="POST" class="db-card__body" style="display:grid;gap:16px;">
+      @csrf
+      <div class="db-logout-account">
+        @if ($myPhoto)
+          <img class="db-acct-photo" style="width:38px;height:38px;" src="{{ $myPhoto }}" alt="{{ $user->name }}">
+        @else
+          <span class="ui-avatar" style="width:38px;height:38px;font-size:13px;flex-shrink:0;">{{ $initials }}</span>
+        @endif
+        <div style="min-width:0;">
+          <div class="db-logout-account__name">{{ $user->name }}</div>
+          <div class="db-logout-account__meta">{{ $user->email }} · {{ $roleLabel }}</div>
+        </div>
+      </div>
+      <p style="margin:0;font-size:13.5px;line-height:1.55;color:var(--u-muted);">
+        Sesi Anda akan ditutup dengan aman dan Anda akan diarahkan kembali ke halaman masuk.
+      </p>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button type="button" id="logoutCancelBtn" class="db-btn" onclick="closeLogoutModal()">Batal</button>
+        <button type="submit" id="logoutSubmitBtn" class="db-btn db-btn--danger db-morph-btn" data-state="idle" aria-busy="false">
+          <span class="db-morph-btn__state db-morph-btn__state--idle">
+            <x-ui.icon name="log-out" size="15" />
+            <span>Keluar</span>
+          </span>
+          <span class="db-morph-btn__state db-morph-btn__state--loading" aria-hidden="true">
+            <span class="db-morph-spinner"></span>
+            <span>Mengakhiri sesi...</span>
+          </span>
+          <span class="db-morph-btn__state db-morph-btn__state--success" aria-hidden="true">
+            <x-ui.icon name="check" size="16" class="db-morph-check" />
+            <span>Sesi berakhir</span>
+          </span>
+        </button>
+      </div>
+      <span class="sr-only" id="logoutLiveStatus" role="status" aria-live="polite"></span>
+    </form>
   </div>
 </div>
 
@@ -1395,6 +1513,11 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
       const resolvedGroup = rootPartial.getAttribute('data-group') || '';
       const resolvedTitle = rootPartial.getAttribute('data-title') || '';
       const resolvedPageTitle = rootPartial.getAttribute('data-page-title') || '';
+      const resolvedUnreadAttr = rootPartial.getAttribute('data-unread-activities');
+      const resolvedUrgentAttr = rootPartial.getAttribute('data-urgent-todos');
+      if (resolvedUnreadAttr !== null && resolvedUnreadAttr !== '' && typeof window.updateInboxBadge === 'function') {
+        window.updateInboxBadge(Number(resolvedUnreadAttr), resolvedUrgentAttr !== null ? Number(resolvedUrgentAttr) : undefined);
+      }
 
       const canSameTabSwap = isSameTab
         && resolvedTab === currentTab
@@ -1428,6 +1551,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
         });
 
         applySwappedViewAndSearch(mainContainer, resolvedTab, urlKey);
+        if (typeof window.applyInboxHighlight === 'function') window.applyInboxHighlight(urlKey);
         if (!cachedHtml) finishNavProgress();
         return;
       }
@@ -1470,6 +1594,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
       if (scrollEl && !opts.preserveScroll) {
         scrollEl.scrollTop = 0;
       }
+      if (typeof window.applyInboxHighlight === 'function') window.applyInboxHighlight(urlKey);
 
       if (!cachedHtml) finishNavProgress();
     } catch (err) {
@@ -1703,6 +1828,376 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     closeModal('modalPreviewPdf');
   }
 
+  // =========================================================================
+  // Inbox Read/Unread State, Activity Detail Modal & Context Highlight
+  // =========================================================================
+  const prismaCsrfToken = @json(csrf_token());
+  @php
+    $actReadIcons = [
+        'check' => svg('lucide-check', 'ic ic-svg ic-14', ['width' => 14, 'height' => 14, 'aria-hidden' => 'true'])->toHtml(),
+        'mail' => svg('lucide-mail', 'ic ic-svg ic-14', ['width' => 14, 'height' => 14, 'aria-hidden' => 'true'])->toHtml(),
+    ];
+  @endphp
+  const actReadIcons = @json($actReadIcons);
+  let currentActivityDetail = null;
+
+  function updateInboxBadge(unreadCount, urgentCount) {
+    const btn = document.getElementById('activitiesTopBtn');
+    const badge = document.getElementById('inboxBadgeCount');
+    const dot = document.getElementById('inboxUrgentDot');
+    const unread = Math.max(0, Number(unreadCount) || 0);
+    const urgent = urgentCount !== undefined
+      ? Math.max(0, Number(urgentCount) || 0)
+      : Number(btn?.getAttribute('data-urgent-todos') || 0);
+
+    if (btn && urgentCount !== undefined) {
+      btn.setAttribute('data-urgent-todos', String(urgent));
+    }
+    if (badge) {
+      badge.textContent = unread > 9 ? '9+' : String(unread);
+      badge.hidden = unread <= 0;
+    }
+    if (dot) {
+      dot.hidden = unread > 0 || urgent <= 0;
+    }
+    const statVal = document.getElementById('actUnreadStatVal');
+    const statMeta = document.getElementById('actUnreadStatMeta');
+    if (statVal) statVal.textContent = String(unread);
+    if (statMeta) {
+      statMeta.textContent = unread === 0
+        ? 'Semua notifikasi aktivitas sudah dibaca'
+        : 'Aktivitas baru dari pengguna lain';
+    }
+    const readSelectOpt = document.querySelector('#activityReadFilter option[value="unread"]');
+    if (readSelectOpt) readSelectOpt.textContent = 'Belum Dibaca (' + unread + ')';
+    const markAllBtn = document.getElementById('markAllReadBtn');
+    const markAllLabel = document.getElementById('markAllReadLabel');
+    if (markAllBtn) {
+      markAllBtn.disabled = unread === 0;
+      markAllBtn.classList.toggle('db-btn--primary', unread > 0);
+    }
+    if (markAllLabel) {
+      markAllLabel.textContent = unread > 0
+        ? 'Tandai semua telah dibaca (' + unread + ')'
+        : 'Semua telah dibaca';
+    }
+  }
+  window.updateInboxBadge = updateInboxBadge;
+
+  function syncActivityRowVisual(logId, isRead) {
+    const row = document.querySelector('[data-activity-row="' + logId + '"]');
+    if (!row) return;
+    row.classList.toggle('is-read', isRead);
+    row.classList.toggle('is-unread', !isRead);
+    row.setAttribute('data-is-read', isRead ? '1' : '0');
+    const dot = row.querySelector('.db-act-unread-dot');
+    if (dot) {
+      const label = isRead ? 'Sudah dibaca' : 'Belum dibaca';
+      dot.setAttribute('title', label);
+      dot.setAttribute('aria-label', label);
+    }
+    const toggleBtn = row.querySelector('[data-toggle-read-btn="' + logId + '"]');
+    if (toggleBtn) {
+      const btnLabel = isRead ? 'Tandai belum dibaca' : 'Tandai sudah dibaca';
+      toggleBtn.setAttribute('title', btnLabel);
+      toggleBtn.setAttribute('aria-label', btnLabel);
+      toggleBtn.innerHTML = isRead ? actReadIcons.mail : actReadIcons.check;
+    }
+  }
+
+  async function persistActivityReadState(toggleUrl, logId, nextIsRead) {
+    const res = await fetch(toggleUrl, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'X-CSRF-TOKEN': prismaCsrfToken,
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      credentials: 'same-origin',
+      body: JSON.stringify({ is_read: nextIsRead }),
+    });
+    if (!res.ok) throw new Error('Gagal memperbarui status baca.');
+    const data = await res.json();
+    navCache.clear();
+    syncActivityRowVisual(logId, Boolean(data.is_read));
+    updateInboxBadge(data.unread_count);
+    return data;
+  }
+
+  function updateActivityModalReadUi(isRead) {
+    const chip = document.getElementById('actDetailReadChip');
+    const btn = document.getElementById('actDetailToggleReadBtn');
+    if (chip) {
+      chip.textContent = isRead ? 'Sudah dibaca' : 'Belum dibaca';
+      chip.className = 'ui-chip ' + (isRead ? '' : 'ui-chip--sky');
+    }
+    if (btn) {
+      btn.textContent = isRead ? 'Tandai belum dibaca' : 'Tandai sudah dibaca';
+    }
+  }
+
+  function openActivityDetailModal(payload, rowEl) {
+    if (!payload) return;
+    const domRead = rowEl ? rowEl.getAttribute('data-is-read') === '1' : Boolean(payload.is_read);
+    currentActivityDetail = Object.assign({}, payload, { is_read: domRead });
+
+    const catEl = document.getElementById('actDetailCategory');
+    if (catEl) {
+      catEl.textContent = payload.category_label || 'Aktivitas';
+      catEl.className = 'ui-chip ' + (payload.category_tone || '');
+    }
+    document.getElementById('actDetailTitle').textContent = payload.title || 'Detail Aktivitas';
+    const descEl = document.getElementById('actDetailDesc');
+    if (descEl) {
+      descEl.textContent = payload.description || 'Tidak ada catatan tambahan pada aktivitas ini.';
+      descEl.style.color = payload.description ? 'var(--p-body)' : 'var(--u-muted)';
+    }
+    document.getElementById('actDetailTime').textContent = (payload.created_at_formatted || '-') + (payload.created_at_human ? ' (' + payload.created_at_human + ')' : '');
+    document.getElementById('actDetailActor').textContent = (payload.actor_name || 'Sistem') + (payload.actor_role ? ' · ' + payload.actor_role : '');
+
+    const internWrap = document.getElementById('actDetailInternWrap');
+    const internEl = document.getElementById('actDetailIntern');
+    if (internWrap && internEl) {
+      internWrap.style.display = payload.intern_name ? '' : 'none';
+      internEl.textContent = payload.intern_name || '-';
+    }
+    const mentorWrap = document.getElementById('actDetailMentorWrap');
+    const mentorEl = document.getElementById('actDetailMentor');
+    if (mentorWrap && mentorEl) {
+      mentorWrap.style.display = payload.mentor_name ? '' : 'none';
+      mentorEl.textContent = payload.mentor_name || '-';
+    }
+
+    const targetBtn = document.getElementById('actDetailTargetBtn');
+    const targetLabel = document.getElementById('actDetailTargetLabel');
+    if (targetBtn) {
+      if (payload.target_url) {
+        targetBtn.href = payload.target_url;
+        targetBtn.style.display = '';
+        if (targetLabel) targetLabel.textContent = payload.target_label || 'Buka Halaman Terkait';
+      } else {
+        targetBtn.style.display = 'none';
+      }
+    }
+
+    updateActivityModalReadUi(currentActivityDetail.is_read);
+    openModal('modalActivityDetail');
+
+    // Otomatis tandai sudah dibaca ketika pengguna membuka detail aktivitas baru
+    if (!currentActivityDetail.is_read && payload.toggle_url) {
+      currentActivityDetail.is_read = true;
+      updateActivityModalReadUi(true);
+      syncActivityRowVisual(payload.id, true);
+      persistActivityReadState(payload.toggle_url, payload.id, true).catch(function () {});
+    }
+  }
+  window.openActivityDetailModal = openActivityDetailModal;
+
+  async function toggleActivityRead(payload, btnEl) {
+    if (!payload || !payload.toggle_url) return;
+    const row = document.querySelector('[data-activity-row="' + payload.id + '"]');
+    const currentlyRead = row ? row.getAttribute('data-is-read') === '1' : Boolean(payload.is_read);
+    const nextIsRead = !currentlyRead;
+    if (btnEl) btnEl.disabled = true;
+    try {
+      await persistActivityReadState(payload.toggle_url, payload.id, nextIsRead);
+      if (currentActivityDetail && currentActivityDetail.id === payload.id) {
+        currentActivityDetail.is_read = nextIsRead;
+        updateActivityModalReadUi(nextIsRead);
+      }
+      showToast(nextIsRead ? 'Aktivitas ditandai telah dibaca.' : 'Aktivitas ditandai belum dibaca.', 'ok', 2800);
+    } catch (err) {
+      showToast(err?.message || 'Gagal mengubah status baca.', 'err', 4200);
+    } finally {
+      if (btnEl) btnEl.disabled = false;
+    }
+  }
+  window.toggleActivityRead = toggleActivityRead;
+
+  async function toggleCurrentActivityDetailRead() {
+    if (!currentActivityDetail) return;
+    const nextIsRead = !currentActivityDetail.is_read;
+    try {
+      await persistActivityReadState(currentActivityDetail.toggle_url, currentActivityDetail.id, nextIsRead);
+      currentActivityDetail.is_read = nextIsRead;
+      updateActivityModalReadUi(nextIsRead);
+      showToast(nextIsRead ? 'Aktivitas ditandai telah dibaca.' : 'Aktivitas ditandai belum dibaca.', 'ok', 2800);
+    } catch (err) {
+      showToast(err?.message || 'Gagal mengubah status baca.', 'err', 4200);
+    }
+  }
+  window.toggleCurrentActivityDetailRead = toggleCurrentActivityDetailRead;
+
+  async function markAllActivitiesRead(btnEl) {
+    const labelEl = document.getElementById('markAllReadLabel');
+    const prevText = labelEl ? labelEl.textContent : '';
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.setAttribute('aria-busy', 'true');
+    }
+    if (labelEl) labelEl.textContent = 'Menandai semua...';
+    try {
+      const res = await fetch(@json(route('dashboard.activities.mark-all-read')), {
+        method: 'POST',
+        headers: {
+          'Accept': 'application/json',
+          'X-CSRF-TOKEN': prismaCsrfToken,
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        credentials: 'same-origin',
+      });
+      if (!res.ok) throw new Error('Gagal menandai semua aktivitas.');
+      navCache.clear();
+      document.querySelectorAll('[data-activity-row]').forEach(function (row) {
+        const id = row.getAttribute('data-activity-row');
+        if (id) syncActivityRowVisual(id, true);
+      });
+      updateInboxBadge(0);
+      showToast('Semua aktivitas telah ditandai dibaca.', 'ok', 3400);
+    } catch (err) {
+      if (btnEl) btnEl.disabled = false;
+      if (labelEl && prevText) labelEl.textContent = prevText;
+      showToast(err?.message || 'Gagal menandai semua aktivitas.', 'err', 4200);
+    } finally {
+      if (btnEl) btnEl.setAttribute('aria-busy', 'false');
+    }
+  }
+  window.markAllActivitiesRead = markAllActivitiesRead;
+
+  function applyInboxHighlight(rawUrl) {
+    const u = new URL(rawUrl || window.location.href, window.location.origin);
+    const key = u.searchParams.get('from_inbox');
+    if (!key) return;
+    const target = document.querySelector('[data-inbox-target="' + CSS.escape(key) + '"]')
+      || document.querySelector('[data-inbox-banner="' + CSS.escape(key) + '"]');
+    if (!target) return;
+    target.classList.remove('db-inbox-highlight');
+    void target.offsetWidth;
+    target.classList.add('db-inbox-highlight');
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(function () { target.classList.remove('db-inbox-highlight'); }, 2600);
+  }
+  window.applyInboxHighlight = applyInboxHighlight;
+  applyInboxHighlight(window.location.href);
+
+  // =========================================================================
+  // Smooth Logout Flow (Konfirmasi ringan + 3-state morph + shell exit)
+  // =========================================================================
+  let isLoggingOut = false;
+
+  function openLogoutModal() {
+    closeAccountMenu();
+    closeAllActionMenus();
+    const btn = document.getElementById('logoutSubmitBtn');
+    const cancelBtn = document.getElementById('logoutCancelBtn');
+    const closeBtn = document.getElementById('logoutCloseBtn');
+    if (btn && !isLoggingOut) {
+      btn.dataset.state = 'idle';
+      btn.disabled = false;
+      btn.setAttribute('aria-busy', 'false');
+    }
+    if (cancelBtn) cancelBtn.disabled = false;
+    if (closeBtn) closeBtn.disabled = false;
+    openModal('modalLogout');
+    setTimeout(function () {
+      document.getElementById('logoutCancelBtn')?.focus();
+    }, 30);
+  }
+  window.openLogoutModal = openLogoutModal;
+
+  function closeLogoutModal() {
+    if (isLoggingOut) return;
+    closeModal('modalLogout');
+  }
+  window.closeLogoutModal = closeLogoutModal;
+
+  (function () {
+    const form = document.getElementById('logoutForm');
+    const btn = document.getElementById('logoutSubmitBtn');
+    const cancelBtn = document.getElementById('logoutCancelBtn');
+    const closeBtn = document.getElementById('logoutCloseBtn');
+    const liveStatus = document.getElementById('logoutLiveStatus');
+    const progressWrap = document.getElementById('dbNavProgress');
+    const shell = document.querySelector('.db-shell');
+    if (!form || !btn || typeof window.fetch !== 'function') return;
+
+    const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+    function setLogoutState(state) {
+      btn.dataset.state = state;
+      btn.setAttribute('aria-busy', state === 'loading' ? 'true' : 'false');
+      const busy = state !== 'idle';
+      btn.disabled = busy;
+      if (cancelBtn) cancelBtn.disabled = busy;
+      if (closeBtn) closeBtn.disabled = busy;
+    }
+
+    form.addEventListener('submit', async function (event) {
+      if (isLoggingOut) {
+        event.preventDefault();
+        return;
+      }
+      event.preventDefault();
+      isLoggingOut = true;
+
+      const startedAt = performance.now();
+      const minBusyMs = prefersReducedMotion() ? 0 : 300;
+      const successHoldMs = prefersReducedMotion() ? 60 : 320;
+      const leaveFadeMs = prefersReducedMotion() ? 0 : 180;
+
+      setLogoutState('loading');
+      startNavProgress();
+      if (liveStatus) liveStatus.textContent = 'Mengakhiri sesi PRISMA Anda...';
+
+      try {
+        const response = await fetch(form.action, {
+          method: 'POST',
+          headers: {
+            'Accept': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+          body: new FormData(form),
+          credentials: 'same-origin',
+        });
+
+        const elapsed = performance.now() - startedAt;
+        if (elapsed < minBusyMs) await wait(minBusyMs - elapsed);
+
+        const contentType = response.headers.get('content-type') || '';
+        const data = contentType.includes('application/json') ? await response.json() : null;
+
+        if ((response.ok && data?.ok) || response.status === 419 || response.status === 401) {
+          const redirectUrl = (data && data.redirect) ? data.redirect : @json(route('login'));
+          progressWrap?.classList.add('is-success');
+          finishNavProgress();
+          setLogoutState('success');
+          if (liveStatus) liveStatus.textContent = 'Sesi berakhir dengan aman. Mengarahkan ke halaman masuk...';
+
+          await wait(successHoldMs);
+          if (leaveFadeMs > 0) {
+            document.getElementById('modalLogout')?.classList.add('is-leaving');
+            shell?.classList.add('is-leaving');
+            await wait(leaveFadeMs);
+          }
+          window.location.assign(redirectUrl);
+          return;
+        }
+
+        throw new Error(data?.message || 'Gagal mengakhiri sesi.');
+      } catch (err) {
+        isLoggingOut = false;
+        progressWrap?.classList.remove('is-success');
+        finishNavProgress();
+        setLogoutState('idle');
+        const msg = (err && err.message) ? err.message : 'Tidak dapat terhubung ke server. Coba keluar kembali.';
+        if (liveStatus) liveStatus.textContent = msg;
+        showToast(msg, 'err', 5200);
+      }
+    });
+  })();
+
   let pendingConfirmForm = null;
   let pendingConfirmSubmitter = null;
   function openConfirmModal(target, message, danger) {
@@ -1767,8 +2262,11 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
       closeAccountMenu();
       closeAllActionMenus();
       closePdfPreview();
-      // modal kata sandi sementara hanya ditutup lewat tombolnya, supaya tidak hilang sebelum dicatat
-      document.querySelectorAll('.db-modal.is-open:not(#modalCredential)').forEach(m => m.classList.remove('is-open'));
+      // modal kata sandi sementara dan modal logout yang sedang memproses tidak ditutup via Escape
+      document.querySelectorAll('.db-modal.is-open:not(#modalCredential)').forEach(function (m) {
+        if (m.id === 'modalLogout' && isLoggingOut) return;
+        m.classList.remove('is-open');
+      });
     }
   });
 </script>

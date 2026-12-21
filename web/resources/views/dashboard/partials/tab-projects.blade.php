@@ -48,7 +48,7 @@
   <div class="db-page-head">
     <h1>Proyek Akhir</h1>
     @if ($canAddProject)
-      <button type="button" onclick="openProjectFormModal(null)" class="db-btn db-btn--primary">
+      <button type="button" data-inbox-target="missing_project" onclick="openProjectFormModal(null)" class="db-btn db-btn--primary">
         <x-ui.icon name="plus" size="16" />
         <span>Tambah Proyek</span>
       </button>

@@ -66,7 +66,7 @@
 
   <!-- Status Absen Hari Ini (Khusus Peserta Magang Aktif) -->
   @if ($user->isIntern() && $me)
-    <div class="db-card" style="border-color: {{ $todayLogbook ? 'color-mix(in oklab, var(--bps-green) 40%, var(--u-line))' : 'color-mix(in oklab, #d97706 45%, var(--u-line))' }};">
+    <div class="db-card" id="todayLogbookStatusCard" data-inbox-target="today_logbook" style="border-color: {{ $todayLogbook ? 'color-mix(in oklab, var(--bps-green) 40%, var(--u-line))' : 'color-mix(in oklab, #d97706 45%, var(--u-line))' }};">
       <div class="db-card__body" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;">
         <div style="display:grid;gap:4px;">
           <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">

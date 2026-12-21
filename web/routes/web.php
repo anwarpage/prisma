@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\ActivityController;
 use App\Http\Controllers\ArchiveController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
@@ -23,6 +24,8 @@ Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 Route::middleware(['auth', 'active', 'workflow'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::post('/dashboard/activities/mark-all-read', [ActivityController::class, 'markAllRead'])->name('dashboard.activities.mark-all-read');
+    Route::patch('/dashboard/activities/{activityLog}/read', [ActivityController::class, 'markRead'])->name('dashboard.activities.read');
     Route::get('/dashboard/photos/{type}/{id}', [ArchiveController::class, 'showPhoto'])->name('dashboard.photos.show');
 
     Route::get('/dashboard/interns/{intern}', [DashboardController::class, 'showIntern'])->name('dashboard.interns.show');
@@ -67,7 +70,6 @@ Route::middleware(['auth', 'active', 'workflow'])->group(function () {
     Route::post('/dashboard/interns/{intern}/evaluations/{period}', [EvaluationController::class, 'storeMonthlyEvaluation'])->whereNumber('period')->name('dashboard.evaluations.monthly.store');
     Route::post('/dashboard/mentor-feedback', [EvaluationController::class, 'storeMentorFeedback'])->name('dashboard.evaluations.feedback.store');
 
-    Route::post('/dashboard/master-entity', [AccountController::class, 'storeMasterEntity'])->name('dashboard.master.store');
     Route::post('/dashboard/profile', [AccountController::class, 'updateProfile'])->name('dashboard.profile.update');
     Route::post('/dashboard/profile/credentials', [AccountController::class, 'updateCredentials'])->name('dashboard.credentials.update');
     Route::post('/dashboard/settings', [AccountController::class, 'updateSettings'])->name('dashboard.settings.update');

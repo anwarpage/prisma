@@ -41,6 +41,7 @@ class User extends Authenticatable
             'password' => 'hashed',
             'is_active' => 'boolean',
             'must_change_password' => 'boolean',
+            'activities_read_before' => 'datetime',
         ];
     }
 

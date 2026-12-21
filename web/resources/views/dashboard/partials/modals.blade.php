@@ -51,7 +51,7 @@
 </div>
 @endif
 
-@if ($user->isSuperAdmin() && $activeTab === 'overview')
+@if ($user->isSuperAdmin() && in_array($activeTab, ['overview', 'settings'], true))
 <!-- MODAL: ATUR KUOTA KANTOR GLOBAL -->
 <div id="modalOfficeQuota" class="db-modal" onclick="if(event.target===this)closeModal('modalOfficeQuota')">
   <div class="db-modal__panel" style="max-width:420px;">

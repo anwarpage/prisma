@@ -91,12 +91,29 @@ class AuthController extends Controller
             ->withErrors(['email' => $errorMessage]);
     }
 
-    public function logout(Request $request): RedirectResponse
+    public function logout(Request $request): RedirectResponse|JsonResponse
     {
+        $userName = Auth::user()?->name;
+
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('login')->with('status', 'Anda telah keluar dari sesi PRISMA.');
+        $farewellMessage = $userName
+            ? "Anda telah keluar dari sesi PRISMA dengan aman. Sampai jumpa, {$userName}."
+            : 'Anda telah keluar dari sesi PRISMA dengan aman.';
+
+        $request->session()->flash('logout_farewell', $farewellMessage);
+        $request->session()->flash('status', $farewellMessage);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'redirect' => route('login'),
+                'message' => $farewellMessage,
+            ]);
+        }
+
+        return redirect()->route('login');
     }
 }

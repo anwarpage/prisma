@@ -14,11 +14,13 @@ use App\Models\Major;
 use App\Models\MentorFeedback;
 use App\Models\MentorProfile;
 use App\Models\MonthlyEvaluation;
-use App\Models\ProjectMilestone;
 use App\Models\User;
+use App\Services\DashboardTodoService;
 use App\Services\EvaluationScheduleService;
 use App\Support\DashboardNavigation;
 use Carbon\Carbon;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -27,6 +29,58 @@ use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
+    /** @var list<int> */
+    public const PER_PAGE_OPTIONS = [12, 24, 48, 96];
+
+    /**
+     * Toggle visibilitas blok Ringkasan (single source of truth untuk controller & view).
+     * Disembunyikan sementara dari tampilan untuk evaluasi ulang tanpa menghapus kode.
+     *
+     * @var array<string, bool>
+     */
+    public const OVERVIEW_WIDGETS = [
+        'todos' => false,            // "Perlu Ditindaklanjuti" / "Tugas & Prioritas Saya"
+        'activities' => false,       // "Aktivitas Terbaru" / "Jejak Aktivitas Saya"
+        'distributions' => false,    // Super Admin: "Distribusi Peserta per Fungsi"
+        'track_and_scores' => false, // Super Admin: "Jalur Magang & Skor Evaluasi" | Mentor & Intern: "Indeks Evaluasi"
+    ];
+
+    /**
+     * Opsi A (First-Covering Tier): izinkan semua tier < total, ditambah 1 tier pertama yang >= total.
+     *
+     * @param  list<int>  $options
+     */
+    public static function maxPerPageOptionForTotal(int $total, array $options = self::PER_PAGE_OPTIONS): int
+    {
+        foreach ($options as $opt) {
+            if ($opt >= $total) {
+                return $opt;
+            }
+        }
+
+        return (int) end($options);
+    }
+
+    private function resolveRequestedPerPage(Request $request): int
+    {
+        $requested = $request->integer('per_page');
+
+        return in_array($requested, self::PER_PAGE_OPTIONS, true) ? $requested : self::PER_PAGE_OPTIONS[0];
+    }
+
+    private function paginateAdaptive(Builder $query, Request $request): LengthAwarePaginator
+    {
+        $requested = $this->resolveRequestedPerPage($request);
+        $paginator = (clone $query)->paginate($requested)->withQueryString();
+        $maxTier = self::maxPerPageOptionForTotal($paginator->total());
+
+        if ($requested > $maxTier) {
+            return $query->paginate($maxTier)->withQueryString();
+        }
+
+        return $paginator;
+    }
+
     public function index(Request $request): View
     {
         $isPartial = $this->isPartialRequest($request);
@@ -48,12 +102,12 @@ class DashboardController extends Controller
 
         $base = $this->buildBaseContext($user, $request, $activeTab, $showProjects, $isPartial);
         $mentorId = $user->isMentor() ? ($user->mentorProfile?->id ?? 0) : null;
-        $allowedPerPage = [12, 24, 48, 96];
-        $requestedPerPage = $request->integer('per_page');
-        $perPage = in_array($requestedPerPage, $allowedPerPage, true) ? $requestedPerPage : 12;
 
         // Tab Data Peserta (Pembimbing hanya melihat peserta yang sedang atau pernah ia bimbing)
         $internGroup = in_array($request->query('filter_group'), ['alumni', 'all'], true) ? $request->query('filter_group') : 'active';
+        $internIssueFilter = in_array($request->query('filter_issue'), ['ending_soon', 'incomplete'], true)
+            ? (string) $request->query('filter_issue')
+            : '';
         $interns = collect();
         if ($activeTab === 'interns') {
             $internsQuery = InternProfile::with([
@@ -84,8 +138,15 @@ class DashboardController extends Controller
             } elseif ($internGroup === 'alumni') {
                 $internsQuery->where(fn ($q) => $q->where('status', '!=', 'ACTIVE')->orWhereDate('end_date', '<', today()));
             }
+            if ($internIssueFilter === 'ending_soon') {
+                $internsQuery->activeNow()
+                    ->whereNotNull('end_date')
+                    ->whereDate('end_date', '<=', today()->addDays(7));
+            } elseif ($internIssueFilter === 'incomplete') {
+                $internsQuery->activeNow()->whereNull('submitted_at');
+            }
 
-            $interns = $internsQuery->paginate($perPage)->withQueryString();
+            $interns = $this->paginateAdaptive($internsQuery, $request);
         }
 
         $needsMasterData = in_array($activeTab, ['interns', 'archives'], true) || $user->needsOnboarding();
@@ -109,7 +170,7 @@ class DashboardController extends Controller
         $letterYears = collect();
         $letterTotalCount = 0;
         $archiveFilters = ['type' => '', 'institution' => '', 'year' => '', 'mode' => ''];
-        if (in_array($activeTab, ['overview', 'archives'], true)) {
+        if (in_array($activeTab, ['overview', 'archives'], true) && ($activeTab === 'archives' || self::OVERVIEW_WIDGETS['activities'])) {
             $lettersBase = InternshipLetter::query()
                 ->when($user->isIntern(), fn ($q) => $q->whereHas('interns', fn ($iq) => $iq->where('user_id', $user->id)))
                 ->when($user->isMentor(), fn ($q) => $q->whereHas('interns', fn ($iq) => $iq->accessibleToMentor($mentorId)));
@@ -146,7 +207,7 @@ class DashboardController extends Controller
                     'mode' => $filterMode,
                 ];
 
-                $letters = (clone $lettersBase)
+                $lettersQuery = (clone $lettersBase)
                     ->when($filterType !== '', fn ($q) => $q->where('type', $filterType))
                     ->when($filterInstitution !== '', fn ($q) => $q->where('institution_id', (int) $filterInstitution))
                     ->when($filterYear !== '', fn ($q) => $q->whereYear('letter_date', (int) $filterYear))
@@ -157,14 +218,15 @@ class DashboardController extends Controller
                             ->when($user->isIntern(), fn ($iq) => $iq->where('user_id', $user->id))
                             ->when($user->isMentor(), fn ($iq) => $iq->accessibleToMentor($mentorId))
                             ->with('user'),
-                    ])->withCount('interns')->orderByDesc('letter_date')->paginate($perPage)->withQueryString();
+                    ])->withCount('interns')->orderByDesc('letter_date');
+                $letters = $this->paginateAdaptive($lettersQuery, $request);
             }
         }
 
         // Proyek Akhir + Milestone & Riwayat (Pembimbing melihat proyek peserta yang sedang/pernah ia bimbing)
         $projects = collect();
         $projectStats = ['total' => 0, 'submitted' => 0, 'approved' => 0, 'revision' => 0];
-        $projectFilters = ['status' => '', 'category' => '', 'division' => ''];
+        $projectFilters = ['status' => '', 'category' => '', 'division' => '', 'issue' => ''];
         if ($showProjects && $activeTab === 'projects') {
             $projectsBase = InternProject::query()
                 ->when($user->isIntern(), fn ($q) => $q->where('intern_id', $user->internProfile?->id ?? 0))
@@ -187,16 +249,24 @@ class DashboardController extends Controller
             $filterDivision = ($user->isSuperAdmin() && is_string($request->query('filter_division')))
                 ? trim((string) $request->query('filter_division'))
                 : '';
+            $filterIssue = $request->query('filter_issue') === 'overdue_milestone'
+                ? 'overdue_milestone'
+                : '';
             $projectFilters = [
                 'status' => $filterStatus,
                 'category' => $filterCategory,
                 'division' => $filterDivision,
+                'issue' => $filterIssue,
             ];
 
-            $projects = (clone $projectsBase)
+            $projectsQuery = (clone $projectsBase)
                 ->when($filterStatus !== '', fn ($q) => $q->where('status', $filterStatus))
                 ->when($filterCategory !== '', fn ($q) => $q->where('category', $filterCategory))
                 ->when($filterDivision !== '', fn ($q) => $q->whereHas('intern.mentor', fn ($mq) => $mq->where('bps_division', $filterDivision)))
+                ->when($filterIssue === 'overdue_milestone', fn ($q) => $q->whereHas('milestones', fn ($mq) => $mq
+                    ->where('status', '!=', 'DONE')
+                    ->whereNotNull('target_date')
+                    ->whereDate('target_date', '<', today())))
                 ->with([
                     'intern.user',
                     'intern.institution',
@@ -205,9 +275,8 @@ class DashboardController extends Controller
                     'milestones',
                     'histories.actor:id,name',
                 ])
-                ->latest('updated_at')
-                ->paginate($perPage)
-                ->withQueryString();
+                ->latest('updated_at');
+            $projects = $this->paginateAdaptive($projectsQuery, $request);
         }
 
         // Absen & Logbook Harian + Ekspor PDF Bulanan
@@ -269,13 +338,12 @@ class DashboardController extends Controller
                 'revision' => $allMonthRows->where('approval_status', 'REVISION')->count(),
             ];
 
-            $logbooks = (clone $logbookBase)
+            $logbooksQuery = (clone $logbookBase)
                 ->when($filterLogStatus !== '', fn ($q) => $q->where('approval_status', $filterLogStatus))
                 ->with(['intern.user:id,name', 'intern.institution:id,canonical_name', 'intern.mentor:id,bps_division', 'reviewer:id,name'])
                 ->orderByDesc('log_date')
-                ->orderByDesc('id')
-                ->paginate($perPage)
-                ->withQueryString();
+                ->orderByDesc('id');
+            $logbooks = $this->paginateAdaptive($logbooksQuery, $request);
 
             if ($user->isIntern() && $user->internProfile) {
                 $todayLogbook = DailyLogbook::where('intern_id', $user->internProfile->id)
@@ -287,8 +355,9 @@ class DashboardController extends Controller
         // Pusat Aktivitas & Tindak Lanjut (Satu halaman untuk Semua Aktivitas + Perlu Ditindaklanjuti)
         $activityView = 'todos';
         $activityLogs = collect();
-        $activityFilters = ['category' => '', 'intern_id' => ''];
-        $activityStats = ['todos' => 0, 'high_todos' => 0, 'today_logs' => 0, 'total_logs' => 0];
+        $activityReadStates = [];
+        $activityFilters = ['category' => '', 'intern_id' => '', 'read' => ''];
+        $activityStats = ['todos' => 0, 'high_todos' => 0, 'today_logs' => 0, 'total_logs' => 0, 'unread_logs' => 0];
         $activityInterns = collect();
         if ($activeTab === 'activities') {
             $reqView = (string) $request->query('view', '');
@@ -313,27 +382,40 @@ class DashboardController extends Controller
             if ($filterActIntern !== '' && $user->isMentor() && ! $activityInterns->contains('id', (int) $filterActIntern)) {
                 $filterActIntern = '';
             }
+            $filterRead = $request->query('filter_read') === 'unread' ? 'unread' : '';
             $activityFilters = [
                 'category' => $filterCat,
                 'intern_id' => $filterActIntern,
+                'read' => $filterRead,
             ];
 
             $actBase = ActivityLog::visibleTo($user);
+            $unreadLogsCount = $base['unreadActivityCount'] ?? ActivityLog::unreadFor($user)->count();
             $activityStats = [
                 'todos' => $base['todos']->count(),
                 'high_todos' => $base['todos']->where('priority', 'high')->count(),
                 'today_logs' => (clone $actBase)->whereDate('created_at', today())->count(),
                 'total_logs' => (clone $actBase)->count(),
+                'unread_logs' => $unreadLogsCount,
             ];
 
-            $activityLogs = (clone $actBase)
+            $activityQuery = ($filterRead === 'unread' ? ActivityLog::unreadFor($user) : (clone $actBase))
                 ->when($filterCat !== '', fn ($q) => $q->where('category', $filterCat))
                 ->when($filterActIntern !== '', fn ($q) => $q->where('intern_id', (int) $filterActIntern))
                 ->with(['actor:id,name,role', 'intern.user:id,name', 'mentor.user:id,name'])
                 ->orderByDesc('created_at')
-                ->orderByDesc('id')
-                ->paginate($perPage)
-                ->withQueryString();
+                ->orderByDesc('id');
+            $activityLogs = $this->paginateAdaptive($activityQuery, $request);
+
+            $pageLogIds = $activityLogs->getCollection()->pluck('id')->all();
+            if ($pageLogIds !== []) {
+                $activityReadStates = DB::table('activity_log_reads')
+                    ->where('user_id', $user->id)
+                    ->whereIn('activity_log_id', $pageLogIds)
+                    ->pluck('is_read', 'activity_log_id')
+                    ->map(fn ($v) => (bool) $v)
+                    ->all();
+            }
         }
 
         // Evaluasi Bulanan & Umpan Balik Pembimbing
@@ -354,19 +436,21 @@ class DashboardController extends Controller
             $overviewMonthlyStats = $this->computeOverviewMonthlyStats($user);
             $kemnakerBatchLabels = $this->computeKemnakerBatchLabels();
 
-            $overviewActivities = ActivityLog::visibleTo($user)
-                ->with('actor:id,name')
-                ->orderByDesc('created_at')
-                ->orderByDesc('id')
-                ->take(8)
-                ->get();
+            if (self::OVERVIEW_WIDGETS['activities']) {
+                $overviewActivities = ActivityLog::visibleTo($user)
+                    ->with('actor:id,name')
+                    ->orderByDesc('created_at')
+                    ->orderByDesc('id')
+                    ->take(8)
+                    ->get();
 
-            // Feed aktivitas terbaru hanya butuh 8 item terakhir (tanpa meload ribuan skor aspek)
-            $visibleMonthlyEvaluations = $this->scopedMonthlyEvaluationsQuery($user)
-                ->with(['intern.user:id,name', 'mentor.user:id,name'])
-                ->latest('submitted_at')
-                ->take(8)
-                ->get();
+                // Feed aktivitas terbaru hanya butuh 8 item terakhir (tanpa meload ribuan skor aspek)
+                $visibleMonthlyEvaluations = $this->scopedMonthlyEvaluationsQuery($user)
+                    ->with(['intern.user:id,name', 'mentor.user:id,name'])
+                    ->latest('submitted_at')
+                    ->take(8)
+                    ->get();
+            }
 
             $allFeedbacks = $this->scopedMentorFeedbacksQuery($user)
                 ->select(['id', 'intern_id', 'mentor_id', 'scores', 'score_avg', 'submitted_at', 'created_at'])
@@ -382,7 +466,7 @@ class DashboardController extends Controller
             $visibleMentorFeedbacks = $allFeedbacks;
             $unlockedMentorFeedbacks = $allFeedbacks->filter(fn (MentorFeedback $f) => $f->isUnlockedFor($user))->values();
 
-            $visibleMonthlyEvaluations = MonthlyEvaluation::visibleTo($user)->paginate($perPage)->withQueryString();
+            $visibleMonthlyEvaluations = $this->paginateAdaptive(MonthlyEvaluation::visibleTo($user), $request);
             $globalAspects = EvaluationAspect::global()->ordered()->get();
 
             if ($user->isMentor() && $user->mentorProfile) {
@@ -432,21 +516,24 @@ class DashboardController extends Controller
                 'intern' => (int) ($roleCounts['INTERN'] ?? 0),
                 'inactive' => User::where('is_active', false)->count(),
             ];
-            $accounts = User::with(['mentorProfile', 'internProfile.institution'])
+            $accountsQuery = User::with(['mentorProfile', 'internProfile.institution'])
                 ->orderBy('role')
-                ->orderBy('name')
-                ->paginate($perPage)
-                ->withQueryString();
+                ->orderBy('name');
+            $accounts = $this->paginateAdaptive($accountsQuery, $request);
         }
 
         $viewName = $isPartial ? 'dashboard.partial' : 'dashboard.index';
+
+        $overviewWidgets = self::OVERVIEW_WIDGETS;
 
         return view($viewName, array_merge($base, compact(
             'accounts',
             'accountStats',
             'activeTab',
+            'overviewWidgets',
             'interns',
             'internGroup',
+            'internIssueFilter',
             'institutions',
             'majors',
             'letters',
@@ -466,6 +553,7 @@ class DashboardController extends Controller
             'todayLogbook',
             'activityView',
             'activityLogs',
+            'activityReadStates',
             'activityFilters',
             'activityStats',
             'activityInterns',
@@ -694,9 +782,6 @@ class DashboardController extends Controller
         $officeActiveCount = InternProfile::activeNow()->count();
         $showMentorAlumni = $request->boolean('show_alumni');
         $mentorId = $user->isMentor() ? ($user->mentorProfile?->id ?? 0) : null;
-        $allowedPerPage = [12, 24, 48, 96];
-        $requestedPerPage = $request->integer('per_page');
-        $perPage = in_array($requestedPerPage, $allowedPerPage, true) ? $requestedPerPage : 12;
 
         $needsMentors = ! $isPartial
             || in_array($activeTab, ['overview', 'interns', 'mentors', 'projects', 'users', 'intern-detail'], true);
@@ -867,17 +952,20 @@ class DashboardController extends Controller
         $navGroups = $isPartial ? [] : DashboardNavigation::sidebarGroupsFor($user->role, $showProjects);
         $cmdNavItems = $isPartial ? [] : DashboardNavigation::commandPaletteNavItemsFor($user->role, $showProjects);
 
-        // Todos: dihitung saat full load, overview, atau halaman pusat aktivitas
+        // Todos & Unread Activity count: dihitung saat full load, overview, atau halaman pusat aktivitas
         $todos = collect();
+        $unreadActivityCount = null;
         if (! $isPartial || in_array($activeTab, ['overview', 'activities'], true)) {
-            $todos = $this->buildTodos(
+            $todos = DashboardTodoService::forUser(
                 $user,
                 $officeQuota,
                 $officeActiveCount,
                 $activeTab === 'overview' ? $summaryInterns : $mentorSupervised,
                 $evaluationSummaries
             );
+            $unreadActivityCount = ActivityLog::unreadFor($user)->count();
         }
+        $urgentTodoCount = $todos->where('priority', 'high')->count();
 
         // Daftar cepat Command Palette (ketat per role & riwayat pembimbingan)
         $cmdInterns = collect();
@@ -935,333 +1023,12 @@ class DashboardController extends Controller
             'navGroups',
             'cmdNavItems',
             'todos',
+            'unreadActivityCount',
+            'urgentTodoCount',
             'cmdInterns',
             'cmdProjects',
             'cmdLetters'
         );
-    }
-
-    /**
-     * Hitung daftar tindakan (Perlu Ditindaklanjuti) yang terstruktur dengan prioritas, kategori, & tautan langsung.
-     *
-     * @return Collection<int, array<string, mixed>>
-     */
-    private function buildTodos(
-        User $user,
-        int $officeQuota,
-        int $officeActiveCount,
-        ?Collection $preloadedInterns = null,
-        ?Collection $preloadedEvalSummaries = null,
-    ): Collection {
-        $today = today();
-        $todos = collect();
-
-        if ($user->isSuperAdmin()) {
-            $activeRows = $preloadedInterns !== null
-                ? $preloadedInterns->where('is_current', true)
-                : InternProfile::activeNow()->select(['id', 'submitted_at', 'mentor_id', 'end_date', 'status'])->get();
-
-            $dueEvalCount = $this->countAllDueEvaluationsFast();
-            if ($dueEvalCount) {
-                $todos->push([
-                    'n' => $dueEvalCount,
-                    'priority' => 'high',
-                    'category' => 'Evaluasi',
-                    'text' => $dueEvalCount . ' periode evaluasi bulanan menunggu penilaian pembimbing',
-                    'tab' => 'reviews',
-                    'label' => 'Evaluasi',
-                    'url' => route('dashboard', ['tab' => 'reviews']),
-                ]);
-            }
-
-            $endingSoonCount = $activeRows->filter(fn ($i) => $i->end_date && $today->diffInDays($i->end_date, false) <= 7)->count();
-            if ($endingSoonCount) {
-                $todos->push([
-                    'n' => $endingSoonCount,
-                    'priority' => 'high',
-                    'category' => 'Administrasi',
-                    'text' => $endingSoonCount . ' peserta selesai magang dalam 7 hari: siapkan surat keterangan selesai',
-                    'tab' => 'interns',
-                    'label' => 'Data Peserta',
-                    'url' => route('dashboard', ['tab' => 'interns', 'filter_group' => 'active']),
-                ]);
-            }
-
-            $noMentor = $activeRows->whereNull('mentor_id')->count();
-            if ($noMentor) {
-                $todos->push([
-                    'n' => $noMentor,
-                    'priority' => 'high',
-                    'category' => 'Penempatan',
-                    'text' => $noMentor . ' peserta aktif belum punya pembimbing',
-                    'tab' => 'mentors',
-                    'label' => 'Kelompok Bimbingan',
-                    'url' => route('dashboard', ['tab' => 'mentors']),
-                ]);
-            }
-
-            $notSubmitted = $activeRows->whereNull('submitted_at')->count();
-            if ($notSubmitted) {
-                $todos->push([
-                    'n' => $notSubmitted,
-                    'priority' => 'medium',
-                    'category' => 'Administrasi',
-                    'text' => $notSubmitted . ' peserta aktif belum melengkapi biodata pendaftarannya',
-                    'tab' => 'interns',
-                    'label' => 'Data Peserta',
-                    'url' => route('dashboard', ['tab' => 'interns']),
-                ]);
-            }
-
-            $pendingLogbooks = DailyLogbook::where('approval_status', 'PENDING')->count();
-            if ($pendingLogbooks > 0) {
-                $todos->push([
-                    'n' => $pendingLogbooks,
-                    'priority' => 'medium',
-                    'category' => 'Logbook',
-                    'text' => $pendingLogbooks . ' entri absen & logbook harian menunggu verifikasi pembimbing',
-                    'tab' => 'logbooks',
-                    'label' => 'Absen & Logbook',
-                    'url' => route('dashboard', ['tab' => 'logbooks', 'filter_status' => 'PENDING']),
-                ]);
-            }
-
-            $overdueMilestones = ProjectMilestone::where('status', '!=', 'DONE')
-                ->whereNotNull('target_date')
-                ->whereDate('target_date', '<', $today)
-                ->count();
-            if ($overdueMilestones > 0) {
-                $todos->push([
-                    'n' => $overdueMilestones,
-                    'priority' => 'medium',
-                    'category' => 'Proyek & Milestone',
-                    'text' => $overdueMilestones . ' milestone proyek melewati target tanggal penyelesaian',
-                    'tab' => 'projects',
-                    'label' => 'Proyek Akhir',
-                    'url' => route('dashboard', ['tab' => 'projects']),
-                ]);
-            }
-
-            if ($officeActiveCount >= $officeQuota) {
-                $todos->push([
-                    'priority' => 'normal',
-                    'category' => 'Kapasitas',
-                    'text' => 'Kuota kantor BPS sudah penuh (' . $officeActiveCount . '/' . $officeQuota . ' kursi)',
-                    'tab' => 'overview',
-                    'label' => 'Ringkasan',
-                    'url' => route('dashboard', ['tab' => 'overview']),
-                ]);
-            }
-
-            return $todos;
-        }
-
-        if ($user->isMentor()) {
-            $mentorId = $user->mentorProfile?->id ?? 0;
-            $supervised = $preloadedInterns !== null
-                ? $preloadedInterns->where('mentor_id', $mentorId)->values()
-                : InternProfile::where('mentor_id', $mentorId)
-                    ->with([
-                        'user:id,name',
-                        'monthlyEvaluations:id,intern_id,period_number,score_avg',
-                        'projects:id,intern_id,status',
-                    ])
-                    ->orderByDesc('start_date')
-                    ->get();
-
-            $evalMap = ($preloadedEvalSummaries && $preloadedEvalSummaries->isNotEmpty())
-                ? $preloadedEvalSummaries
-                : $supervised->mapWithKeys(fn (InternProfile $i) => [$i->id => EvaluationScheduleService::summaryFor($i)]);
-
-            foreach ($supervised as $i) {
-                $sum = $evalMap->get($i->id);
-                if ($sum && ($sum['due'] ?? 0) > 0) {
-                    $nextDue = $sum['next_due'];
-                    $todos->push([
-                        'priority' => $nextDue['status'] === 'OVERDUE' ? 'high' : 'medium',
-                        'category' => 'Evaluasi',
-                        'text' => 'Evaluasi ' . $nextDue['label'] . ' ' . $i->user->name . ($nextDue['status'] === 'OVERDUE' ? ' melewati tenggat' : ' perlu diisi'),
-                        'tab' => 'reviews',
-                        'label' => 'Evaluasi',
-                        'url' => route('dashboard.interns.show', ['intern' => $i, 'section' => 'evaluations', 'period' => $nextDue['period_number']]),
-                    ]);
-                }
-            }
-
-            $supervisedIds = $supervised->pluck('id');
-            if ($supervisedIds->isNotEmpty()) {
-                $pendingLogbookCount = DailyLogbook::whereIn('intern_id', $supervisedIds)
-                    ->where('approval_status', 'PENDING')
-                    ->count();
-                if ($pendingLogbookCount > 0) {
-                    $todos->push([
-                        'n' => $pendingLogbookCount,
-                        'priority' => 'medium',
-                        'category' => 'Logbook',
-                        'text' => $pendingLogbookCount . ' entri logbook harian peserta bimbingan menunggu verifikasi Anda',
-                        'tab' => 'logbooks',
-                        'label' => 'Absen & Logbook',
-                        'url' => route('dashboard', ['tab' => 'logbooks', 'filter_status' => 'PENDING']),
-                    ]);
-                }
-
-                $overdueMilestones = ProjectMilestone::where('status', '!=', 'DONE')
-                    ->whereNotNull('target_date')
-                    ->whereDate('target_date', '<', $today)
-                    ->whereHas('project', fn ($pq) => $pq->whereIn('intern_id', $supervisedIds))
-                    ->count();
-                if ($overdueMilestones > 0) {
-                    $todos->push([
-                        'n' => $overdueMilestones,
-                        'priority' => 'high',
-                        'category' => 'Proyek & Milestone',
-                        'text' => $overdueMilestones . ' milestone proyek peserta bimbingan melewati target tanggal',
-                        'tab' => 'projects',
-                        'label' => 'Proyek Akhir',
-                        'url' => route('dashboard', ['tab' => 'projects']),
-                    ]);
-                }
-            }
-
-            $current = $supervised->where('is_current', true);
-            foreach ($current->filter(fn ($i) => $i->has_project && $i->projects->contains('status', 'SUBMITTED')) as $i) {
-                $pendingCount = $i->projects->where('status', 'SUBMITTED')->count();
-                $todos->push([
-                    'priority' => 'medium',
-                    'category' => 'Proyek & Milestone',
-                    'text' => $pendingCount . ' proyek ' . $i->user->name . ' menunggu persetujuan Anda',
-                    'tab' => 'projects',
-                    'label' => 'Proyek Akhir',
-                    'url' => route('dashboard', ['tab' => 'projects', 'filter_status' => 'SUBMITTED']),
-                ]);
-            }
-            foreach ($current->filter(fn ($i) => $i->has_project && $i->projects->isEmpty()) as $i) {
-                $todos->push([
-                    'priority' => 'normal',
-                    'category' => 'Proyek & Milestone',
-                    'text' => $i->user->name . ' belum menambahkan proyek akhir',
-                    'tab' => 'projects',
-                    'label' => 'Proyek Akhir',
-                    'url' => route('dashboard', ['tab' => 'projects']),
-                ]);
-            }
-            foreach ($current->filter(fn ($i) => $i->end_date && $today->diffInDays($i->end_date, false) <= 7) as $i) {
-                $todos->push([
-                    'priority' => 'high',
-                    'category' => 'Evaluasi',
-                    'text' => 'Magang ' . $i->user->name . ' berakhir ' . $i->end_date->translatedFormat('d M') . ', pastikan evaluasi bulanannya lengkap',
-                    'tab' => 'reviews',
-                    'label' => 'Evaluasi',
-                    'url' => route('dashboard.interns.show', ['intern' => $i, 'section' => 'evaluations']),
-                ]);
-            }
-
-            return $todos;
-        }
-
-        if ($user->isIntern() && $user->internProfile) {
-            $me = $user->internProfile;
-
-            // Cek absen & logbook harian selama magang aktif
-            if ($me->is_current && (! $me->start_date || $me->start_date->lte($today))) {
-                $hasToday = DailyLogbook::where('intern_id', $me->id)->whereDate('log_date', $today)->exists();
-                if (! $hasToday) {
-                    $todos->push([
-                        'priority' => 'medium',
-                        'category' => 'Logbook',
-                        'text' => 'Anda belum mencatat absen & logbook harian hari ini',
-                        'tab' => 'logbooks',
-                        'label' => 'Absen & Logbook',
-                        'url' => route('dashboard', ['tab' => 'logbooks']),
-                    ]);
-                }
-
-                $revisionLogbooks = DailyLogbook::where('intern_id', $me->id)->where('approval_status', 'REVISION')->count();
-                if ($revisionLogbooks > 0) {
-                    $todos->push([
-                        'n' => $revisionLogbooks,
-                        'priority' => 'high',
-                        'category' => 'Logbook',
-                        'text' => $revisionLogbooks . ' entri logbook harian perlu direvisi sesuai catatan pembimbing',
-                        'tab' => 'logbooks',
-                        'label' => 'Absen & Logbook',
-                        'url' => route('dashboard', ['tab' => 'logbooks', 'filter_status' => 'REVISION']),
-                    ]);
-                }
-            }
-
-            $fbState = MentorFeedback::submissionStateFor($me);
-            if ($fbState['can']) {
-                $todos->push([
-                    'priority' => 'high',
-                    'category' => 'Evaluasi',
-                    'text' => 'Evaluasi akhir pembimbing sudah dibuka — silakan isi sebelum magang berakhir',
-                    'tab' => 'reviews',
-                    'label' => 'Evaluasi',
-                    'url' => route('dashboard', ['tab' => 'reviews', 'view' => 'feedback']),
-                ]);
-            }
-            if ($me->has_project && $me->projects->isEmpty()) {
-                $todos->push([
-                    'priority' => 'medium',
-                    'category' => 'Proyek & Milestone',
-                    'text' => 'Proyek akhir belum ditambahkan',
-                    'tab' => 'projects',
-                    'label' => 'Proyek Akhir',
-                    'url' => route('dashboard', ['tab' => 'projects']),
-                ]);
-            } elseif ($me->has_project && $me->projects->contains('status', 'REVISION')) {
-                $todos->push([
-                    'priority' => 'high',
-                    'category' => 'Proyek & Milestone',
-                    'text' => 'Ada proyek akhir yang perlu direvisi sesuai catatan pembimbing',
-                    'tab' => 'projects',
-                    'label' => 'Proyek Akhir',
-                    'url' => route('dashboard', ['tab' => 'projects', 'filter_status' => 'REVISION']),
-                ]);
-            } elseif ($me->has_project && $me->projects->contains('status', 'SUBMITTED')) {
-                $todos->push([
-                    'priority' => 'normal',
-                    'category' => 'Proyek & Milestone',
-                    'text' => 'Proyek akhir Anda menunggu persetujuan pembimbing',
-                    'tab' => 'projects',
-                    'label' => 'Proyek Akhir',
-                    'url' => route('dashboard', ['tab' => 'projects']),
-                ]);
-            }
-
-            if ($me->has_project) {
-                $myOverdueMilestones = ProjectMilestone::where('status', '!=', 'DONE')
-                    ->whereNotNull('target_date')
-                    ->whereDate('target_date', '<', $today)
-                    ->whereHas('project', fn ($pq) => $pq->where('intern_id', $me->id))
-                    ->count();
-                if ($myOverdueMilestones > 0) {
-                    $todos->push([
-                        'n' => $myOverdueMilestones,
-                        'priority' => 'high',
-                        'category' => 'Proyek & Milestone',
-                        'text' => $myOverdueMilestones . ' milestone proyek Anda melewati target tanggal',
-                        'tab' => 'projects',
-                        'label' => 'Proyek Akhir',
-                        'url' => route('dashboard', ['tab' => 'projects']),
-                    ]);
-                }
-            }
-
-            if (! $me->letters->contains('type', 'PENERIMAAN')) {
-                $todos->push([
-                    'priority' => 'normal',
-                    'category' => 'Arsip Surat',
-                    'text' => 'Surat penerimaan dari BPS belum diarsipkan; unggah jika Anda sudah menerimanya',
-                    'tab' => 'archives',
-                    'label' => 'Arsip Surat',
-                    'url' => route('dashboard', ['tab' => 'archives']),
-                ]);
-            }
-        }
-
-        return $todos;
     }
 
     /** Nomor batch Pemagangan Nasional dihitung dari pasangan tanggal saja (tanpa PII peserta lain). */
@@ -1289,39 +1056,6 @@ class DashboardController extends Controller
         }
 
         return $labels;
-    }
-
-    /** Hitung total periode evaluasi jatuh tempo seluruh peserta lewat 2 query ringan + integer math (< 10 ms). */
-    private function countAllDueEvaluationsFast(): int
-    {
-        $internRows = DB::table('intern_profiles')
-            ->whereNotNull('start_date')
-            ->whereNotNull('end_date')
-            ->get(['id', 'start_date', 'end_date']);
-
-        if ($internRows->isEmpty()) {
-            return 0;
-        }
-
-        $completedMap = [];
-        foreach (DB::table('monthly_evaluations')->get(['intern_id', 'period_number']) as $row) {
-            $completedMap[(int) $row->intern_id][(int) $row->period_number] = true;
-        }
-
-        $t = today();
-        $todayDayNum = (int) floor(gmmktime(0, 0, 0, $t->month, $t->day, $t->year) / 86400);
-
-        $due = 0;
-        foreach ($internRows as $row) {
-            $due += EvaluationScheduleService::countDueFast(
-                $row->start_date,
-                $row->end_date,
-                $completedMap[(int) $row->id] ?? [],
-                $todayDayNum
-            );
-        }
-
-        return $due;
     }
 
     /** Query dasar MonthlyEvaluation sesuai RBAC (tanpa eager-load berat). */

@@ -55,8 +55,8 @@
     'calIsMentor' => true,
 ])
 
-<!-- 3. Daftar Peserta Bimbingan + Perlu Ditindaklanjuti -->
-<div class="db-bento-main">
+{{-- 3. Daftar Peserta Bimbingan (+ Perlu Ditindaklanjuti bila toggle aktif) --}}
+<div class="{{ $showOverviewTodos ? 'db-bento-main' : '' }}">
   <div class="db-card">
     <div class="db-card__head">
       <div>
@@ -124,6 +124,7 @@
     @endif
   </div>
 
+  @if ($showOverviewTodos)
   <div class="db-card">
     <div class="db-card__head">
       <div>
@@ -151,10 +152,13 @@
       @endforelse
     </div>
   </div>
+  @endif
 </div>
 
-<!-- 4. Ringkasan Evaluasi & Aktivitas Bimbingan -->
-<div class="db-grid-2">
+{{-- 4. Ringkasan Evaluasi & Aktivitas Bimbingan (disembunyikan sementara via toggle) --}}
+@if ($showOverviewTrackAndScores || $showOverviewActivities)
+<div class="{{ ($showOverviewTrackAndScores && $showOverviewActivities) ? 'db-grid-2' : '' }}" style="{{ ($showOverviewTrackAndScores && $showOverviewActivities) ? '' : 'display:grid;gap:20px;' }}">
+  @if ($showOverviewTrackAndScores)
   <div class="db-card">
     <div class="db-card__head">
       <div>
@@ -185,7 +189,9 @@
       @endforeach
     </div>
   </div>
+  @endif
 
+  @if ($showOverviewActivities)
   <div class="db-card">
     <div class="db-card__head">
       <div>
@@ -205,4 +211,6 @@
       @endforelse
     </div>
   </div>
+  @endif
 </div>
+@endif

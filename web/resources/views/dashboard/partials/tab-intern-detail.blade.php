@@ -560,7 +560,7 @@
         </div>
 
         <!-- Right: Form Kuesioner / Laporan Periode Terpilih -->
-        <div>
+        <div data-inbox-target="due_eval">
           @if ($detailSelectedSlot)
             @include('dashboard.partials.evaluation-questionnaire', [
                 'intern' => $di,
@@ -671,7 +671,7 @@
 
   <!-- SECTION 3: PROYEK AKHIR -->
   @if ($detailSection === 'projects' && $di->has_project)
-    <div style="display:grid;gap:12px;">
+    <div data-inbox-target="missing_project" style="display:grid;gap:12px;">
       @forelse ($di->projects as $proj)
         @php
           [$pLabel, $pTone] = match ($proj->status) {

@@ -24,9 +24,10 @@ class EnforceWorkflowGates
         $route = $request->route()?->getName();
 
         if ($user->isLockedIntern()) {
-            // Izinkan alumni mengganti sandi default jika admin mereset sandinya agar tidak terkunci selamanya di tab profil
+            // Izinkan alumni mengganti sandi default jika direset admin, serta menandai status baca notifikasi Inbox pribadinya
             $allowedReset = $user->must_change_password && $route === 'dashboard.credentials.update';
-            if (! $request->isMethod('GET') && ! $request->isMethod('HEAD') && ! $allowedReset) {
+            $allowedReadState = in_array($route, ['dashboard.activities.read', 'dashboard.activities.mark-all-read'], true);
+            if (! $request->isMethod('GET') && ! $request->isMethod('HEAD') && ! $allowedReset && ! $allowedReadState) {
                 abort(403, 'Masa magang Anda telah selesai. Akun Anda dalam mode baca (arsip) dan tidak dapat melakukan perubahan.');
             }
 

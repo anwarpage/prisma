@@ -72,9 +72,9 @@
       </div>
     </div>
     @if ($canUploadLetter)
-      <button type="button" onclick="openLetterFormModal(null)" class="db-btn db-btn--primary">
+      <button type="button" data-inbox-target="missing_penerimaan" onclick="openLetterFormModal(null)" class="db-btn db-btn--primary">
         <x-ui.icon name="plus" size="16" />
-        <span>{{ $user->isIntern() ? 'Tambah Arsip Surat' : 'Tambah Arsip Surat' }}</span>
+        <span>Tambah Arsip Surat</span>
       </button>
     @endif
   </div>

@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\ActivityLogger;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -28,69 +29,88 @@ class LogbookController extends Controller
 
         $data = $this->validateLogbook($request, $intern);
 
-        $existing = DailyLogbook::where('intern_id', $intern->id)
-            ->whereDate('log_date', $data['log_date'])
-            ->first();
+        $dateFormatted = Carbon::parse($data['log_date'])->format('d M Y');
+        $monthParam = Carbon::parse($data['log_date'])->format('Y-m');
 
-        if ($existing) {
-            if ($existing->approval_status === 'APPROVED') {
-                return back()->withErrors([
-                    'log_date' => 'Logbook tanggal ' . Carbon::parse($data['log_date'])->format('d M Y') . ' sudah disetujui pembimbing dan tidak dapat diubah.',
-                ])->withInput();
-            }
+        try {
+            $result = DB::transaction(function () use ($intern, $data, $user, $dateFormatted, $monthParam): string {
+                $existing = DailyLogbook::where('intern_id', $intern->id)
+                    ->whereDate('log_date', $data['log_date'])
+                    ->lockForUpdate()
+                    ->first();
 
-            $existing->update([
-                'attendance_status' => $data['attendance_status'],
-                'check_in_time' => $data['check_in_time'] ?? null,
-                'check_out_time' => $data['check_out_time'] ?? null,
-                'activity_title' => trim($data['activity_title']),
-                'activity_description' => trim($data['activity_description']),
-                'output_result' => ! empty($data['output_result']) ? trim($data['output_result']) : null,
-                'approval_status' => 'PENDING',
-                'reviewed_by' => null,
-                'reviewed_at' => null,
-            ]);
+                if ($existing) {
+                    if ($existing->approval_status === 'APPROVED') {
+                        return 'approved';
+                    }
 
-            ActivityLogger::record(
-                category: 'LOGBOOK',
-                action: 'logbook_updated',
-                title: $user->name . ' memperbarui logbook ' . Carbon::parse($data['log_date'])->format('d M Y'),
-                description: DailyLogbook::ATTENDANCE_STATUSES[$data['attendance_status']] . ' · ' . trim($data['activity_title']),
-                internId: $intern->id,
-                mentorId: $intern->mentor_id,
-                targetTab: 'logbooks',
-                targetUrl: route('dashboard', ['tab' => 'logbooks', 'month' => Carbon::parse($data['log_date'])->format('Y-m')]),
-            );
+                    $existing->update([
+                        'attendance_status' => $data['attendance_status'],
+                        'check_in_time' => $data['check_in_time'] ?? null,
+                        'check_out_time' => $data['check_out_time'] ?? null,
+                        'activity_title' => trim($data['activity_title']),
+                        'activity_description' => trim($data['activity_description']),
+                        'output_result' => ! empty($data['output_result']) ? trim($data['output_result']) : null,
+                        'approval_status' => 'PENDING',
+                        'reviewed_by' => null,
+                        'reviewed_at' => null,
+                    ]);
 
-            return redirect()->route('dashboard', ['tab' => 'logbooks', 'month' => Carbon::parse($data['log_date'])->format('Y-m')])
-                ->with('status', 'Absen & logbook tanggal ' . Carbon::parse($data['log_date'])->format('d M Y') . ' berhasil diperbarui.');
+                    ActivityLogger::record(
+                        category: 'LOGBOOK',
+                        action: 'logbook_updated',
+                        title: $user->name . ' memperbarui logbook ' . $dateFormatted,
+                        description: DailyLogbook::ATTENDANCE_STATUSES[$data['attendance_status']] . ' · ' . trim($data['activity_title']),
+                        internId: $intern->id,
+                        mentorId: $intern->mentor_id,
+                        targetTab: 'logbooks',
+                        targetUrl: route('dashboard', ['tab' => 'logbooks', 'month' => $monthParam, 'filter_intern' => $intern->id]),
+                    );
+
+                    return 'updated';
+                }
+
+                DailyLogbook::create([
+                    'intern_id' => $intern->id,
+                    'log_date' => $data['log_date'],
+                    'attendance_status' => $data['attendance_status'],
+                    'check_in_time' => $data['check_in_time'] ?? null,
+                    'check_out_time' => $data['check_out_time'] ?? null,
+                    'activity_title' => trim($data['activity_title']),
+                    'activity_description' => trim($data['activity_description']),
+                    'output_result' => ! empty($data['output_result']) ? trim($data['output_result']) : null,
+                    'approval_status' => 'PENDING',
+                ]);
+
+                ActivityLogger::record(
+                    category: 'LOGBOOK',
+                    action: 'logbook_created',
+                    title: $user->name . ' mencatat absen (' . DailyLogbook::ATTENDANCE_STATUSES[$data['attendance_status']] . ') & logbook ' . $dateFormatted,
+                    description: trim($data['activity_title']),
+                    internId: $intern->id,
+                    mentorId: $intern->mentor_id,
+                    targetTab: 'logbooks',
+                    targetUrl: route('dashboard', ['tab' => 'logbooks', 'month' => $monthParam, 'filter_intern' => $intern->id]),
+                );
+
+                return 'created';
+            });
+        } catch (UniqueConstraintViolationException) {
+            return back()->withErrors([
+                'log_date' => 'Logbook tanggal ' . $dateFormatted . ' baru saja tersimpan. Muat ulang halaman untuk memperbaruinya.',
+            ])->withInput();
         }
 
-        DailyLogbook::create([
-            'intern_id' => $intern->id,
-            'log_date' => $data['log_date'],
-            'attendance_status' => $data['attendance_status'],
-            'check_in_time' => $data['check_in_time'] ?? null,
-            'check_out_time' => $data['check_out_time'] ?? null,
-            'activity_title' => trim($data['activity_title']),
-            'activity_description' => trim($data['activity_description']),
-            'output_result' => ! empty($data['output_result']) ? trim($data['output_result']) : null,
-            'approval_status' => 'PENDING',
-        ]);
+        if ($result === 'approved') {
+            return back()->withErrors([
+                'log_date' => 'Logbook tanggal ' . $dateFormatted . ' sudah disetujui pembimbing dan tidak dapat diubah.',
+            ])->withInput();
+        }
 
-        ActivityLogger::record(
-            category: 'LOGBOOK',
-            action: 'logbook_created',
-            title: $user->name . ' mencatat absen (' . DailyLogbook::ATTENDANCE_STATUSES[$data['attendance_status']] . ') & logbook ' . Carbon::parse($data['log_date'])->format('d M Y'),
-            description: trim($data['activity_title']),
-            internId: $intern->id,
-            mentorId: $intern->mentor_id,
-            targetTab: 'logbooks',
-            targetUrl: route('dashboard', ['tab' => 'logbooks', 'month' => Carbon::parse($data['log_date'])->format('Y-m')]),
-        );
-
-        return redirect()->route('dashboard', ['tab' => 'logbooks', 'month' => Carbon::parse($data['log_date'])->format('Y-m')])
-            ->with('status', 'Absen & logbook harian tanggal ' . Carbon::parse($data['log_date'])->format('d M Y') . ' berhasil disimpan.');
+        return redirect()->route('dashboard', ['tab' => 'logbooks', 'month' => $monthParam])
+            ->with('status', $result === 'updated'
+                ? 'Absen & logbook tanggal ' . $dateFormatted . ' berhasil diperbarui.'
+                : 'Absen & logbook harian tanggal ' . $dateFormatted . ' berhasil disimpan.');
     }
 
     public function update(Request $request, DailyLogbook $logbook): RedirectResponse
@@ -132,7 +152,7 @@ class LogbookController extends Controller
             internId: $intern->id,
             mentorId: $intern->mentor_id,
             targetTab: 'logbooks',
-            targetUrl: route('dashboard', ['tab' => 'logbooks', 'month' => $logbook->log_date->format('Y-m')]),
+            targetUrl: route('dashboard', ['tab' => 'logbooks', 'month' => $logbook->log_date->format('Y-m'), 'filter_intern' => $intern->id]),
         );
 
         return redirect()->route('dashboard', ['tab' => 'logbooks', 'month' => $logbook->log_date->format('Y-m')])
@@ -366,14 +386,17 @@ class LogbookController extends Controller
         return $request->validate([
             'log_date' => $dateRules,
             'attendance_status' => ['required', Rule::in(array_keys(DailyLogbook::ATTENDANCE_STATUSES))],
-            'check_in_time' => [$needsTime ? 'required' : 'nullable', 'nullable', 'regex:/^\d{2}:\d{2}$/'],
-            'check_out_time' => ['nullable', 'regex:/^\d{2}:\d{2}$/'],
+            'check_in_time' => [$needsTime ? 'required' : 'nullable', 'nullable', 'date_format:H:i'],
+            'check_out_time' => ['nullable', 'date_format:H:i', $request->filled('check_in_time') ? 'after:check_in_time' : 'nullable'],
             'activity_title' => ['required', 'string', 'min:3', 'max:180'],
             'activity_description' => ['required', 'string', 'min:10', 'max:2000'],
             'output_result' => ['nullable', 'string', 'max:255'],
         ], [
             'log_date.before_or_equal' => 'Tanggal absen & logbook tidak boleh di masa depan.',
             'check_in_time.required' => 'Jam masuk wajib diisi untuk kehadiran Hadir atau Dinas Luar.',
+            'check_in_time.date_format' => 'Format jam masuk harus valid (HH:MM, 00:00–23:59).',
+            'check_out_time.date_format' => 'Format jam pulang harus valid (HH:MM, 00:00–23:59).',
+            'check_out_time.after' => 'Jam pulang harus lebih akhir daripada jam masuk.',
             'activity_title.min' => 'Ringkasan aktivitas minimal 3 karakter.',
             'activity_description.min' => 'Uraian kegiatan / keterangan minimal 10 karakter.',
         ]);

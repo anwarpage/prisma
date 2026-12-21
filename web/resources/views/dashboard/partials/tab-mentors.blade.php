@@ -36,7 +36,7 @@
   <div data-prisma-swap="body" style="display:grid;gap:20px;">
   @if ($unassignedInterns->count() > 0 && $user->isSuperAdmin())
     <!-- Unassigned Interns Pool -->
-    <div class="db-card" style="border-color:color-mix(in oklab, #d97706 40%, var(--p-surface));">
+    <div class="db-card" id="unassignedInternsCard" data-inbox-target="unassigned" style="border-color:color-mix(in oklab, #d97706 40%, var(--p-surface));">
       <div class="db-card__head" style="background:color-mix(in oklab, #d97706 10%, var(--p-surface));">
         <div>
           <h2 class="db-card__title">Peserta Belum Memiliki Pembimbing ({{ $unassignedInterns->count() }})</h2>

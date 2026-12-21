@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\EvaluationScheduleService;
 use App\Support\EvaluationScale;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -293,25 +294,32 @@ class EvaluationController extends Controller
         $avg = round($sum / count($scores), 2);
         $summaryGrade = EvaluationScale::gradeFromAverage($avg);
 
-        MentorFeedback::create([
-            'intern_id' => $intern->id,
-            'mentor_id' => $intern->mentor_id,
-            'scores' => $scores,
-            'score_avg' => $avg,
-            'grade_summary' => $summaryGrade,
-            'comment_text' => trim($data['comment_text']),
-            'submitted_at' => now(),
-        ]);
+        try {
+            DB::transaction(function () use ($intern, $scores, $avg, $summaryGrade, $data, $user) {
+                MentorFeedback::create([
+                    'intern_id' => $intern->id,
+                    'mentor_id' => $intern->mentor_id,
+                    'scores' => $scores,
+                    'score_avg' => $avg,
+                    'grade_summary' => $summaryGrade,
+                    'comment_text' => trim($data['comment_text']),
+                    'submitted_at' => now(),
+                ]);
 
-        ActivityLogger::record(
-            category: 'EVALUATION',
-            action: 'mentor_feedback_submitted',
-            title: $user->name . ' mengirim evaluasi akhir pembimbing',
-            internId: $intern->id,
-            mentorId: $intern->mentor_id,
-            targetTab: 'reviews',
-            targetUrl: route('dashboard', ['tab' => 'reviews', 'view' => 'feedbacks']),
-        );
+                ActivityLogger::record(
+                    category: 'EVALUATION',
+                    action: 'mentor_feedback_submitted',
+                    title: $user->name . ' mengirim evaluasi akhir pembimbing',
+                    internId: $intern->id,
+                    mentorId: $intern->mentor_id,
+                    targetTab: 'reviews',
+                    targetUrl: route('dashboard', ['tab' => 'reviews', 'view' => 'feedbacks']),
+                );
+            });
+        } catch (UniqueConstraintViolationException) {
+            return redirect()->route('dashboard', ['tab' => 'reviews'])
+                ->withErrors(['feedback' => 'Anda sudah mengirim evaluasi akhir untuk pembimbing Anda.']);
+        }
 
         return redirect()->route('dashboard', ['tab' => 'reviews'])
             ->with('status', 'Evaluasi akhir pembimbing berhasil dikirim. Pembimbing baru dapat membacanya setelah masa magang Anda selesai.');

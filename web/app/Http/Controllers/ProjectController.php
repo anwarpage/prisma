@@ -66,7 +66,7 @@ class ProjectController extends Controller
             internId: $intern->id,
             mentorId: $intern->mentor_id,
             targetTab: 'projects',
-            targetUrl: route('dashboard', ['tab' => 'projects']),
+            targetUrl: route('dashboard', ['tab' => 'projects', 'q' => $project->title]),
         );
 
         return redirect()->route('dashboard', ['tab' => 'projects'])
@@ -129,7 +129,7 @@ class ProjectController extends Controller
             internId: $project->intern_id,
             mentorId: $project->intern?->mentor_id,
             targetTab: 'projects',
-            targetUrl: route('dashboard', ['tab' => 'projects']),
+            targetUrl: route('dashboard', ['tab' => 'projects', 'q' => $project->title]),
         );
 
         $msg = $user->isIntern()
@@ -223,7 +223,7 @@ class ProjectController extends Controller
             internId: $project->intern_id,
             mentorId: $user->mentorProfile->id,
             targetTab: 'projects',
-            targetUrl: route('dashboard', ['tab' => 'projects']),
+            targetUrl: route('dashboard', ['tab' => 'projects', 'filter_status' => $data['status'], 'q' => $project->title]),
         );
 
         return redirect()->route('dashboard', ['tab' => 'projects'])
@@ -276,7 +276,7 @@ class ProjectController extends Controller
             internId: $project->intern_id,
             mentorId: $project->intern?->mentor_id,
             targetTab: 'projects',
-            targetUrl: route('dashboard', ['tab' => 'projects']),
+            targetUrl: route('dashboard', ['tab' => 'projects', 'q' => $project->title]),
         );
 
         return $this->redirectAfterMilestone($request, $project, 'Milestone "' . $milestone->title . '" berhasil ditambahkan.');
@@ -336,7 +336,7 @@ class ProjectController extends Controller
             internId: $project->intern_id,
             mentorId: $project->intern?->mentor_id,
             targetTab: 'projects',
-            targetUrl: route('dashboard', ['tab' => 'projects']),
+            targetUrl: route('dashboard', ['tab' => 'projects', 'q' => $project->title]),
         );
 
         return $this->redirectAfterMilestone($request, $project, 'Milestone "' . $milestone->title . '" diperbarui (' . $milestone->status_label . ').');
@@ -364,7 +364,7 @@ class ProjectController extends Controller
             internId: $project->intern_id,
             mentorId: $project->intern?->mentor_id,
             targetTab: 'projects',
-            targetUrl: route('dashboard', ['tab' => 'projects']),
+            targetUrl: route('dashboard', ['tab' => 'projects', 'q' => $project->title]),
         );
 
         return $this->redirectAfterMilestone($request, $project, 'Milestone "' . $title . '" berhasil dihapus.');

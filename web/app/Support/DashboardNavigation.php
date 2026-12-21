@@ -114,16 +114,6 @@ final class DashboardNavigation
     }
 
     /**
-     * Sub-tab di dalam halaman Data Peserta (kosong setelah Kampus & Jurusan dihapus).
-     *
-     * @return list<array{id: string, label: string, icon: string}>
-     */
-    public static function internsSubTabsFor(string $role): array
-    {
-        return [];
-    }
-
-    /**
      * Daftar seluruh ID tab yang boleh dibuka oleh peran tertentu.
      *
      * @return list<string>

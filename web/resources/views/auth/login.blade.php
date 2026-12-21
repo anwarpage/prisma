@@ -274,7 +274,95 @@ main > section.login-shell,
   margin-bottom: 20px;
 }
 .login-alert--err { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; }
-.login-alert--ok { background: #f0fdf4; border: 1px solid #bbf7d0; color: #15803d; }
+
+/* Floating Toast Stack (selaras dengan .db-toast-stack di dashboard) */
+.login-toast-stack {
+  position: fixed;
+  top: 20px;
+  right: clamp(16px, 2.5vw, 32px);
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(390px, calc(100vw - 32px));
+  pointer-events: none;
+}
+.login-toast {
+  position: relative;
+  overflow: hidden;
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 13px 14px 16px;
+  border-radius: 11px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 14px 32px -8px rgb(15 23 42 / .18), 0 2px 8px rgb(15 23 42 / .06);
+  color: var(--p-ink);
+  font-size: 13.5px;
+  line-height: 1.48;
+  opacity: 0;
+  transform: translateX(18px) scale(.98);
+  transition: opacity 190ms var(--ease), transform 210ms var(--ease);
+}
+.login-toast.is-shown { opacity: 1; transform: translateX(0) scale(1); }
+.login-toast.is-leaving { opacity: 0; transform: translateX(16px) scale(.97); }
+.login-toast__icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  margin-top: -1px;
+}
+.login-toast--ok .login-toast__icon { background: #f0fdf4; color: #15803d; }
+.login-toast--info .login-toast__icon { background: #eff6ff; color: var(--bps-blue); }
+.login-toast__body { flex: 1; min-width: 0; font-weight: 500; color: var(--p-ink); }
+.login-toast__close {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  color: #94a3b8;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  margin: -2px -4px 0 0;
+  transition: background-color 120ms var(--ease), color 120ms var(--ease);
+}
+.login-toast__close:hover { background: #f1f5f9; color: var(--p-ink); }
+.login-toast__bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: #f1f5f9;
+}
+.login-toast__fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  animation: login-toast-countdown var(--toast-ms, 5200ms) linear forwards;
+}
+.login-toast--ok .login-toast__fill { background: #16a34a; }
+.login-toast--info .login-toast__fill { background: var(--bps-blue); }
+.login-toast.is-paused .login-toast__fill { animation-play-state: paused; }
+@keyframes login-toast-countdown {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-toast { transform: none; }
+}
+@media (max-width: 639px) {
+  .login-toast-stack { top: 68px; left: 14px; right: 14px; width: auto; }
+}
 
 /* Formulir: permukaan taktil (#f8fafc saat diam -> #ffffff saat fokus) */
 .login-form {
@@ -773,6 +861,7 @@ main > section.login-shell,
 <div id="loginProgress" class="login-progress" aria-hidden="true">
   <div id="loginProgressBar" class="login-progress__bar"></div>
 </div>
+<div id="loginToastStack" class="login-toast-stack" aria-live="polite" aria-atomic="false"></div>
 <a class="skip-link" href="#login-main">Lewati ke formulir masuk</a>
 
 <main id="login-main">
@@ -819,10 +908,6 @@ main > section.login-shell,
           <h1 id="login-h">Masuk</h1>
           <p>Masukkan email dan kata sandi yang terdaftar.</p>
         </div>
-
-        @if (session('status'))
-          <div class="login-alert login-alert--ok" role="status">{{ session('status') }}</div>
-        @endif
 
         @if ($errors->any() && !$errors->has('email') && !$errors->has('password'))
           <div class="login-alert login-alert--err" id="loginAlertGeneral" role="alert">
@@ -972,6 +1057,89 @@ main > section.login-shell,
       panel.scrollBy({ top: e.deltaY, behavior: 'auto' });
     }
   }, { passive: true });
+
+  (() => {
+    const stack = document.getElementById('loginToastStack');
+    const initialMsg = @json(session('logout_farewell') ?? session('status'));
+    if (!stack || !initialMsg) return;
+
+    @php
+      $loginToastIcons = [
+          'ok' => svg('lucide-check', 'ic ic-svg ic-16', ['width' => 16, 'height' => 16, 'aria-hidden' => 'true'])->toHtml(),
+          'close' => svg('lucide-x', 'ic ic-svg ic-14', ['width' => 14, 'height' => 14, 'aria-hidden' => 'true'])->toHtml(),
+      ];
+    @endphp
+    const icons = @json($loginToastIcons);
+
+    function showLoginToast(message, tone, duration) {
+      const ms = Number(duration) || 5200;
+      const el = document.createElement('div');
+      el.className = 'login-toast login-toast--' + (tone || 'ok');
+      el.setAttribute('role', 'status');
+      el.style.setProperty('--toast-ms', ms + 'ms');
+
+      const iconWrap = document.createElement('span');
+      iconWrap.className = 'login-toast__icon';
+      iconWrap.innerHTML = icons.ok;
+
+      const body = document.createElement('div');
+      body.className = 'login-toast__body';
+      body.textContent = String(message);
+
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'login-toast__close';
+      closeBtn.setAttribute('aria-label', 'Tutup notifikasi');
+      closeBtn.innerHTML = icons.close;
+
+      const bar = document.createElement('div');
+      bar.className = 'login-toast__bar';
+      const fill = document.createElement('span');
+      fill.className = 'login-toast__fill';
+      bar.appendChild(fill);
+
+      el.append(iconWrap, body, closeBtn, bar);
+      stack.appendChild(el);
+
+      let remaining = ms;
+      let startedAt = Date.now();
+      let timer = null;
+      let dismissed = false;
+
+      function dismiss() {
+        if (dismissed) return;
+        dismissed = true;
+        clearTimeout(timer);
+        el.classList.add('is-leaving');
+        setTimeout(() => el.remove(), 220);
+      }
+      function startTimer() {
+        startedAt = Date.now();
+        clearTimeout(timer);
+        timer = setTimeout(dismiss, remaining);
+        el.classList.remove('is-paused');
+      }
+      function pauseTimer() {
+        if (dismissed) return;
+        clearTimeout(timer);
+        remaining = Math.max(0, remaining - (Date.now() - startedAt));
+        el.classList.add('is-paused');
+      }
+
+      closeBtn.addEventListener('click', dismiss);
+      el.addEventListener('mouseenter', pauseTimer);
+      el.addEventListener('mouseleave', startTimer);
+      el.addEventListener('focusin', pauseTimer);
+      el.addEventListener('focusout', startTimer);
+
+      requestAnimationFrame(() => {
+        el.classList.add('is-shown');
+        startTimer();
+      });
+    }
+
+    showLoginToast(initialMsg, 'ok', 5200);
+  })();
 
   (() => {
     const form = document.getElementById('loginForm');

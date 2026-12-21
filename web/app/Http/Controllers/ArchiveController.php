@@ -160,7 +160,7 @@ class ArchiveController extends Controller
                 description: 'Mode penyimpanan: ' . $letter->storage_label,
                 internId: $firstInternId,
                 targetTab: 'archives',
-                targetUrl: route('dashboard', ['tab' => 'archives']),
+                targetUrl: route('dashboard', ['tab' => 'archives', 'q' => $data['letter_number']]),
             );
         });
 
@@ -258,7 +258,7 @@ class ArchiveController extends Controller
             description: 'Mode: ' . $letter->storage_label,
             internId: $firstInternId,
             targetTab: 'archives',
-            targetUrl: route('dashboard', ['tab' => 'archives']),
+            targetUrl: route('dashboard', ['tab' => 'archives', 'q' => $data['letter_number']]),
         );
 
         return $letter;

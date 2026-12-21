@@ -1,5 +1,5 @@
 @php
-  $hasInternFilter = request()->filled('filter_institution') || request()->filled('filter_track');
+  $hasInternFilter = request()->filled('filter_institution') || request()->filled('filter_track') || ! empty($internIssueFilter);
 @endphp
 
 <div style="display:grid;gap:16px;">

@@ -19,6 +19,20 @@ class EnsureUserIsActive
             return redirect()->route('login')->withErrors(['email' => 'Akun Anda dinonaktifkan. Hubungi admin BPS.']);
         }
 
-        return $next($request);
+        $response = $next($request);
+
+        // Cegah browser menyajikan snapshot halaman dashboard dari bfcache setelah logout
+        if (
+            $response instanceof \Symfony\Component\HttpFoundation\Response
+            && ! ($response instanceof \Symfony\Component\HttpFoundation\BinaryFileResponse)
+            && ! ($response instanceof \Symfony\Component\HttpFoundation\StreamedResponse)
+        ) {
+            $response->headers->addCacheControlDirective('no-store', true);
+            $response->headers->addCacheControlDirective('no-cache', true);
+            $response->headers->addCacheControlDirective('must-revalidate', true);
+            $response->headers->set('Pragma', 'no-cache');
+        }
+
+        return $response;
     }
 }

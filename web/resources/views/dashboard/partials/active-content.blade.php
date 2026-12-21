@@ -14,6 +14,10 @@
   </div>
 @endif
 
+@if ($activeTab !== 'activities')
+  @include('dashboard.partials.inbox-context-banner')
+@endif
+
 <!-- RENDER HANYA TAB AKTIF (menghindari payload HTML multi-MB dari tab tersembunyi) -->
 @if ($activeTab === 'overview')
   <section data-tab-panel="overview">

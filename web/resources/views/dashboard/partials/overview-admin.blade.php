@@ -56,8 +56,10 @@
 <!-- 3. Diagram Sebaran Institusi & Program Studi (Terpisah, Filter Periode, Ekspor PNG/JPG) -->
 @include('dashboard.partials.overview-distributions')
 
-<!-- 4. Distribusi Peserta per Fungsi (Manual Plotting + Kuota Kantor) + Antrean Tindakan -->
-<div class="db-bento-main">
+{{-- 4. Distribusi Peserta per Fungsi (Manual Plotting + Kuota Kantor) + Antrean Tindakan (disembunyikan sementara via toggle) --}}
+@if ($showOverviewDistributions || $showOverviewTodos)
+<div class="{{ ($showOverviewDistributions && $showOverviewTodos) ? 'db-bento-main' : '' }}" style="{{ ($showOverviewDistributions && $showOverviewTodos) ? '' : 'display:grid;gap:20px;' }}">
+  @if ($showOverviewDistributions)
   <div class="db-card">
     <div class="db-card__head">
       <div>
@@ -97,7 +99,9 @@
       @endforeach
     </div>
   </div>
+  @endif
 
+  @if ($showOverviewTodos)
   <div class="db-card">
     <div class="db-card__head">
       <div>
@@ -137,10 +141,14 @@
       @endforelse
     </div>
   </div>
+  @endif
 </div>
+@endif
 
-<!-- 5. Komposisi Jalur & Evaluasi + Aktivitas Terbaru -->
-<div class="db-grid-2">
+{{-- 5. Komposisi Jalur & Evaluasi + Aktivitas Terbaru (disembunyikan sementara via toggle) --}}
+@if ($showOverviewTrackAndScores || $showOverviewActivities)
+<div class="{{ ($showOverviewTrackAndScores && $showOverviewActivities) ? 'db-grid-2' : '' }}" style="{{ ($showOverviewTrackAndScores && $showOverviewActivities) ? '' : 'display:grid;gap:20px;' }}">
+  @if ($showOverviewTrackAndScores)
   <div class="db-card">
     <div class="db-card__head">
       <div>
@@ -182,7 +190,9 @@
       @endforeach
     </div>
   </div>
+  @endif
 
+  @if ($showOverviewActivities)
   <div class="db-card">
     <div class="db-card__head">
       <div>
@@ -203,4 +213,6 @@
       @endforelse
     </div>
   </div>
+  @endif
 </div>
+@endif

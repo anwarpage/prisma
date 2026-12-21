@@ -29,11 +29,6 @@ class DashboardNavigationTest extends TestCase
         $this->assertSame(['utama', 'magang'], array_column($internWithoutProjects, 'key'));
         $this->assertSame(['logbooks', 'reviews', 'archives'], array_column($internWithoutProjects[1]['items'], 'id'));
 
-        // Sub-tabs inside Data Peserta removed (Kampus & Jurusan dihapus)
-        $this->assertSame([], DashboardNavigation::internsSubTabsFor('SUPER_ADMIN'));
-        $this->assertSame([], DashboardNavigation::internsSubTabsFor('MENTOR'));
-        $this->assertSame([], DashboardNavigation::internsSubTabsFor('INTERN'));
-
         // Unknown role falls back safely to INTERN privileges
         $this->assertSame($internWithoutProjects, DashboardNavigation::sidebarGroupsFor('UNKNOWN_ROLE', false));
     }

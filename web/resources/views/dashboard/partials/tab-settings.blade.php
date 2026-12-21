@@ -41,4 +41,31 @@
       @endif
     </div>
   </form>
+
+  @if ($user->isSuperAdmin())
+    @php
+      $quotaLeft = max(0, $officeQuota - $officeActiveCount);
+      $quotaPct = $officeQuota > 0 ? min(100, round(($officeActiveCount / $officeQuota) * 100)) : 0;
+    @endphp
+    <div class="db-card" id="settingsQuotaCard" data-inbox-target="quota">
+      <div class="db-card__head">
+        <div>
+          <h2 class="db-card__title">Kuota Kapasitas Magang Kantor</h2>
+          <div class="db-card__sub">Batas kursi peserta aktif untuk seluruh kantor BPS Kabupaten Banjar</div>
+        </div>
+        <button type="button" class="db-btn db-btn--sm" onclick="openModal('modalOfficeQuota')">Atur Kuota</button>
+      </div>
+      <div class="db-card__body" style="display:grid;gap:10px;">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:13.5px;">
+          <span>Terisi <strong>{{ $officeActiveCount }}</strong> dari <strong>{{ $officeQuota }}</strong> kursi aktif ({{ $quotaPct }}%)</span>
+          <span class="ui-chip {{ $quotaLeft === 0 ? 'ui-chip--warn' : 'ui-chip--ok' }}">
+            {{ $quotaLeft === 0 ? 'Kuota penuh' : 'Sisa ' . $quotaLeft . ' kursi' }}
+          </span>
+        </div>
+        <div class="db-bar {{ $quotaLeft === 0 ? 'db-bar--orange' : 'db-bar--green' }}" aria-hidden="true">
+          <span style="width:{{ $quotaPct }}%;"></span>
+        </div>
+      </div>
+    </div>
+  @endif
 </div>

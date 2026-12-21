@@ -93,7 +93,7 @@ class InternWorkflowTest extends TestCase
 
         // Admin menetapkan pembimbing secara manual (peserta sudah langsung aktif tanpa tahap verifikasi)
         $mentor = $this->u('andi.ipds@bps.go.id');
-        $this->actingAs($admin)->get('/dashboard')->assertSee('belum punya pembimbing')->assertSee('db-top-icon-btn__dot', false);
+        $this->actingAs($admin)->get('/dashboard?tab=activities&view=todos')->assertSee('belum punya pembimbing')->assertSee('db-top-icon-btn__dot', false);
         $this->actingAs($mentor)->patch(route('dashboard.interns.status', $p), ['status' => 'ACTIVE', 'mentor_id' => $mentor->mentorProfile->id])->assertForbidden();
         $this->actingAs($admin)->patch(route('dashboard.interns.status', $p), ['status' => 'ACTIVE', 'mentor_id' => $mentor->mentorProfile->id])->assertSessionHasNoErrors();
         $p->refresh();
@@ -244,6 +244,8 @@ class InternWorkflowTest extends TestCase
 
     public function test_office_quota_is_global_mentor_assignment_is_manual_and_reviewed_mentor_not_deleted(): void
     {
+        $this->travelTo('2026-11-16');
+
         $admin = $this->u('kepala.banjar@bps.go.id');
         $mentor = $this->u('andi.ipds@bps.go.id');
         $mp = MentorProfile::firstOrFail();
@@ -336,11 +338,11 @@ class InternWorkflowTest extends TestCase
             'new_password_confirmation' => 'SandiMentorBaru123',
         ])->assertSessionHasNoErrors();
 
-        // Gerbang 2: wajib lengkapi data pembimbing sebelum membuat master data
+        // Gerbang 2: wajib lengkapi data pembimbing sebelum membuat aspek kurikulum atau aksi tulis lain
         $mentor->refresh();
         $this->assertFalse($mentor->must_change_password);
         $this->assertTrue($mentor->needsOnboarding());
-        $this->actingAs($mentor)->post(route('dashboard.master.store'), ['entity_type' => 'institution', 'canonical_name' => 'X', 'type' => 'UNIVERSITAS'])->assertForbidden();
+        $this->actingAs($mentor)->post(route('dashboard.evaluation-aspects.store'), ['name' => 'Aspek Terblokir'])->assertForbidden();
 
         $this->actingAs($mentor)->post(route('dashboard.mentor.onboarding'), [
             'name' => 'Mentor Baru, S.ST.',
@@ -460,7 +462,8 @@ class InternWorkflowTest extends TestCase
         Storage::disk('local')->assertMissing($firstPhoto);
         Storage::disk('local')->assertExists($activeIntern->fresh()->photo_path);
 
-        // 5. Persetujuan proyek akhir muncul di feed Aktivitas Terbaru pada Ringkasan
+        // 5. Persetujuan proyek akhir tercatat di Pusat Aktivitas (Riwayat Semua Aktivitas)
+        $this->travelTo('2026-11-16');
         $kaspul = $this->u('kaspul.anwar@mhs.ulm.ac.id');
         $mentor = $this->u('andi.ipds@bps.go.id');
         $project = $kaspul->internProfile->projects()->create([
@@ -472,7 +475,8 @@ class InternWorkflowTest extends TestCase
         $this->actingAs($mentor)->patch(route('dashboard.projects.review', $project), [
             'status' => 'APPROVED',
         ])->assertSessionHasNoErrors();
-        $this->actingAs($admin)->get('/dashboard')->assertOk()
-            ->assertSee('Proyek akhir ' . $kaspul->name . ' disetujui');
+        $this->actingAs($admin)->get('/dashboard?tab=activities&view=history')->assertOk()
+            ->assertSee('Sistem Uji Feed')
+            ->assertSee($kaspul->name);
     }
 }

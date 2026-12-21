@@ -3,8 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\AppSetting;
-use App\Models\Institution;
-use App\Models\Major;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,42 +15,6 @@ use Illuminate\Validation\Rule;
 
 class AccountController extends Controller
 {
-    public function storeMasterEntity(Request $request): RedirectResponse
-    {
-        $user = Auth::user();
-        abort_unless($user->isSuperAdmin() || $user->isMentor(), 403);
-
-        if ($request->input('entity_type') === 'institution') {
-            $data = $request->validate([
-                'canonical_name' => ['required', 'string', 'max:200', 'unique:institutions,canonical_name'],
-                'type' => ['required', 'in:UNIVERSITAS,POLITEKNIK,SMK,SEKOLAH_TINGGI'],
-                'aliases_raw' => ['nullable', 'string', 'max:255'],
-            ]);
-            Institution::create([
-                'canonical_name' => $data['canonical_name'],
-                'type' => $data['type'],
-                'aliases' => array_values(array_filter(array_map('trim', explode(',', (string) ($data['aliases_raw'] ?? ''))))),
-            ]);
-
-            return redirect()->route('dashboard', ['tab' => 'institutions'])
-                ->with('status', 'Master Institusi "' . $data['canonical_name'] . '" berhasil ditambahkan ke database.');
-        }
-
-        $data = $request->validate([
-            'canonical_name' => ['required', 'string', 'max:200', 'unique:majors,canonical_name'],
-            'category' => ['required', 'in:IT,STATISTIKA,EKONOMI,SOSIAL,ADMINISTRASI,LAINNYA'],
-            'aliases_raw' => ['nullable', 'string', 'max:255'],
-        ]);
-        Major::create([
-            'canonical_name' => $data['canonical_name'],
-            'category' => $data['category'],
-            'aliases' => array_values(array_filter(array_map('trim', explode(',', (string) ($data['aliases_raw'] ?? ''))))),
-        ]);
-
-        return redirect()->route('dashboard', ['tab' => 'institutions'])
-            ->with('status', 'Master Jurusan "' . $data['canonical_name'] . '" berhasil ditambahkan ke database.');
-    }
-
     public function updateProfile(Request $request): RedirectResponse
     {
         /** @var User $user */
@@ -79,22 +41,29 @@ class AccountController extends Controller
             ? ['photo_path' => $request->file('photo_file')->store('private/photos', 'local')]
             : [];
 
-        DB::transaction(function () use ($user, $data, $photo) {
-            if ($user->isIntern() && $user->internProfile) {
-                $user->update(['name' => $data['name']]);
-                $user->internProfile->update(Arr::only($data, InternController::BIODATA_FIELDS) + $photo);
-            } else {
-                $user->update(Arr::only($data, ['name', 'phone']) + $photo);
-                if ($user->mentorProfile) {
-                    $mentorUpdates = Arr::only($data, ['position', 'last_education']);
-                    if (array_key_exists('expertise_raw', $data)) {
-                        $tags = array_values(array_filter(array_map('trim', explode(',', (string) ($data['expertise_raw'] ?? '')))));
-                        $mentorUpdates['expertise_tags'] = $tags ?: null;
+        try {
+            DB::transaction(function () use ($user, $data, $photo) {
+                if ($user->isIntern() && $user->internProfile) {
+                    $user->update(['name' => $data['name']]);
+                    $user->internProfile->update(Arr::only($data, InternController::BIODATA_FIELDS) + $photo);
+                } else {
+                    $user->update(Arr::only($data, ['name', 'phone']) + $photo);
+                    if ($user->mentorProfile) {
+                        $mentorUpdates = Arr::only($data, ['position', 'last_education']);
+                        if (array_key_exists('expertise_raw', $data)) {
+                            $tags = array_values(array_filter(array_map('trim', explode(',', (string) ($data['expertise_raw'] ?? '')))));
+                            $mentorUpdates['expertise_tags'] = $tags ?: null;
+                        }
+                        $user->mentorProfile->update($mentorUpdates);
                     }
-                    $user->mentorProfile->update($mentorUpdates);
                 }
+            });
+        } catch (\Throwable $e) {
+            if (isset($photo['photo_path'])) {
+                Storage::disk('local')->delete($photo['photo_path']);
             }
-        });
+            throw $e;
+        }
 
         if ($photo !== [] && $oldPhoto && str_starts_with($oldPhoto, 'private/photos/') && $oldPhoto !== $photo['photo_path']) {
             Storage::disk('local')->delete($oldPhoto);

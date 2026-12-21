@@ -1812,13 +1812,41 @@ html[data-theme="dark"] .db-info-tip::after { background: #1e293b; border: 1px s
   font-size: 12px;
   color: var(--u-muted);
 }
-.db-pager__select {
-  width: auto !important;
-  min-width: 62px;
-  height: 28px !important;
-  padding: 0 24px 0 9px !important;
-  font-size: 12px !important;
+.db-pager__pills {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 8px;
+  background: var(--u-fill-2);
+  border: 1px solid var(--u-line);
+}
+.db-pager__pill {
+  min-width: 32px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--p-body);
+  font: 500 12px/1 var(--font-text);
   font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease), color 140ms var(--ease), box-shadow 140ms var(--ease), opacity 140ms var(--ease);
+}
+.db-pager__pill:hover:not(:disabled):not(.is-active) {
+  background: var(--p-surface);
+  color: var(--p-heading);
+}
+.db-pager__pill.is-active {
+  background: var(--p-surface);
+  color: var(--p-accent);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.1);
+}
+.db-pager__pill:disabled {
+  opacity: 0.36;
+  cursor: not-allowed;
 }
 
 /* Intern Portrait Avatar & Grid Card View */
@@ -2582,7 +2610,205 @@ html[data-theme="dark"] .db-info-tip::after { background: #1e293b; border: 1px s
   transform: scaleX(0);
   background: linear-gradient(90deg, var(--bps-blue, #005596), var(--bps-sky, #0093DD));
   box-shadow: 0 0 10px color-mix(in oklab, var(--bps-sky, #0093DD) 55%, transparent);
-  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), background 180ms var(--ease);
+}
+.db-nav-progress.is-success .db-nav-progress__bar {
+  background: linear-gradient(90deg, #15803d, var(--bps-green, #6cbe45));
+  box-shadow: 0 0 10px rgb(108 190 69 / 0.55);
+}
+
+/* ================================================= Logout Confirmation & 3-State Morph */
+.db-shell.is-leaving,
+.db-modal.is-leaving {
+  opacity: 0;
+  transition: opacity 180ms var(--ease);
+}
+.db-logout-panel { max-width: 430px; }
+.db-logout-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--db-danger-bg);
+  color: var(--db-danger);
+}
+.db-logout-account {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: var(--u-fill);
+  border: 1px solid var(--u-line-soft);
+}
+.db-logout-account__name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--p-heading);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.db-logout-account__meta {
+  font-size: 12px;
+  color: var(--u-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.db-morph-btn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  min-width: 156px;
+  overflow: hidden;
+  transition: background-color 180ms var(--ease), border-color 180ms var(--ease), box-shadow 180ms var(--ease);
+}
+.db-morph-btn[data-state="loading"] {
+  cursor: progress;
+}
+.db-morph-btn[data-state="success"] {
+  background: #15803d !important;
+  border-color: #166534 !important;
+  color: #ffffff !important;
+  cursor: default;
+}
+.db-morph-btn__state {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+  transition: opacity 160ms var(--ease), transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.db-morph-btn[data-state="idle"] .db-morph-btn__state--idle,
+.db-morph-btn[data-state="loading"] .db-morph-btn__state--loading,
+.db-morph-btn[data-state="success"] .db-morph-btn__state--success {
+  opacity: 1;
+  transform: translateY(0);
+}
+.db-morph-btn[data-state="loading"] .db-morph-btn__state--idle,
+.db-morph-btn[data-state="success"] .db-morph-btn__state--idle,
+.db-morph-btn[data-state="success"] .db-morph-btn__state--loading {
+  transform: translateY(-8px);
+}
+.db-morph-spinner {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 999px;
+  border: 2px solid rgb(255 255 255 / 0.35);
+  border-top-color: currentColor;
+  animation: db-morph-spin 640ms linear infinite;
+}
+.db-morph-check path {
+  stroke-dasharray: 26;
+  stroke-dashoffset: 26;
+  transition: stroke-dashoffset 260ms cubic-bezier(0.22, 1, 0.36, 1) 60ms;
+}
+.db-morph-btn[data-state="success"] .db-morph-check path {
+  stroke-dashoffset: 0;
+}
+@keyframes db-morph-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ================================================= Inbox Read/Unread, Badge & Context Highlight */
+.db-top-icon-btn__badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--bps-blue, #005596);
+  color: #ffffff;
+  font: 700 10px/17px var(--font-text);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--p-surface);
+  pointer-events: none;
+}
+.db-top-icon-btn__badge[hidden],
+.db-top-icon-btn__dot[hidden] { display: none; }
+
+.db-todo-row__dot.is-high { background: var(--db-danger); }
+.db-todo-subject {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--u-fill-2);
+  border: 1px solid var(--u-line);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--p-heading);
+}
+
+.db-act-row {
+  cursor: pointer;
+  transition: background-color 140ms var(--ease);
+}
+.db-act-row.is-unread {
+  background: color-mix(in oklab, var(--bps-sky, #0093dd) 7%, var(--p-surface));
+}
+.db-act-row.is-unread:hover {
+  background: color-mix(in oklab, var(--bps-sky, #0093dd) 12%, var(--p-surface));
+}
+.db-act-row.is-read:hover {
+  background: var(--u-fill);
+}
+.db-act-unread-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--bps-blue, #005596);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--bps-sky, #0093dd) 22%, transparent);
+  transition: opacity 150ms var(--ease), transform 150ms var(--ease);
+}
+.db-act-row.is-read .db-act-unread-dot {
+  opacity: 0;
+  transform: scale(0.5);
+}
+.db-act-row__title {
+  font-weight: 600;
+  color: var(--p-heading);
+}
+.db-act-row.is-read .db-act-row__title {
+  font-weight: 400;
+  color: var(--p-body);
+}
+.db-act-row__desc {
+  font-size: 12px;
+  color: var(--u-muted);
+  margin-top: 2px;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.db-inbox-context {
+  margin-bottom: 18px;
+}
+.db-inbox-highlight {
+  animation: dbInboxPulse 2.2s var(--ease);
+}
+@keyframes dbInboxPulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--bps-orange, #f7941e) 55%, transparent); }
+  22% { box-shadow: 0 0 0 5px color-mix(in oklab, var(--bps-orange, #f7941e) 32%, transparent); }
+  70% { box-shadow: 0 0 0 3px color-mix(in oklab, var(--bps-orange, #f7941e) 18%, transparent); }
+  100% { box-shadow: 0 0 0 0 transparent; }
 }
 
 /* Jangan pakai fill-mode both/forwards pada transform: menahan translateY(0) menciptakan containing block baru yang mematahkan position:fixed (popover aksi, modal kalender, tooltip). */
@@ -2702,7 +2928,11 @@ html[data-theme="dark"] .db-info-tip::after { background: #1e293b; border: 1px s
   .db-seg-nav__indicator,
   .db-nav-icon__glyph,
   .db-link-chev,
+  .db-morph-btn__state,
+  .db-morph-check path,
   [data-prisma-swap] { transition: none; }
+  .db-inbox-highlight { animation: none; }
+  .db-morph-check path { stroke-dashoffset: 0; }
 }
 
 /* ================================================================ Responsive */

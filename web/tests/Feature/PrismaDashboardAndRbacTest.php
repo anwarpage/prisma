@@ -108,6 +108,8 @@ class PrismaDashboardAndRbacTest extends TestCase
 
     public function test_monthly_evaluation_isolation_questionnaire_snapshots_curriculum_limit_and_detail_page(): void
     {
+        $this->travelTo('2026-12-10');
+
         $superAdmin = User::where('email', 'kepala.banjar@bps.go.id')->firstOrFail();
         $mentorA = User::where('email', 'andi.ipds@bps.go.id')->firstOrFail();
         $mentorB = User::where('email', 'rina.sosial@bps.go.id')->firstOrFail();
@@ -782,18 +784,21 @@ class PrismaDashboardAndRbacTest extends TestCase
             ->assertOk()
             ->assertSee('data-tab="overview"', false);
 
-        // per_page valid (24) dan mode Grid dirender di tab interns
+        // per_page valid (24) pada dataset kecil (<= 12) otomatis menyesuaikan ke 12 sesuai Opsi A (First-Covering Tier)
         $this->actingAs($admin)
             ->get('/dashboard?tab=interns&filter_group=all&per_page=24')
             ->assertOk()
             ->assertSee('id="internsGridView"', false)
             ->assertSee('window.changeDashboardPerPage', false)
-            ->assertSee('<option value="24" selected>24</option>', false);
+            ->assertSee('data-per-page="12"', false)
+            ->assertSee('aria-pressed="true"', false)
+            ->assertSee('data-per-page="24"', false);
 
         // per_page tidak valid (99999) jatuh kembali ke default 12
         $this->actingAs($admin)
             ->get('/dashboard?tab=interns&filter_group=all&per_page=99999')
             ->assertOk()
-            ->assertSee('<option value="12" selected>12</option>', false);
+            ->assertSee('data-per-page="12"', false)
+            ->assertSee('aria-pressed="true"', false);
     }
 }
