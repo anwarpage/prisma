@@ -1,4 +1,4 @@
-{{-- Super Admin (Kepala BPS) — Executive Oversight, Kuota Kantor Global, 2 Status (Aktif & Alumni) --}}
+{{-- Executive Oversight (Kepala BPS) & Operational Overview (Admin Administrasi / Super Admin) --}}
 @php
   $maxMentorActive = max(1, (int) $mentors->max('active_interns_count'));
 @endphp
@@ -36,16 +36,29 @@
     <div class="db-bar db-metric__bar {{ $scoreTone($scores['MENTOR_TO_INTERN']['avg']) }}" aria-hidden="true"><span style="width:{{ $scorePct($scores['MENTOR_TO_INTERN']['avg']) }}%;"></span></div>
   </div>
 
-  <div class="db-metric">
-    <div class="db-metric__label">
-      <span>Indeks Pembimbing</span>
-      <button type="button" class="db-info-tip" aria-label="Info Indeks Pembimbing" data-tip="Rata-rata umpan balik akhir dari peserta ke pembimbing ({{ $scores['INTERN_TO_MENTOR']['n'] }} ulasan, skala SB=4 s.d. K=1).">
-        <x-ui.icon name="info" size="14" />
-      </button>
+  @if ($user->isKepalaBps() || $user->canMentor())
+    <div class="db-metric">
+      <div class="db-metric__label">
+        <span>{{ $user->isKepalaBps() ? 'Indeks Pembimbing' : 'Indeks Bimbingan Saya' }}</span>
+        <button type="button" class="db-info-tip" aria-label="Info Indeks Pembimbing" data-tip="Rata-rata umpan balik akhir dari peserta ke pembimbing ({{ $scores['INTERN_TO_MENTOR']['n'] }} ulasan, skala SB=4 s.d. K=1).">
+          <x-ui.icon name="info" size="14" />
+        </button>
+      </div>
+      <div class="db-metric__val">{{ $fmtScore($scores['INTERN_TO_MENTOR']['avg']) }} <small>/ 4{{ $scores['INTERN_TO_MENTOR']['grade'] ? ' · ' . $scores['INTERN_TO_MENTOR']['grade'] : '' }}</small></div>
+      <div class="db-bar db-metric__bar {{ $scoreTone($scores['INTERN_TO_MENTOR']['avg']) }}" aria-hidden="true"><span style="width:{{ $scorePct($scores['INTERN_TO_MENTOR']['avg']) }}%;"></span></div>
     </div>
-    <div class="db-metric__val">{{ $fmtScore($scores['INTERN_TO_MENTOR']['avg']) }} <small>/ 4{{ $scores['INTERN_TO_MENTOR']['grade'] ? ' · ' . $scores['INTERN_TO_MENTOR']['grade'] : '' }}</small></div>
-    <div class="db-bar db-metric__bar {{ $scoreTone($scores['INTERN_TO_MENTOR']['avg']) }}" aria-hidden="true"><span style="width:{{ $scorePct($scores['INTERN_TO_MENTOR']['avg']) }}%;"></span></div>
-  </div>
+  @else
+    <div class="db-metric">
+      <div class="db-metric__label">
+        <span>Kuota Terisi</span>
+        <button type="button" class="db-info-tip" aria-label="Info Kuota Kantor" data-tip="Sisa {{ $quotaLeft }} dari {{ $officeQuota }} kursi magang aktif di BPS Kabupaten Banjar.">
+          <x-ui.icon name="info" size="14" />
+        </button>
+      </div>
+      <div class="db-metric__val">{{ $officeActiveCount }} <small>/ {{ $officeQuota }} kursi</small></div>
+      <div class="db-bar db-metric__bar {{ $quotaLeft === 0 ? 'db-bar--orange' : 'db-bar--green' }}" aria-hidden="true"><span style="width:{{ $quotaPct }}%;"></span></div>
+    </div>
+  @endif
 </section>
 
 <!-- 2. Kalender Jadwal Magang -->
@@ -77,7 +90,9 @@
       </div>
       <div style="display:flex;align-items:center;gap:10px;">
         <div class="db-bar {{ $quotaLeft === 0 ? 'db-bar--orange' : 'db-bar--green' }}" style="width:96px;" aria-hidden="true"><span style="width:{{ $quotaPct }}%;"></span></div>
-        <button type="button" class="db-btn db-btn--sm" style="height:26px;padding:0 10px;font-size:11.5px;" onclick="openModal('modalOfficeQuota')">Atur Kuota</button>
+        @if ($user->isOperationalManager())
+          <button type="button" class="db-btn db-btn--sm" style="height:26px;padding:0 10px;font-size:11.5px;" onclick="openModal('modalOfficeQuota')">Atur Kuota</button>
+        @endif
       </div>
     </div>
 
@@ -88,7 +103,7 @@
         @endphp
         <div class="db-occ-row">
           <div class="db-occ-row__who">
-            <span class="db-occ-row__div">{{ $m->bps_division }}</span>
+            <span class="db-occ-row__div">{{ $m->division_name }}</span>
             <span class="db-occ-row__mentor" title="{{ $m->user->name }}">{{ $m->user->name }}</span>
           </div>
           <span class="db-occ-row__num">{{ $m->active_interns_count }} aktif <span style="color:var(--u-faint);font-weight:400;">· {{ $m->total_interns_count }} total</span></span>

@@ -73,8 +73,20 @@ class ActivityLog extends Model
 
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
-        if ($user->isSuperAdmin()) {
+        if ($user->isKepalaBps()) {
             return $query;
+        }
+
+        if ($user->isOperationalManager()) {
+            // Cegah kebocoran notifikasi Blind Review milik pembimbing lain ke Admin / Super Admin
+            $ownMentorId = $user->canMentor() ? $user->mentorProfile?->id : null;
+
+            return $query->where(function (Builder $q) use ($ownMentorId) {
+                $q->where('action', '!=', 'mentor_feedback_submitted');
+                if ($ownMentorId !== null) {
+                    $q->orWhere('mentor_id', $ownMentorId);
+                }
+            });
         }
 
         if ($user->isMentor()) {
@@ -83,7 +95,11 @@ class ActivityLog extends Model
             return $query->where(function (Builder $q) use ($mentorId, $user) {
                 $q->where('mentor_id', $mentorId)
                     ->orWhere('actor_id', $user->id)
-                    ->orWhereHas('intern', fn (Builder $iq) => $iq->accessibleToMentor($mentorId));
+                    ->orWhere(function (Builder $hq) use ($mentorId) {
+                        // Mantan pembimbing tidak boleh melihat notifikasi Blind Review peserta untuk pembimbing barunya.
+                        $hq->where('action', '!=', 'mentor_feedback_submitted')
+                            ->whereHas('intern', fn (Builder $iq) => $iq->accessibleToMentor($mentorId));
+                    });
             });
         }
 
@@ -176,11 +192,7 @@ class ActivityLog extends Model
      */
     public function detailPayload(User $user, bool $isRead): array
     {
-        $roleLabels = [
-            'SUPER_ADMIN' => 'Super Admin',
-            'MENTOR' => 'Pembimbing BPS',
-            'INTERN' => 'Peserta Magang',
-        ];
+        $roleLabels = User::ROLE_LABELS;
         $tabLabels = [
             'overview' => 'Ringkasan',
             'interns' => 'Data Peserta',
@@ -194,7 +206,7 @@ class ActivityLog extends Model
         ];
 
         $resolvedUrl = $this->resolvedTargetUrl($user);
-        $targetLabel = $this->target_tab ? ('Buka ' . ($tabLabels[$this->target_tab] ?? ucfirst($this->target_tab))) : 'Buka Halaman Terkait';
+        $targetLabel = $this->target_tab ? ('Buka '.($tabLabels[$this->target_tab] ?? ucfirst($this->target_tab))) : 'Buka Halaman Terkait';
         if ($resolvedUrl && str_contains($resolvedUrl, '/dashboard/interns/')) {
             $targetLabel = 'Buka Detail Peserta';
         }

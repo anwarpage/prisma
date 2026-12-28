@@ -8,14 +8,24 @@
       <h1>Data Peserta Magang</h1>
       @if ($user->isMentor())
         <div style="font-size:13px;color:var(--u-muted);margin-top:2px;">Hanya menampilkan peserta yang sedang atau pernah Anda bimbing.</div>
+      @elseif ($user->isDualHatMentor())
+        <div data-prisma-swap="subtitle" style="font-size:13px;color:var(--u-muted);margin-top:2px;">Mode {{ ($dualHatScope ?? 'all') === 'mine' ? 'Bimbingan Saya' : 'Semua Peserta Kantor' }} (merangkap Pembimbing).</div>
       @endif
     </div>
-    @if ($user->isSuperAdmin())
-      <button type="button" onclick="openModal('modalAddIntern')" class="db-btn db-btn--primary">
-        <x-ui.icon name="plus" size="16" />
-        <span>Daftarkan Peserta</span>
-      </button>
-    @endif
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+      @if ($user->isDualHatMentor())
+        <nav class="db-seg-nav" aria-label="Cakupan Dual-Hat">
+          <a href="{{ route('dashboard', ['tab' => 'interns', 'filter_group' => $internGroup, 'scope' => 'all']) }}" class="{{ ($dualHatScope ?? 'all') === 'all' ? 'is-active' : '' }}">Semua Kantor</a>
+          <a href="{{ route('dashboard', ['tab' => 'interns', 'filter_group' => $internGroup, 'scope' => 'mine']) }}" class="{{ ($dualHatScope ?? 'all') === 'mine' ? 'is-active' : '' }}">Bimbingan Saya</a>
+        </nav>
+      @endif
+      @if ($user->isOperationalManager())
+        <button type="button" onclick="openModal('modalAddIntern')" class="db-btn db-btn--primary">
+          <x-ui.icon name="plus" size="16" />
+          <span>Daftarkan Peserta</span>
+        </button>
+      @endif
+    </div>
   </div>
 
   <!-- Single-Row Filter, Search & View Mode Toolbar -->
@@ -24,7 +34,7 @@
       <nav aria-label="Kelompok peserta" class="db-seg-nav">
         @foreach (['active' => 'Aktif', 'alumni' => 'Alumni', 'all' => 'Semua'] as $grp => $grpLabel)
           <a
-            href="{{ route('dashboard', ['tab' => 'interns', 'filter_group' => $grp] + request()->only(['filter_institution', 'filter_track', 'per_page'])) }}"
+            href="{{ route('dashboard', ['tab' => 'interns', 'filter_group' => $grp] + request()->only(['filter_institution', 'filter_track', 'per_page', 'scope'])) }}"
             class="{{ $internGroup === $grp ? 'is-active' : '' }}"
             @if ($internGroup === $grp) aria-current="page" @endif
           >{{ $grpLabel }}</a>
@@ -34,6 +44,9 @@
       <form action="{{ route('dashboard') }}" method="GET" style="display:contents;">
         <input type="hidden" name="tab" value="interns">
         <input type="hidden" name="filter_group" value="{{ $internGroup }}">
+        @if (($dualHatScope ?? 'all') === 'mine')
+          <input type="hidden" name="scope" value="mine">
+        @endif
         @if (request()->filled('per_page'))
           <input type="hidden" name="per_page" value="{{ request('per_page') }}">
         @endif
@@ -55,7 +68,7 @@
 
       <span data-prisma-swap="toolbar-extra" style="display:contents;">
         @if ($hasInternFilter)
-          <a href="{{ route('dashboard', ['tab' => 'interns', 'filter_group' => $internGroup]) }}" class="db-btn db-btn--ghost db-btn--sm">Reset</a>
+          <a href="{{ route('dashboard', array_filter(['tab' => 'interns', 'filter_group' => $internGroup, 'scope' => ($dualHatScope ?? 'all') === 'mine' ? 'mine' : null])) }}" class="db-btn db-btn--ghost db-btn--sm">Reset</a>
         @endif
       </span>
     </div>
@@ -114,7 +127,7 @@
                     $intern->phone,
                     $intern->institution?->canonical_name,
                     $intern->major?->canonical_name,
-                    $intern->mentor?->bps_division,
+                    $intern->mentor?->division_name,
                 ]))));
               @endphp
               <tr
@@ -188,7 +201,7 @@
                   $intern->phone,
                   $intern->institution?->canonical_name,
                   $intern->major?->canonical_name,
-                  $intern->mentor?->bps_division,
+                  $intern->mentor?->division_name,
               ]))));
             @endphp
             <a

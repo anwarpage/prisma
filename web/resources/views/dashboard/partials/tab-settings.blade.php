@@ -42,7 +42,7 @@
     </div>
   </form>
 
-  @if ($user->isSuperAdmin())
+  @if ($user->isOperationalManager())
     @php
       $quotaLeft = max(0, $officeQuota - $officeActiveCount);
       $quotaPct = $officeQuota > 0 ? min(100, round(($officeActiveCount / $officeQuota) * 100)) : 0;

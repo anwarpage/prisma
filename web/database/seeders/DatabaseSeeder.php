@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\ActivityLog;
 use App\Models\AppSetting;
 use App\Models\DailyLogbook;
+use App\Models\Division;
 use App\Models\EvaluationAspect;
 use App\Models\Institution;
 use App\Models\InternProfile;
@@ -18,6 +19,7 @@ use App\Models\ProjectMilestone;
 use App\Models\User;
 use App\Services\EvaluationScheduleService;
 use App\Support\EvaluationScale;
+use Carbon\Carbon;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -33,13 +35,14 @@ class DatabaseSeeder extends Seeder
         $buildPdf = function (string $title, string $subtitle): string {
             $stream = "BT /F1 16 Tf 56 720 Td ({$title}) Tj /F1 11 Tf 0 -26 Td ({$subtitle}) Tj 0 -22 Td (Badan Pusat Statistik Kabupaten Banjar - Sistem PRISMA) Tj ET";
             $len = strlen($stream);
+
             return "%PDF-1.4\n"
-                . "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
-                . "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
-                . "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>\nendobj\n"
-                . "4 0 obj\n<< /Length {$len} >>\nstream\n{$stream}\nendstream\nendobj\n"
-                . "5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n"
-                . "trailer\n<< /Root 1 0 R /Size 6 >>\n%%EOF";
+                ."1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+                ."2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+                ."3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>\nendobj\n"
+                ."4 0 obj\n<< /Length {$len} >>\nstream\n{$stream}\nendstream\nendobj\n"
+                ."5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n"
+                ."trailer\n<< /Root 1 0 R /Size 6 >>\n%%EOF";
         };
         foreach ([
             'private/pdfs/surat-pengantar-ulm-2026.pdf' => ['Surat Pengantar Magang ULM', 'Nomor: B/1428/UN8.1.17/PK.01.06/2026 - Fakultas Teknik & FMIPA'],
@@ -54,94 +57,116 @@ class DatabaseSeeder extends Seeder
             Storage::disk('local')->put($pdfPath, $buildPdf($t, $sub));
         }
 
-        // 0. Kuota Kantor Global (diatur oleh Super Admin)
+        // 0. Kuota Kantor Global & Master Divisi Dinamis
         AppSetting::setOfficeQuota(20);
+        Division::ensureDefaults();
+        $divMap = [
+            'UMUM' => Division::where('name', 'Umum & Administrasi')->first(),
+            'IPDS' => Division::where('name', 'IPDS')->first(),
+            'SOSIAL' => Division::where('name', 'Statistik Sosial')->first(),
+            'PRODUKSI' => Division::where('name', 'Statistik Produksi')->first(),
+            'DISTRIBUSI' => Division::where('name', 'Statistik Distribusi')->first(),
+            'NERACA' => Division::where('name', 'Neraca Wilayah & Analisis')->first(),
+        ];
 
-        // 1. Super Admin (Kepala BPS Kabupaten Banjar)
+        // 1. Kepala BPS (Pimpinan — Murni Read-Only Oversight + Blind Review Eksklusif)
         User::updateOrCreate(
-            ['email' => 'kepala.banjar@bps.go.id'],
+            ['sso_id' => 'BPS-6303-001'],
             [
                 'name' => 'Dr. Ir. H. Ahmad Zaki, M.Si.',
+                'email' => 'ahmad.zaki@bps.go.id',
                 'password' => $password,
-                'role' => 'SUPER_ADMIN',
-                'sso_id' => 'BPS-6303-001',
+                'role' => User::ROLE_KEPALA_BPS,
                 'photo_path' => 'assets/avatars/admin-zaki.jpg',
                 'phone' => '0811-5001-6303',
                 'is_active' => true,
+                'is_mentor_active' => false,
             ]
         );
 
-        // 2. Mentors (Admin / Pembimbing BPS)
+        // 2. Pengelola Sistem (SUPER_ADMIN — Prakom / TI) & Admin Administrasi (ADMIN — Bagian Umum) + Pembimbing (MENTOR)
         $mentorsData = [
             [
                 'name' => 'Andi Pratama, S.ST., M.Kom.',
-                'email' => 'andi.ipds@bps.go.id',
+                'email' => 'andi.pratama@bps.go.id',
+                'role' => User::ROLE_SUPER_ADMIN,
+                'is_mentor_active' => true,
                 'photo_path' => 'assets/avatars/mentor-andi.jpg',
                 'phone' => '0812-5100-1001',
                 'sso_id' => 'BPS-6303-101',
                 'nip' => '199104122014101001',
                 'bps_division' => 'IPDS',
-                'position' => 'Pranata Komputer Ahli Muda',
+                'position' => null,
                 'last_education' => 'S2 Ilmu Komputer — Universitas Gadjah Mada',
                 'expertise_tags' => ['Laravel', 'PostgreSQL', 'Data Science', 'Infrastruktur IT'],
             ],
             [
                 'name' => 'Hj. Rina Wulandari, S.Si., M.E.',
-                'email' => 'rina.sosial@bps.go.id',
+                'email' => 'rina.wulandari@bps.go.id',
+                'role' => User::ROLE_MENTOR,
+                'is_mentor_active' => true,
                 'photo_path' => 'assets/avatars/mentor-rina.jpg',
                 'phone' => '0812-5100-1002',
                 'sso_id' => 'BPS-6303-102',
                 'nip' => '198807212011012004',
                 'bps_division' => 'SOSIAL',
-                'position' => 'Statistisi Ahli Muda',
+                'position' => null,
                 'last_education' => 'S2 Ilmu Ekonomi — Universitas Lambung Mangkurat',
                 'expertise_tags' => ['Susenas', 'Statistika Sosial', 'Indeks Kemiskinan'],
             ],
             [
                 'name' => 'Budi Santoso, S.ST.',
-                'email' => 'budi.produksi@bps.go.id',
+                'email' => 'budi.santoso@bps.go.id',
+                'role' => User::ROLE_MENTOR,
+                'is_mentor_active' => true,
                 'photo_path' => 'assets/avatars/mentor-budi.jpg',
                 'phone' => '0813-5100-1003',
                 'sso_id' => 'BPS-6303-103',
                 'nip' => '199311052016021002',
                 'bps_division' => 'PRODUKSI',
-                'position' => 'Statistisi Ahli Pertama',
+                'position' => null,
                 'last_education' => 'D4 Statistika — Politeknik Statistika STIS',
                 'expertise_tags' => ['Survei Pertanian', 'KSA Padi', 'GIS Pemetaan'],
             ],
             [
                 'name' => 'Dewi Kartika, S.E.',
-                'email' => 'dewi.distribusi@bps.go.id',
+                'email' => 'dewi.kartika@bps.go.id',
+                'role' => User::ROLE_MENTOR,
+                'is_mentor_active' => true,
                 'photo_path' => 'assets/avatars/mentor-dewi.jpg',
                 'phone' => '0813-5100-1004',
                 'sso_id' => 'BPS-6303-104',
                 'nip' => '199502182018012003',
                 'bps_division' => 'DISTRIBUSI',
-                'position' => 'Statistisi Ahli Pertama',
+                'position' => null,
                 'last_education' => 'S1 Ilmu Ekonomi — Universitas Lambung Mangkurat',
                 'expertise_tags' => ['IHK & Inflasi', 'Statistik Harga', 'Perdagangan'],
             ],
             [
                 'name' => 'Hendra Wijaya, S.ST., M.Si.',
-                'email' => 'hendra.neraca@bps.go.id',
+                'email' => 'hendra.wijaya@bps.go.id',
+                'role' => User::ROLE_MENTOR,
+                'is_mentor_active' => true,
                 'photo_path' => null,
                 'phone' => '0812-5100-1005',
                 'sso_id' => 'BPS-6303-105',
                 'nip' => '198909142012121001',
                 'bps_division' => 'NERACA',
-                'position' => 'Statistisi Ahli Muda',
+                'position' => null,
                 'last_education' => 'S2 Statistika — Institut Pertanian Bogor',
                 'expertise_tags' => ['PDRB Kabupaten', 'Neraca Wilayah', 'Analisis Ekonomi'],
             ],
             [
                 'name' => 'Siti Rahmawati, S.AP.',
-                'email' => 'siti.umum@bps.go.id',
+                'email' => 'siti.rahmawati@bps.go.id',
+                'role' => User::ROLE_ADMIN,
+                'is_mentor_active' => true,
                 'photo_path' => null,
                 'phone' => '0812-5100-1006',
                 'sso_id' => 'BPS-6303-106',
                 'nip' => '199206302015032002',
                 'bps_division' => 'UMUM',
-                'position' => 'Analis Pengelolaan Keuangan APBN Ahli Pertama',
+                'position' => null,
                 'last_education' => 'S1 Administrasi Publik — Universitas Lambung Mangkurat',
                 'expertise_tags' => ['Tata Usaha', 'Kearsipan Surat', 'Layanan Publik'],
             ],
@@ -149,23 +174,26 @@ class DatabaseSeeder extends Seeder
 
         $mentors = [];
         foreach ($mentorsData as $m) {
+            $div = $divMap[$m['bps_division']] ?? null;
             $u = User::updateOrCreate(
-                ['email' => $m['email']],
+                ['sso_id' => $m['sso_id']],
                 [
                     'name' => $m['name'],
+                    'email' => $m['email'],
                     'password' => $password,
-                    'role' => 'MENTOR',
-                    'sso_id' => $m['sso_id'],
+                    'role' => $m['role'],
                     'photo_path' => $m['photo_path'],
                     'phone' => $m['phone'],
                     'is_active' => true,
+                    'is_mentor_active' => $m['is_mentor_active'],
                 ]
             );
             $mentors[$m['bps_division']] = MentorProfile::updateOrCreate(
                 ['user_id' => $u->id],
                 [
                     'nip' => $m['nip'],
-                    'bps_division' => $m['bps_division'],
+                    'division_id' => $div?->id,
+                    'bps_division' => $div?->name ?? $m['bps_division'],
                     'position' => $m['position'],
                     'last_education' => $m['last_education'],
                     'expertise_tags' => $m['expertise_tags'],
@@ -583,7 +611,7 @@ class DatabaseSeeder extends Seeder
             $eval->scores()->createMany($rows);
         };
 
-        $seedFeedback = function (InternProfile $intern, array $gradesByKey, string $comment, \Carbon\Carbon $submittedAt): void {
+        $seedFeedback = function (InternProfile $intern, array $gradesByKey, string $comment, Carbon $submittedAt): void {
             if (! $intern->mentor_id) {
                 return;
             }
@@ -632,7 +660,7 @@ class DatabaseSeeder extends Seeder
             $nadia,
             ['responsivitas' => 'B', 'arahan' => 'SB', 'umpan_balik' => 'B', 'lingkungan' => 'B'],
             'Bimbingan analisis Susenas sangat bermanfaat dan terarah, hanya di minggu pertama sempat menunggu jadwal koordinasi karena tim sedang dinas lapangan.',
-            \Carbon\Carbon::parse('2026-12-08 14:20:00')
+            Carbon::parse('2026-12-08 14:20:00')
         );
 
         // Rizky (COMPLETED / ALUMNI: 2026-07-01 s.d. 2026-10-01) -> 3 bulan lengkap + Umpan Balik Akhir (terbuka untuk Mentor & Super Admin)
@@ -644,7 +672,7 @@ class DatabaseSeeder extends Seeder
             $rizky,
             ['responsivitas' => 'SB', 'arahan' => 'SB', 'umpan_balik' => 'SB', 'lingkungan' => 'B'],
             'Pengalaman pemagangan nasional di Fungsi Produksi BPS Kabupaten Banjar sangat terarah dan menambah wawasan statistik pertanian.',
-            \Carbon\Carbon::parse('2026-09-29 11:00:00')
+            Carbon::parse('2026-09-29 11:00:00')
         );
 
         // 8. Seed sample Absen & Logbook Harian, Milestone & History Proyek, serta Activity Log
@@ -661,7 +689,7 @@ class DatabaseSeeder extends Seeder
                 'approval_status' => 'APPROVED',
                 'mentor_note' => 'Dokumentasi rapi dan sesuai kebutuhan fungsi IPDS.',
                 'reviewed_by' => $andiUser->id,
-                'reviewed_at' => \Carbon\Carbon::parse('2026-12-08 16:30:00'),
+                'reviewed_at' => Carbon::parse('2026-12-08 16:30:00'),
             ]
         );
         DailyLogbook::updateOrCreate(
@@ -698,7 +726,7 @@ class DatabaseSeeder extends Seeder
                     'target_date' => '2026-11-10',
                     'status' => 'DONE',
                     'progress_percent' => 100,
-                    'completed_at' => \Carbon\Carbon::parse('2026-11-09 15:00:00'),
+                    'completed_at' => Carbon::parse('2026-11-09 15:00:00'),
                     'sort_order' => 1,
                     'created_by' => $seededProj->intern?->user_id,
                 ]);
@@ -709,7 +737,7 @@ class DatabaseSeeder extends Seeder
                     'target_date' => '2026-12-20',
                     'status' => $seededProj->status === 'APPROVED' ? 'DONE' : 'IN_PROGRESS',
                     'progress_percent' => $seededProj->status === 'APPROVED' ? 100 : 70,
-                    'completed_at' => $seededProj->status === 'APPROVED' ? \Carbon\Carbon::parse('2026-12-05 14:00:00') : null,
+                    'completed_at' => $seededProj->status === 'APPROVED' ? Carbon::parse('2026-12-05 14:00:00') : null,
                     'sort_order' => 2,
                     'created_by' => $seededProj->intern?->user_id,
                 ]);
@@ -719,15 +747,15 @@ class DatabaseSeeder extends Seeder
                 $seededProj->histories()->create([
                     'actor_id' => $seededProj->intern?->user_id,
                     'event_type' => 'CREATED',
-                    'title' => 'Proyek "' . $seededProj->title . '" diajukan',
-                    'note' => 'Kategori: ' . $seededProj->category_label,
+                    'title' => 'Proyek "'.$seededProj->title.'" diajukan',
+                    'note' => 'Kategori: '.$seededProj->category_label,
                     'created_at' => $seededProj->created_at ?? now()->subDays(10),
                 ]);
                 if ($seededProj->reviewed_at) {
                     $seededProj->histories()->create([
                         'actor_id' => $seededProj->reviewed_by,
                         'event_type' => $seededProj->status === 'APPROVED' ? 'REVIEW_APPROVED' : 'REVIEW_REVISION',
-                        'title' => 'Proyek ' . ($seededProj->status === 'APPROVED' ? 'disetujui' : 'dikembalikan untuk revisi') . ' oleh ' . ($seededProj->reviewer?->name ?? 'Pembimbing'),
+                        'title' => 'Proyek '.($seededProj->status === 'APPROVED' ? 'disetujui' : 'dikembalikan untuk revisi').' oleh '.($seededProj->reviewer?->name ?? 'Pembimbing'),
                         'note' => $seededProj->reviewer_note,
                         'created_at' => $seededProj->reviewed_at,
                     ]);
@@ -742,11 +770,11 @@ class DatabaseSeeder extends Seeder
                 'mentor_id' => $kaspul->mentor_id,
                 'category' => 'LOGBOOK',
                 'action' => 'logbook_created',
-                'title' => $kaspul->user->name . ' mencatat absen (Hadir) & logbook 09 Dec 2026',
+                'title' => $kaspul->user->name.' mencatat absen (Hadir) & logbook 09 Dec 2026',
                 'description' => 'Integrasi cetak PDF rekap logbook bulanan',
                 'target_tab' => 'logbooks',
                 'target_url' => route('dashboard', ['tab' => 'logbooks', 'month' => '2026-12']),
-                'created_at' => \Carbon\Carbon::parse('2026-12-09 16:10:00'),
+                'created_at' => Carbon::parse('2026-12-09 16:10:00'),
             ]);
             ActivityLog::create([
                 'actor_id' => $andiUser->id,
@@ -754,11 +782,11 @@ class DatabaseSeeder extends Seeder
                 'mentor_id' => $kaspul->mentor_id,
                 'category' => 'LOGBOOK',
                 'action' => 'logbook_approved',
-                'title' => $andiUser->name . ' menyetujui logbook ' . $kaspul->user->name . ' (08 Dec 2026)',
+                'title' => $andiUser->name.' menyetujui logbook '.$kaspul->user->name.' (08 Dec 2026)',
                 'description' => 'Dokumentasi rapi dan sesuai kebutuhan fungsi IPDS.',
                 'target_tab' => 'logbooks',
                 'target_url' => route('dashboard', ['tab' => 'logbooks', 'month' => '2026-12']),
-                'created_at' => \Carbon\Carbon::parse('2026-12-08 16:30:00'),
+                'created_at' => Carbon::parse('2026-12-08 16:30:00'),
             ]);
             ActivityLog::create([
                 'actor_id' => $fauzil->user_id,
@@ -766,11 +794,11 @@ class DatabaseSeeder extends Seeder
                 'mentor_id' => $fauzil->mentor_id,
                 'category' => 'LOGBOOK',
                 'action' => 'logbook_created',
-                'title' => $fauzil->user->name . ' mencatat absen (Dinas Luar / WFH) & logbook 09 Dec 2026',
+                'title' => $fauzil->user->name.' mencatat absen (Dinas Luar / WFH) & logbook 09 Dec 2026',
                 'description' => 'Dokumentasi visual kegiatan koordinasi desa cinta statistik',
                 'target_tab' => 'logbooks',
                 'target_url' => route('dashboard', ['tab' => 'logbooks', 'month' => '2026-12']),
-                'created_at' => \Carbon\Carbon::parse('2026-12-09 15:50:00'),
+                'created_at' => Carbon::parse('2026-12-09 15:50:00'),
             ]);
         }
     }

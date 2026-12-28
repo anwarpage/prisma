@@ -25,8 +25,19 @@ class DashboardTodoService
         ?Collection $preloadedInterns = null,
         ?Collection $preloadedEvalSummaries = null,
     ): Collection {
-        if ($user->isSuperAdmin()) {
+        if ($user->isOperationalManager()) {
+            if ($user->canMentor()) {
+                $ownMentorId = $user->mentorProfile?->id;
+                $officeTodos = self::forSuperAdmin($officeQuota, $officeActiveCount, $preloadedInterns, readOnly: false, excludeMentorId: $ownMentorId);
+
+                return self::forMentor($user, $preloadedInterns, $preloadedEvalSummaries)->concat($officeTodos)->values();
+            }
+
             return self::forSuperAdmin($officeQuota, $officeActiveCount, $preloadedInterns);
+        }
+
+        if ($user->isKepalaBps()) {
+            return self::forSuperAdmin($officeQuota, $officeActiveCount, $preloadedInterns, readOnly: true);
         }
 
         if ($user->isMentor()) {
@@ -43,11 +54,12 @@ class DashboardTodoService
     /**
      * Hitung total periode evaluasi jatuh tempo seluruh peserta lewat 2 query ringan + integer math (< 10 ms).
      */
-    public static function countAllDueEvaluationsFast(): int
+    public static function countAllDueEvaluationsFast(?int $excludeMentorId = null): int
     {
         $internRows = DB::table('intern_profiles')
             ->whereNotNull('start_date')
             ->whereNotNull('end_date')
+            ->when($excludeMentorId !== null, fn ($q) => $q->where(fn ($w) => $w->whereNull('mentor_id')->orWhere('mentor_id', '!=', $excludeMentorId)))
             ->get(['id', 'start_date', 'end_date']);
 
         if ($internRows->isEmpty()) {
@@ -78,8 +90,13 @@ class DashboardTodoService
     /**
      * @return Collection<int, array<string, mixed>>
      */
-    private static function forSuperAdmin(int $officeQuota, int $officeActiveCount, ?Collection $preloadedInterns): Collection
-    {
+    private static function forSuperAdmin(
+        int $officeQuota,
+        int $officeActiveCount,
+        ?Collection $preloadedInterns,
+        bool $readOnly = false,
+        ?int $excludeMentorId = null,
+    ): Collection {
         $today = today();
         $todos = collect();
 
@@ -90,24 +107,28 @@ class DashboardTodoService
                 ->with('user:id,name')
                 ->get();
 
+        $otherActiveRows = $excludeMentorId !== null
+            ? $activeRows->filter(fn ($i) => (int) ($i->mentor_id ?? 0) !== $excludeMentorId)->values()
+            : $activeRows;
+
         $subjectPreview = static function (Collection $items): array {
             $names = $items->map(fn ($i) => $i->user?->name)->filter()->values();
             $shown = $names->take(3)->all();
             $more = max(0, $names->count() - count($shown));
             if ($more > 0) {
-                $shown[] = '+' . $more . ' lainnya';
+                $shown[] = '+'.$more.' lainnya';
             }
 
             return $shown;
         };
 
-        $dueEvalCount = self::countAllDueEvaluationsFast();
+        $dueEvalCount = self::countAllDueEvaluationsFast($excludeMentorId);
         if ($dueEvalCount) {
             $todos->push([
                 'n' => $dueEvalCount,
                 'priority' => 'high',
                 'category' => 'Evaluasi',
-                'text' => $dueEvalCount . ' periode evaluasi bulanan menunggu penilaian pembimbing',
+                'text' => $dueEvalCount.' periode evaluasi bulanan menunggu penilaian pembimbing',
                 'tab' => 'reviews',
                 'label' => 'Evaluasi',
                 'action_label' => 'Tinjau Evaluasi',
@@ -115,13 +136,13 @@ class DashboardTodoService
             ]);
         }
 
-        $endingSoonRows = $activeRows->filter(fn ($i) => $i->end_date && $today->diffInDays($i->end_date, false) <= 7)->values();
+        $endingSoonRows = $otherActiveRows->filter(fn ($i) => $i->end_date && $today->diffInDays($i->end_date, false) <= 7)->values();
         if ($endingSoonRows->isNotEmpty()) {
             $todos->push([
                 'n' => $endingSoonRows->count(),
                 'priority' => 'high',
                 'category' => 'Administrasi',
-                'text' => $endingSoonRows->count() . ' peserta selesai magang dalam 7 hari: siapkan surat keterangan selesai',
+                'text' => $endingSoonRows->count().' peserta selesai magang dalam 7 hari: '.($readOnly ? 'pantau penyelesaian magang' : 'siapkan surat keterangan selesai'),
                 'subjects' => $subjectPreview($endingSoonRows),
                 'tab' => 'interns',
                 'label' => 'Data Peserta',
@@ -136,11 +157,11 @@ class DashboardTodoService
                 'n' => $noMentorRows->count(),
                 'priority' => 'high',
                 'category' => 'Penempatan',
-                'text' => $noMentorRows->count() . ' peserta aktif belum punya pembimbing',
+                'text' => $noMentorRows->count().' peserta aktif belum punya pembimbing',
                 'subjects' => $subjectPreview($noMentorRows),
                 'tab' => 'mentors',
                 'label' => 'Data Mentor',
-                'action_label' => 'Atur Pembimbing',
+                'action_label' => $readOnly ? 'Lihat Penempatan' : 'Atur Pembimbing',
                 'url' => route('dashboard', ['tab' => 'mentors', 'from_inbox' => 'unassigned']),
             ]);
         }
@@ -151,7 +172,7 @@ class DashboardTodoService
                 'n' => $notSubmittedRows->count(),
                 'priority' => 'medium',
                 'category' => 'Administrasi',
-                'text' => $notSubmittedRows->count() . ' peserta aktif belum melengkapi biodata pendaftarannya',
+                'text' => $notSubmittedRows->count().' peserta aktif belum melengkapi biodata pendaftarannya',
                 'subjects' => $subjectPreview($notSubmittedRows),
                 'tab' => 'interns',
                 'label' => 'Data Peserta',
@@ -160,13 +181,15 @@ class DashboardTodoService
             ]);
         }
 
-        $pendingLogbooks = DailyLogbook::where('approval_status', 'PENDING')->count();
+        $pendingLogbooks = DailyLogbook::where('approval_status', 'PENDING')
+            ->when($excludeMentorId !== null, fn ($q) => $q->whereHas('intern', fn ($iq) => $iq->whereNull('mentor_id')->orWhere('mentor_id', '!=', $excludeMentorId)))
+            ->count();
         if ($pendingLogbooks > 0) {
             $todos->push([
                 'n' => $pendingLogbooks,
                 'priority' => 'medium',
                 'category' => 'Logbook',
-                'text' => $pendingLogbooks . ' entri absen & logbook harian menunggu verifikasi pembimbing',
+                'text' => $pendingLogbooks.' entri absen & logbook harian menunggu verifikasi pembimbing',
                 'tab' => 'logbooks',
                 'label' => 'Absen & Logbook',
                 'action_label' => 'Buka Pending',
@@ -177,13 +200,14 @@ class DashboardTodoService
         $overdueMilestones = ProjectMilestone::where('status', '!=', 'DONE')
             ->whereNotNull('target_date')
             ->whereDate('target_date', '<', $today)
+            ->when($excludeMentorId !== null, fn ($q) => $q->whereHas('project.intern', fn ($iq) => $iq->whereNull('mentor_id')->orWhere('mentor_id', '!=', $excludeMentorId)))
             ->count();
         if ($overdueMilestones > 0) {
             $todos->push([
                 'n' => $overdueMilestones,
                 'priority' => 'medium',
                 'category' => 'Proyek & Milestone',
-                'text' => $overdueMilestones . ' milestone proyek melewati target tanggal penyelesaian',
+                'text' => $overdueMilestones.' milestone proyek melewati target tanggal penyelesaian',
                 'tab' => 'projects',
                 'label' => 'Proyek Akhir',
                 'action_label' => 'Tinjau Milestone',
@@ -191,11 +215,11 @@ class DashboardTodoService
             ]);
         }
 
-        if ($officeActiveCount >= $officeQuota) {
+        if (! $readOnly && $officeActiveCount >= $officeQuota) {
             $todos->push([
                 'priority' => 'normal',
                 'category' => 'Kapasitas',
-                'text' => 'Kuota kantor BPS sudah penuh (' . $officeActiveCount . '/' . $officeQuota . ' kursi)',
+                'text' => 'Kuota kantor BPS sudah penuh ('.$officeActiveCount.'/'.$officeQuota.' kursi)',
                 'tab' => 'settings',
                 'label' => 'Pengaturan Kuota',
                 'action_label' => 'Atur Kuota',
@@ -237,7 +261,7 @@ class DashboardTodoService
                 $todos->push([
                     'priority' => $nextDue['status'] === 'OVERDUE' ? 'high' : 'medium',
                     'category' => 'Evaluasi',
-                    'text' => 'Evaluasi ' . $nextDue['label'] . ' ' . $i->user->name . ($nextDue['status'] === 'OVERDUE' ? ' melewati tenggat' : ' perlu diisi'),
+                    'text' => 'Evaluasi '.$nextDue['label'].' '.$i->user->name.($nextDue['status'] === 'OVERDUE' ? ' melewati tenggat' : ' perlu diisi'),
                     'subjects' => [$i->user->name, $nextDue['label']],
                     'tab' => 'reviews',
                     'label' => 'Evaluasi Peserta',
@@ -257,7 +281,7 @@ class DashboardTodoService
                     'n' => $pendingLogbookCount,
                     'priority' => 'medium',
                     'category' => 'Logbook',
-                    'text' => $pendingLogbookCount . ' entri logbook harian peserta bimbingan menunggu verifikasi Anda',
+                    'text' => $pendingLogbookCount.' entri logbook harian peserta bimbingan menunggu verifikasi Anda',
                     'tab' => 'logbooks',
                     'label' => 'Absen & Logbook',
                     'action_label' => 'Verifikasi Logbook',
@@ -275,7 +299,7 @@ class DashboardTodoService
                     'n' => $overdueMilestones,
                     'priority' => 'high',
                     'category' => 'Proyek & Milestone',
-                    'text' => $overdueMilestones . ' milestone proyek peserta bimbingan melewati target tanggal',
+                    'text' => $overdueMilestones.' milestone proyek peserta bimbingan melewati target tanggal',
                     'tab' => 'projects',
                     'label' => 'Proyek Akhir',
                     'action_label' => 'Tinjau Milestone',
@@ -290,7 +314,7 @@ class DashboardTodoService
             $todos->push([
                 'priority' => 'medium',
                 'category' => 'Proyek & Milestone',
-                'text' => $pendingCount . ' proyek ' . $i->user->name . ' menunggu persetujuan Anda',
+                'text' => $pendingCount.' proyek '.$i->user->name.' menunggu persetujuan Anda',
                 'subjects' => [$i->user->name],
                 'tab' => 'projects',
                 'label' => 'Proyek Akhir',
@@ -302,7 +326,7 @@ class DashboardTodoService
             $todos->push([
                 'priority' => 'normal',
                 'category' => 'Proyek & Milestone',
-                'text' => $i->user->name . ' belum menambahkan proyek akhir',
+                'text' => $i->user->name.' belum menambahkan proyek akhir',
                 'subjects' => [$i->user->name],
                 'tab' => 'interns',
                 'label' => 'Detail Peserta',
@@ -314,7 +338,7 @@ class DashboardTodoService
             $todos->push([
                 'priority' => 'high',
                 'category' => 'Evaluasi',
-                'text' => 'Magang ' . $i->user->name . ' berakhir ' . $i->end_date->translatedFormat('d M') . ', pastikan evaluasi bulanannya lengkap',
+                'text' => 'Magang '.$i->user->name.' berakhir '.$i->end_date->translatedFormat('d M').', pastikan evaluasi bulanannya lengkap',
                 'subjects' => [$i->user->name],
                 'tab' => 'reviews',
                 'label' => 'Evaluasi Peserta',
@@ -354,7 +378,7 @@ class DashboardTodoService
                     'n' => $revisionLogbooks,
                     'priority' => 'high',
                     'category' => 'Logbook',
-                    'text' => $revisionLogbooks . ' entri logbook harian perlu direvisi sesuai catatan pembimbing',
+                    'text' => $revisionLogbooks.' entri logbook harian perlu direvisi sesuai catatan pembimbing',
                     'tab' => 'logbooks',
                     'label' => 'Absen & Logbook',
                     'action_label' => 'Revisi Logbook',
@@ -419,7 +443,7 @@ class DashboardTodoService
                     'n' => $myOverdueMilestones,
                     'priority' => 'high',
                     'category' => 'Proyek & Milestone',
-                    'text' => $myOverdueMilestones . ' milestone proyek Anda melewati target tanggal',
+                    'text' => $myOverdueMilestones.' milestone proyek Anda melewati target tanggal',
                     'tab' => 'projects',
                     'label' => 'Proyek Akhir',
                     'action_label' => 'Perbarui Milestone',

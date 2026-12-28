@@ -2,18 +2,46 @@
 
 @if ($me)
   @if ($user->needsOnboarding())
-    <div class="db-journey">
-      <ol class="db-journey__steps" aria-label="Alur magang Anda" style="border-top:0;">
-        @foreach ($steps as $n => [$stepTitle, $stepNote, $stepState])
-          <li class="db-journey__step" data-state="{{ $stepState }}" @if ($stepState === 'current') aria-current="step" @endif title="{{ $stepNote }}">
-            <span class="db-journey__step-dot" aria-hidden="true">@if ($stepState === 'done')<x-ui.icon name="check" size="12" />@else{{ $n + 1 }}@endif</span>
-            <span>{{ $stepTitle }}</span>
-          </li>
-        @endforeach
-      </ol>
+    @php
+      $completedStepsCount = collect($steps)->where('state', 'done')->count();
+      $totalStepsCount = count($steps);
+    @endphp
+    <div class="db-bento-main">
+      <div>
+        @include('dashboard.partials.onboarding-form')
+      </div>
+      <aside class="db-card" aria-label="Tahapan perjalanan magang Anda">
+        <div class="db-card__head">
+          <div>
+            <h2 class="db-card__title">Tahapan Magang Anda</h2>
+            <div class="db-card__sub">{{ $completedStepsCount }} dari {{ $totalStepsCount }} tahap selesai</div>
+          </div>
+          <span class="ui-chip ui-chip--sky">{{ $totalStepsCount > 0 ? round(($completedStepsCount / $totalStepsCount) * 100) : 0 }}%</span>
+        </div>
+        <div class="db-card__body">
+          <ol class="db-timeline" aria-label="Alur tahapan magang Anda">
+            @foreach ($steps as $n => $step)
+              <li class="db-timeline__item" data-state="{{ $step['state'] }}" @if ($step['state'] === 'current') aria-current="step" @endif>
+                <span class="db-timeline__dot" aria-hidden="true">
+                  @if ($step['state'] === 'done')
+                    <x-ui.icon name="check" size="12" />
+                  @else
+                    {{ $n + 1 }}
+                  @endif
+                </span>
+                <div class="db-timeline__content">
+                  <div class="db-timeline__head">
+                    <span class="db-timeline__title">{{ $step['title'] }}</span>
+                    <span class="db-timeline__badge">{{ $step['badge'] }}</span>
+                  </div>
+                  <p class="db-timeline__desc">{{ $step['desc'] }}</p>
+                </div>
+              </li>
+            @endforeach
+          </ol>
+        </div>
+      </aside>
     </div>
-
-    @include('dashboard.partials.onboarding-form')
   @else
     @php
       $hasDates = (bool) ($me->start_date && $me->end_date);
@@ -24,9 +52,12 @@
       $mentor = $me->mentor;
       $mentorInitials = $mentor ? collect(explode(' ', $mentor->user->name))->map(fn ($w) => mb_substr($w, 0, 1))->take(2)->implode('') : 'P';
       $mentorWa = $mentor?->user?->phone ? 'https://wa.me/' . preg_replace('/^0/', '62', preg_replace('/\D+/', '', $mentor->user->phone)) : null;
+      $completedStepsCount = collect($steps)->where('state', 'done')->count();
+      $totalStepsCount = count($steps);
+      $stepsPct = $totalStepsCount > 0 ? (int) round(($completedStepsCount / $totalStepsCount) * 100) : 0;
     @endphp
 
-    <!-- 1. Kartu Progres & Perjalanan Magang Terpadu (menggantikan 7 kotak + 4 KPI + Gantt 1 baris) -->
+    <!-- 1. Kartu Hero Progres Masa Magang -->
     <section class="db-journey" id="internJourneyCard" aria-label="Ringkasan progres magang Anda">
       <div class="db-journey__hero">
         <div style="min-width:0;">
@@ -68,19 +99,10 @@
           </div>
         </div>
       </div>
-
-      <ol class="db-journey__steps" aria-label="Tahapan magang Anda">
-        @foreach ($steps as $n => [$stepTitle, $stepNote, $stepState])
-          <li class="db-journey__step" data-state="{{ $stepState }}" @if ($stepState === 'current') aria-current="step" @endif title="{{ $stepNote }}">
-            <span class="db-journey__step-dot" aria-hidden="true">@if ($stepState === 'done')<x-ui.icon name="check" size="12" />@else{{ $n + 1 }}@endif</span>
-            <span>{{ $stepTitle }}</span>
-          </li>
-        @endforeach
-      </ol>
     </section>
 
-    {{-- 2. Bento Utama: Penempatan & Dokumen + Pembimbing BPS (Tugas & Jejak Aktivitas disembunyikan sementara via toggle) --}}
-    <div class="{{ ($showOverviewTodos || $showOverviewActivities) ? 'db-bento-main' : 'db-grid-2' }}">
+    {{-- 2. Bento Utama: Kiri (Penempatan & Dokumen + Pembimbing BPS) | Kanan (Vertical Timeline Tahapan Magang) --}}
+    <div class="db-bento-main">
       <div style="display:grid;gap:20px;align-content:start;">
         @if ($showOverviewTodos)
         <div class="db-card">
@@ -118,7 +140,7 @@
               <h2 class="db-card__title">Penempatan &amp; Dokumen Saya</h2>
               <div class="db-card__sub">{{ $me->institution?->canonical_name }} · {{ $me->major?->canonical_name }}</div>
             </div>
-            <a href="{{ route('dashboard.interns.show', $me) }}" class="db-btn db-btn--sm">Detail &amp; Biodata</a>
+            <button type="button" onclick="switchTab('profile', 'Akun Saya')" class="db-btn db-btn--sm">Kelola di Akun Saya</button>
           </div>
           <div class="db-card__body" style="display:grid;gap:14px;">
             <dl class="db-kv">
@@ -170,9 +192,7 @@
             </div>
           </div>
         </div>
-      </div>
 
-      <div style="display:grid;gap:20px;align-content:start;">
         <!-- Pembimbing BPS -->
         <div class="db-card">
           <div class="db-card__head">
@@ -225,6 +245,51 @@
             @endif
           </div>
         </div>
+      </div>
+
+      <div style="display:grid;gap:20px;align-content:start;">
+        <!-- Kartu Kanan: Vertical Timeline Tahapan & Progres Magang -->
+        <aside class="db-card" id="internTimelineCard" aria-label="Tahapan dan progres magang Anda">
+          <div class="db-card__head">
+            <div>
+              <h2 class="db-card__title">Tahapan Magang Anda</h2>
+              <div class="db-card__sub">{{ $completedStepsCount }} dari {{ $totalStepsCount }} tahap terpenuhi</div>
+            </div>
+            <span class="ui-chip {{ $completedStepsCount >= $totalStepsCount ? 'ui-chip--ok' : 'ui-chip--sky' }}" style="font-variant-numeric:tabular-nums;">{{ $stepsPct }}%</span>
+          </div>
+          <div class="db-card__body">
+            <ol class="db-timeline" aria-label="Alur tahapan magang Anda">
+              @foreach ($steps as $n => $step)
+                <li class="db-timeline__item" data-state="{{ $step['state'] }}" @if ($step['state'] === 'current') aria-current="step" @endif>
+                  <span class="db-timeline__dot" aria-hidden="true">
+                    @if ($step['state'] === 'done')
+                      <x-ui.icon name="check" size="12" />
+                    @else
+                      {{ $n + 1 }}
+                    @endif
+                  </span>
+                  <div class="db-timeline__content">
+                    <div class="db-timeline__head">
+                      <span class="db-timeline__title">{{ $step['title'] }}</span>
+                      <span class="db-timeline__badge">{{ $step['badge'] }}</span>
+                    </div>
+                    <p class="db-timeline__desc">{{ $step['desc'] }}</p>
+                    @if (! empty($step['action']))
+                      <button
+                        type="button"
+                        class="db-timeline__cta"
+                        onclick="switchTab({{ Js::from($step['action'][0]) }}, {{ Js::from($step['action'][1]) }})"
+                      >
+                        <span>{{ $step['action'][2] }}</span>
+                        <x-ui.icon name="arrow-right" size="12" />
+                      </button>
+                    @endif
+                  </div>
+                </li>
+              @endforeach
+            </ol>
+          </div>
+        </aside>
 
         @if ($showOverviewActivities)
         <!-- Jejak Aktivitas Saya -->

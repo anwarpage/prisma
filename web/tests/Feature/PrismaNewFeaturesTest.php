@@ -33,25 +33,25 @@ class PrismaNewFeaturesTest extends TestCase
 
     public function test_mentor_only_sees_current_and_former_mentored_interns_and_history_persists_on_reassignment(): void
     {
-        $admin = $this->u('kepala.banjar@bps.go.id');
-        $mentorAndi = $this->u('andi.ipds@bps.go.id');
-        $mentorRina = $this->u('rina.sosial@bps.go.id');
-        $kaspul = $this->u('kaspul.anwar@mhs.ulm.ac.id')->internProfile;
-        $fauzil = $this->u('fauzil.adhiem@mhs.ulm.ac.id')->internProfile;
+        $admin = $this->u('siti.rahmawati@bps.go.id');
+        $mentorHendra = $this->u('hendra.wijaya@bps.go.id'); // pure MENTOR membimbing Salsabila
+        $mentorRina = $this->u('rina.wulandari@bps.go.id');     // pure MENTOR membimbing Nadia
+        $salsabila = $this->u('salsabila@uniska-bjm.ac.id')->internProfile;
         $nadia = $this->u('nadia.putri@mhs.ulm.ac.id')->internProfile;
+        $kaspul = $this->u('kaspul.anwar@mhs.ulm.ac.id')->internProfile;
 
-        // 1. Tab Data Peserta, Arsip, Proyek, Logbook, & Kelompok Bimbingan hanya menampilkan peserta bimbingan mentor
-        $andiInternsRes = $this->actingAs($mentorAndi)->get('/dashboard?tab=interns&filter_group=all')->assertOk();
-        $andiInternNames = $andiInternsRes->viewData('interns')->pluck('user.name')->all();
-        $this->assertEqualsCanonicalizing(['M. Kaspul Anwar', 'Achmad Fauzil Adhiem'], $andiInternNames);
-        $this->assertNotContains('Nadia Putri Azzahra', $andiInternNames);
+        // 1. Tab Data Peserta hanya menampilkan peserta bimbingan mentor murni
+        $hendraInternsRes = $this->actingAs($mentorHendra)->get('/dashboard?tab=interns&filter_group=all')->assertOk();
+        $hendraInternNames = $hendraInternsRes->viewData('interns')->pluck('user.name')->all();
+        $this->assertEqualsCanonicalizing(['Salsabila Humaira'], $hendraInternNames);
+        $this->assertNotContains('Nadia Putri Azzahra', $hendraInternNames);
 
         // Mentor Rina tidak bisa membuka detail, CV, atau logbook PDF milik Kaspul (bukan bimbingannya)
         $this->actingAs($mentorRina)->get(route('dashboard.interns.show', $kaspul))->assertForbidden();
         $this->actingAs($mentorRina)->get(route('dashboard.archives.preview', ['type' => 'cv', 'id' => $kaspul->id]))->assertForbidden();
         $this->actingAs($mentorRina)->get(route('dashboard.logbooks.pdf', ['intern_id' => $kaspul->id, 'month' => '2026-12']))->assertForbidden();
 
-        // Surat khusus Nadia (bukan peserta bimbingan Andi) tidak bisa diakses Mentor Andi, namun bisa diakses Mentor Rina
+        // Surat khusus Nadia tidak bisa diakses Mentor Hendra, namun bisa diakses Mentor Rina
         $this->actingAs($admin)->post(route('dashboard.letters.store'), [
             'letter_number' => 'B-KHUSUS-NADIA/2026',
             'type' => 'PENERIMAAN',
@@ -61,50 +61,50 @@ class PrismaNewFeaturesTest extends TestCase
             'pdf_file' => UploadedFile::fake()->create('nadia.pdf', 10, 'application/pdf'),
         ])->assertSessionHasNoErrors();
         $nadiaLetter = InternshipLetter::where('letter_number', 'B-KHUSUS-NADIA/2026')->firstOrFail();
-        $this->actingAs($mentorAndi)->get(route('dashboard.archives.download', ['type' => 'letter', 'id' => $nadiaLetter->id]))->assertForbidden();
+        $this->actingAs($mentorHendra)->get(route('dashboard.archives.download', ['type' => 'letter', 'id' => $nadiaLetter->id]))->assertForbidden();
         $this->actingAs($mentorRina)->get(route('dashboard.archives.download', ['type' => 'letter', 'id' => $nadiaLetter->id]))->assertOk();
 
-        // 2. Super Admin memindahkan Fauzil dari Mentor Andi ke Mentor Rina
+        // 2. Admin Administrasi memindahkan Salsabila dari Mentor Hendra ke Mentor Rina
         $this->actingAs($admin)->post(route('dashboard.mentors.assign'), [
             'mentor_id' => $mentorRina->mentorProfile->id,
-            'intern_ids' => [$fauzil->id],
+            'intern_ids' => [$salsabila->id],
         ])->assertRedirect();
 
-        $fauzil->refresh();
-        $this->assertSame($mentorRina->mentorProfile->id, $fauzil->mentor_id);
+        $salsabila->refresh();
+        $this->assertSame($mentorRina->mentorProfile->id, $salsabila->mentor_id);
 
         // Riwayat penugasan tercatat di intern_mentor_histories
         $this->assertTrue(
-            InternMentorHistory::where('intern_id', $fauzil->id)
-                ->where('mentor_id', $mentorAndi->mentorProfile->id)
+            InternMentorHistory::where('intern_id', $salsabila->id)
+                ->where('mentor_id', $mentorHendra->mentorProfile->id)
                 ->whereNotNull('unassigned_at')
                 ->exists()
         );
         $this->assertTrue(
-            InternMentorHistory::where('intern_id', $fauzil->id)
+            InternMentorHistory::where('intern_id', $salsabila->id)
                 ->where('mentor_id', $mentorRina->mentorProfile->id)
                 ->whereNull('unassigned_at')
                 ->exists()
         );
 
-        // 3. Mentor Andi (mantan pembimbing) TETAP bisa melihat riwayat Fauzil secara baca-saja, namun tidak bisa mengubah biodata/review
-        $this->actingAs($mentorAndi)->get(route('dashboard.interns.show', $fauzil))
+        // 3. Mentor Hendra (mantan pembimbing) TETAP bisa melihat riwayat Salsabila secara baca-saja, namun tidak bisa mengubah biodata
+        $this->actingAs($mentorHendra)->get(route('dashboard.interns.show', $salsabila))
             ->assertOk()
             ->assertSee('Riwayat Bimbingan (Mode Baca)');
-        $this->actingAs($mentorAndi)->get(route('dashboard.logbooks.pdf', ['intern_id' => $fauzil->id, 'month' => '2026-12']))
+        $this->actingAs($mentorHendra)->get(route('dashboard.logbooks.pdf', ['intern_id' => $salsabila->id, 'month' => '2026-12']))
             ->assertOk();
-        $this->actingAs($mentorAndi)->patch(route('dashboard.interns.metadata', $fauzil), ['phone' => '0811111'])
+        $this->actingAs($mentorHendra)->patch(route('dashboard.interns.metadata', $salsabila), ['phone' => '0811111'])
             ->assertForbidden();
 
-        // 4. Mentor Rina (pembimbing baru) sekarang bisa membuka detail Fauzil
-        $this->actingAs($mentorRina)->get(route('dashboard.interns.show', $fauzil))
+        // 4. Mentor Rina (pembimbing baru) sekarang bisa membuka detail Salsabila
+        $this->actingAs($mentorRina)->get(route('dashboard.interns.show', $salsabila))
             ->assertOk()
             ->assertDontSee('Riwayat Bimbingan (Mode Baca)');
     }
 
     public function test_hybrid_letter_archive_supports_pdf_gdrive_and_both(): void
     {
-        $admin = $this->u('kepala.banjar@bps.go.id');
+        $admin = $this->u('siti.rahmawati@bps.go.id');
         $kaspul = $this->u('kaspul.anwar@mhs.ulm.ac.id');
         $instId = $kaspul->internProfile->institution_id;
 
@@ -183,9 +183,9 @@ class PrismaNewFeaturesTest extends TestCase
     {
         $this->travelTo('2026-12-11');
 
-        $admin = $this->u('kepala.banjar@bps.go.id');
-        $mentorAndi = $this->u('andi.ipds@bps.go.id');
-        $mentorRina = $this->u('rina.sosial@bps.go.id');
+        $admin = $this->u('ahmad.zaki@bps.go.id');
+        $mentorAndi = $this->u('andi.pratama@bps.go.id');
+        $mentorRina = $this->u('rina.wulandari@bps.go.id');
         $kaspul = $this->u('kaspul.anwar@mhs.ulm.ac.id');
         $rizkyAlumni = $this->u('rizky.pratama@poliban.ac.id');
 
@@ -282,9 +282,9 @@ class PrismaNewFeaturesTest extends TestCase
 
     public function test_project_milestones_immutable_history_and_unified_activity_center(): void
     {
-        $admin = $this->u('kepala.banjar@bps.go.id');
-        $mentorAndi = $this->u('andi.ipds@bps.go.id');
-        $mentorRina = $this->u('rina.sosial@bps.go.id');
+        $admin = $this->u('ahmad.zaki@bps.go.id');
+        $mentorAndi = $this->u('andi.pratama@bps.go.id');
+        $mentorRina = $this->u('rina.wulandari@bps.go.id');
         $kaspul = $this->u('kaspul.anwar@mhs.ulm.ac.id');
 
         $project = InternProject::where('intern_id', $kaspul->internProfile->id)->firstOrFail();

@@ -23,16 +23,18 @@ class EvaluationController extends Controller
     {
         /** @var User $user */
         $user = Auth::user();
-        abort_unless($user->isSuperAdmin() || $user->isMentor(), 403);
+        abort_unless($user->isOperationalManager() || $user->canMentor(), 403);
 
         $data = $request->validate([
             'name' => ['required', 'string', 'min:3', 'max:160'],
             'sort_order' => ['nullable', 'integer', 'min:1', 'max:99'],
+            'scope' => ['nullable', Rule::in([EvaluationAspect::SCOPE_GLOBAL, EvaluationAspect::SCOPE_CURRICULUM])],
         ]);
 
         $name = preg_replace('/\s+/', ' ', trim($data['name']));
+        $wantsCurriculum = ($data['scope'] ?? null) === EvaluationAspect::SCOPE_CURRICULUM || ! $user->isOperationalManager();
 
-        if ($user->isSuperAdmin()) {
+        if (! $wantsCurriculum && $user->isOperationalManager()) {
             $nextOrder = (int) (EvaluationAspect::global()->max('sort_order') ?? 0) + 1;
             EvaluationAspect::create([
                 'scope' => EvaluationAspect::SCOPE_GLOBAL,
@@ -43,16 +45,16 @@ class EvaluationController extends Controller
             ]);
 
             return redirect()->route('dashboard', ['tab' => 'reviews', 'view' => 'aspects'])
-                ->with('status', 'Aspek penilaian standar "' . $name . '" berhasil ditambahkan.');
+                ->with('status', 'Aspek penilaian standar "'.$name.'" berhasil ditambahkan.');
         }
 
-        $mentorId = $user->mentorProfile?->id;
+        $mentorId = $user->canMentor() ? $user->mentorProfile?->id : null;
         abort_unless($mentorId !== null, 403);
 
         $activeCount = EvaluationAspect::curriculumForMentor($mentorId)->active()->count();
         if ($activeCount >= EvaluationAspect::MAX_MENTOR_CURRICULUM) {
             return redirect()->route('dashboard', ['tab' => 'reviews', 'view' => 'curriculum'])
-                ->withErrors(['aspect' => 'Maksimal ' . EvaluationAspect::MAX_MENTOR_CURRICULUM . ' aspek capaian kurikulum aktif per pembimbing. Nonaktifkan atau hapus aspek lain terlebih dahulu.']);
+                ->withErrors(['aspect' => 'Maksimal '.EvaluationAspect::MAX_MENTOR_CURRICULUM.' aspek capaian kurikulum aktif per pembimbing. Nonaktifkan atau hapus aspek lain terlebih dahulu.']);
         }
 
         $nextOrder = (int) (EvaluationAspect::curriculumForMentor($mentorId)->max('sort_order') ?? 0) + 1;
@@ -65,7 +67,7 @@ class EvaluationController extends Controller
         ]);
 
         return redirect()->route('dashboard', ['tab' => 'reviews', 'view' => 'curriculum'])
-            ->with('status', 'Capaian kurikulum "' . $name . '" berhasil ditambahkan untuk peserta bimbingan Anda.');
+            ->with('status', 'Capaian kurikulum "'.$name.'" berhasil ditambahkan untuk peserta bimbingan Anda.');
     }
 
     public function updateAspect(Request $request, EvaluationAspect $aspect): RedirectResponse
@@ -104,7 +106,7 @@ class EvaluationController extends Controller
                 $activeCount = EvaluationAspect::curriculumForMentor((int) $aspect->mentor_id)->active()->count();
                 if ($activeCount >= EvaluationAspect::MAX_MENTOR_CURRICULUM) {
                     return redirect()->route('dashboard', ['tab' => 'reviews', 'view' => $viewParam])
-                        ->withErrors(['aspect' => 'Maksimal ' . EvaluationAspect::MAX_MENTOR_CURRICULUM . ' aspek capaian kurikulum aktif per pembimbing.']);
+                        ->withErrors(['aspect' => 'Maksimal '.EvaluationAspect::MAX_MENTOR_CURRICULUM.' aspek capaian kurikulum aktif per pembimbing.']);
                 }
             }
 
@@ -116,7 +118,7 @@ class EvaluationController extends Controller
         }
 
         return redirect()->route('dashboard', ['tab' => 'reviews', 'view' => $viewParam])
-            ->with('status', 'Aspek "' . $aspect->fresh()->name . '" berhasil diperbarui.');
+            ->with('status', 'Aspek "'.$aspect->fresh()->name.'" berhasil diperbarui.');
     }
 
     public function destroyAspect(EvaluationAspect $aspect): RedirectResponse
@@ -139,7 +141,7 @@ class EvaluationController extends Controller
         $aspect->delete();
 
         return redirect()->route('dashboard', ['tab' => 'reviews', 'view' => $viewParam])
-            ->with('status', 'Aspek "' . $name . '" dihapus. Histori evaluasi sebelumnya tetap tersimpan utuh.');
+            ->with('status', 'Aspek "'.$name.'" dihapus. Histori evaluasi sebelumnya tetap tersimpan utuh.');
     }
 
     public function storeMonthlyEvaluation(Request $request, InternProfile $intern, int $period): RedirectResponse
@@ -147,7 +149,7 @@ class EvaluationController extends Controller
         /** @var User $user */
         $user = Auth::user();
         abort_unless(
-            $user->isMentor() && $user->mentorProfile && $intern->mentor_id === $user->mentorProfile->id,
+            $user->supervisesIntern($intern),
             403,
             'Anda hanya diizinkan menilai peserta bimbingan Anda sendiri.'
         );
@@ -158,7 +160,7 @@ class EvaluationController extends Controller
         abort_unless(
             $slot['can_submit'],
             422,
-            'Evaluasi Bulan ' . $period . ' baru dapat diisi mulai ' . $slot['opens_at']->locale('id')->translatedFormat('d F Y') . '.'
+            'Evaluasi Bulan '.$period.' baru dapat diisi mulai '.$slot['opens_at']->locale('id')->translatedFormat('d F Y').'.'
         );
 
         EvaluationAspect::ensureDefaultGlobalAspects();
@@ -173,7 +175,7 @@ class EvaluationController extends Controller
             'comment_text' => ['required', 'string', 'min:10', 'max:2000'],
         ];
         foreach ($allAspects as $aspect) {
-            $rules['grades.' . $aspect->id] = ['required', Rule::in(EvaluationScale::GRADE_CODES)];
+            $rules['grades.'.$aspect->id] = ['required', Rule::in(EvaluationScale::GRADE_CODES)];
         }
 
         $data = $request->validate($rules, [
@@ -225,8 +227,8 @@ class EvaluationController extends Controller
             ActivityLogger::record(
                 category: 'EVALUATION',
                 action: 'monthly_evaluation_saved',
-                title: $user->name . ' menilai ' . $slot['label'] . ' untuk ' . ($intern->user?->name ?? 'peserta') . ' (' . $summaryGrade . ')',
-                description: 'Rata-rata ' . number_format($avg, 2) . ' / 4.00',
+                title: $user->name.' menilai '.$slot['label'].' untuk '.($intern->user?->name ?? 'peserta').' ('.$summaryGrade.')',
+                description: 'Rata-rata '.number_format($avg, 2).' / 4.00',
                 internId: $intern->id,
                 mentorId: $user->mentorProfile->id,
                 targetTab: 'reviews',
@@ -234,7 +236,7 @@ class EvaluationController extends Controller
             );
         });
 
-        $message = ($isUpdate ? 'Evaluasi ' : 'Penilaian ') . $slot['label'] . ' untuk ' . $intern->user->name . ' berhasil disimpan (' . EvaluationScale::labelOf($summaryGrade) . ').';
+        $message = ($isUpdate ? 'Evaluasi ' : 'Penilaian ').$slot['label'].' untuk '.$intern->user->name.' berhasil disimpan ('.EvaluationScale::labelOf($summaryGrade).').';
 
         if ($request->input('redirect_to') === 'reviews') {
             return redirect()->route('dashboard', ['tab' => 'reviews'])->with('status', $message);
@@ -268,7 +270,7 @@ class EvaluationController extends Controller
             'comment_text' => ['required', 'string', 'min:10', 'max:1500'],
         ];
         foreach (array_keys(MentorFeedback::ASPECTS) as $key) {
-            $rules['grades.' . $key] = ['required', Rule::in(EvaluationScale::GRADE_CODES)];
+            $rules['grades.'.$key] = ['required', Rule::in(EvaluationScale::GRADE_CODES)];
         }
 
         $data = $request->validate($rules, [
@@ -309,7 +311,7 @@ class EvaluationController extends Controller
                 ActivityLogger::record(
                     category: 'EVALUATION',
                     action: 'mentor_feedback_submitted',
-                    title: $user->name . ' mengirim evaluasi akhir pembimbing',
+                    title: $user->name.' mengirim evaluasi akhir pembimbing',
                     internId: $intern->id,
                     mentorId: $intern->mentor_id,
                     targetTab: 'reviews',
@@ -328,13 +330,13 @@ class EvaluationController extends Controller
     private function authorizeAspect(User $user, EvaluationAspect $aspect): void
     {
         if ($aspect->scope === EvaluationAspect::SCOPE_GLOBAL) {
-            abort_unless($user->isSuperAdmin(), 403, 'Hanya Super Admin yang dapat mengelola aspek penilaian standar.');
+            abort_unless($user->isOperationalManager(), 403, 'Hanya Admin Administrasi atau Super Admin yang dapat mengelola aspek penilaian standar.');
 
             return;
         }
 
         abort_unless(
-            $user->isMentor() && $user->mentorProfile && $aspect->mentor_id === $user->mentorProfile->id,
+            $user->canMentor() && $user->mentorProfile && $aspect->mentor_id === $user->mentorProfile->id,
             403,
             'Anda hanya dapat mengelola capaian kurikulum milik Anda sendiri.'
         );

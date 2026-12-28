@@ -31,7 +31,7 @@ class AuthController extends Controller
         ]);
 
         // Batasi percobaan gagal per kombinasi akun + IP agar satu salah sandi tidak mengunci seluruh Wi-Fi kantor.
-        $throttleKey = 'login:' . $credentials['email'] . '|' . $request->ip();
+        $throttleKey = 'login:'.$credentials['email'].'|'.$request->ip();
         if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
             $seconds = RateLimiter::availableIn($throttleKey);
             $throttleMessage = "Terlalu banyak percobaan masuk. Coba lagi dalam {$seconds} detik.";
@@ -55,6 +55,7 @@ class AuthController extends Controller
 
             $user = Auth::user();
             if ($user) {
+                $user->forceFill(['last_login_at' => now()])->saveQuietly();
                 $request->session()->flash('login_welcome', $user->name);
             }
 
@@ -100,7 +101,7 @@ class AuthController extends Controller
         $request->session()->regenerateToken();
 
         $farewellMessage = $userName
-            ? "Anda telah keluar dari sesi PRISMA dengan aman. Sampai jumpa, {$userName}."
+            ? 'Anda telah keluar dari sesi PRISMA dengan aman. Sampai jumpa, '.rtrim($userName, '.').'.'
             : 'Anda telah keluar dari sesi PRISMA dengan aman.';
 
         $request->session()->flash('logout_farewell', $farewellMessage);

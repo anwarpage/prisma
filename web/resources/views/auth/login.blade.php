@@ -1011,20 +1011,20 @@ main > section.login-shell,
             </summary>
             <div class="login-demo__list">
               <p class="login-demo__hint">Klik akun untuk mengisi email dan kata sandi (<code>password</code>) secara otomatis.</p>
-              <button type="button" class="login-demo__item" data-demo-email="kepala.banjar@bps.go.id">
-                <span>Kepala BPS</span><code>kepala.banjar@bps.go.id</code>
+              <button type="button" class="login-demo__item" data-demo-email="andi.pratama@bps.go.id">
+                <span>Super Admin (Prakom)</span><code>andi.pratama@bps.go.id</code>
               </button>
-              <button type="button" class="login-demo__item" data-demo-email="andi.ipds@bps.go.id">
-                <span>Pembimbing IPDS</span><code>andi.ipds@bps.go.id</code>
+              <button type="button" class="login-demo__item" data-demo-email="ahmad.zaki@bps.go.id">
+                <span>Kepala BPS</span><code>ahmad.zaki@bps.go.id</code>
               </button>
-              <button type="button" class="login-demo__item" data-demo-email="rina.sosial@bps.go.id">
-                <span>Pembimbing Sosial</span><code>rina.sosial@bps.go.id</code>
+              <button type="button" class="login-demo__item" data-demo-email="siti.rahmawati@bps.go.id">
+                <span>Admin Administrasi</span><code>siti.rahmawati@bps.go.id</code>
+              </button>
+              <button type="button" class="login-demo__item" data-demo-email="rina.wulandari@bps.go.id">
+                <span>Pembimbing</span><code>rina.wulandari@bps.go.id</code>
               </button>
               <button type="button" class="login-demo__item" data-demo-email="kaspul.anwar@mhs.ulm.ac.id">
                 <span>Peserta Magang</span><code>kaspul.anwar@mhs.ulm.ac.id</code>
-              </button>
-              <button type="button" class="login-demo__item" data-demo-email="fauzil.adhiem@mhs.ulm.ac.id">
-                <span>Peserta Magang</span><code>fauzil.adhiem@mhs.ulm.ac.id</code>
               </button>
             </div>
           </details>

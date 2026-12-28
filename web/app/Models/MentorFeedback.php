@@ -49,38 +49,41 @@ class MentorFeedback extends Model
         return $this->belongsTo(MentorProfile::class, 'mentor_id');
     }
 
-    public function scopeVisibleTo(Builder $query, User $user): Builder
+    /** Scope dasar Zero-Trust Blind Review tanpa eager-load berat (dipakai oleh Ringkasan & Evaluasi). */
+    public function scopeAccessibleTo(Builder $query, User $user): Builder
     {
-        $with = ['intern.user', 'intern.institution', 'intern.major', 'mentor.user'];
-
-        if ($user->isSuperAdmin()) {
-            return $query->with($with)->latest('submitted_at');
+        if ($user->isKepalaBps()) {
+            return $query;
         }
 
-        if ($user->isMentor()) {
-            $mentorId = $user->mentorProfile?->id ?? 0;
-
-            return $query->where('mentor_id', $mentorId)->with($with)->latest('submitted_at');
+        if ($user->canMentor() && $user->mentorProfile) {
+            return $query->where('mentor_id', $user->mentorProfile->id);
         }
 
         if ($user->isIntern()) {
-            return $query->whereHas('intern', fn (Builder $q) => $q->where('user_id', $user->id))
-                ->with($with)
-                ->latest('submitted_at');
+            return $query->whereHas('intern', fn (Builder $q) => $q->where('user_id', $user->id));
         }
 
         return $query->whereRaw('1 = 0');
     }
 
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        return $this->scopeAccessibleTo($query, $user)
+            ->with(['intern.user', 'intern.institution', 'intern.major', 'mentor.user'])
+            ->latest('submitted_at');
+    }
+
     /**
-     * Anti-retaliation guard:
-     * - Super Admin selalu bisa membaca.
-     * - Peserta selalu bisa membaca feedback miliknya sendiri.
-     * - Pembimbing baru bisa membaca setelah masa magang peserta selesai (alumni / end_date lewat).
+     * Zero-Trust Anti-Retaliation Guard:
+     * - HANYA Kepala BPS yang selalu dapat membaca seluruh feedback (tersegel maupun terbuka).
+     * - Peserta selalu dapat membaca feedback yang ia kirim sendiri.
+     * - Pembimbing (termasuk Dual-Hat) baru dapat membaca feedback untuk dirinya setelah masa magang peserta selesai.
+     * - ADMIN & SUPER_ADMIN tidak pernah dapat mengintip feedback tersegel atau feedback milik pembimbing lain.
      */
     public function isUnlockedFor(User $user): bool
     {
-        if ($user->isSuperAdmin()) {
+        if ($user->isKepalaBps()) {
             return true;
         }
 
@@ -88,8 +91,8 @@ class MentorFeedback extends Model
             return $this->intern?->user_id === $user->id;
         }
 
-        if ($user->isMentor()) {
-            return $this->mentor?->user_id === $user->id
+        if ($user->canMentor() && $user->mentorProfile) {
+            return $this->mentor_id === $user->mentorProfile->id
                 && $this->intern !== null
                 && ! $this->intern->is_current;
         }
@@ -163,7 +166,7 @@ class MentorFeedback extends Model
             return [
                 'can' => false,
                 'status' => 'UPCOMING',
-                'reason' => 'Evaluasi akhir pembimbing dibuka mulai ' . $opensAt->locale('id')->translatedFormat('d F Y') . ' (H-' . self::OPEN_DAYS_BEFORE_END . ' sebelum magang selesai).',
+                'reason' => 'Evaluasi akhir pembimbing dibuka mulai '.$opensAt->locale('id')->translatedFormat('d F Y').' (H-'.self::OPEN_DAYS_BEFORE_END.' sebelum magang selesai).',
                 'opens_at' => $opensAt,
             ];
         }

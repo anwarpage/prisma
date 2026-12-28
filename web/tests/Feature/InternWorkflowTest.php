@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\AppSetting;
 use App\Models\InternProfile;
+use App\Models\InternshipLetter;
 use App\Models\MentorFeedback;
 use App\Models\MentorProfile;
 use App\Models\MonthlyEvaluation;
@@ -31,7 +33,8 @@ class InternWorkflowTest extends TestCase
 
     public function test_full_flow_invite_onboard_verify_project_review(): void
     {
-        $admin = $this->u('kepala.banjar@bps.go.id');
+        $admin = $this->u('siti.rahmawati@bps.go.id');
+        $kepala = $this->u('ahmad.zaki@bps.go.id');
 
         // 1. Admin mengisi nama, email, dan lama magang (start_date + end_date); peserta langsung ACTIVE dengan sandi default + wajib ganti sandi
         $start = today()->subDay()->toDateString();
@@ -92,7 +95,7 @@ class InternWorkflowTest extends TestCase
         $this->assertNotNull($p->cv_file_path);
 
         // Admin menetapkan pembimbing secara manual (peserta sudah langsung aktif tanpa tahap verifikasi)
-        $mentor = $this->u('andi.ipds@bps.go.id');
+        $mentor = $this->u('budi.santoso@bps.go.id');
         $this->actingAs($admin)->get('/dashboard?tab=activities&view=todos')->assertSee('belum punya pembimbing')->assertSee('db-top-icon-btn__dot', false);
         $this->actingAs($mentor)->patch(route('dashboard.interns.status', $p), ['status' => 'ACTIVE', 'mentor_id' => $mentor->mentorProfile->id])->assertForbidden();
         $this->actingAs($admin)->patch(route('dashboard.interns.status', $p), ['status' => 'ACTIVE', 'mentor_id' => $mentor->mentorProfile->id])->assertSessionHasNoErrors();
@@ -127,7 +130,7 @@ class InternWorkflowTest extends TestCase
         // Preview PDF proyek milik sendiri OK; mentor tidak bisa store proyek; pembimbing lain & admin tidak bisa approve
         $this->actingAs($intern)->get(route('dashboard.archives.preview', ['type' => 'project', 'id' => $proj1->id]))->assertOk();
         $this->actingAs($mentor)->post(route('dashboard.projects.store'), ['intern_id' => $p->id, 'title' => 'HACK', 'category' => 'LAINNYA', 'description' => 'x'])->assertForbidden();
-        $other = $this->u('rina.sosial@bps.go.id');
+        $other = $this->u('rina.wulandari@bps.go.id');
         $this->actingAs($other)->patch(route('dashboard.projects.review', $proj1), ['status' => 'APPROVED'])->assertForbidden();
         $this->actingAs($admin)->patch(route('dashboard.projects.review', $proj1), ['status' => 'APPROVED'])->assertForbidden();
 
@@ -175,7 +178,8 @@ class InternWorkflowTest extends TestCase
         $fb = MentorFeedback::where('intern_id', $p->id)->firstOrFail();
         $this->assertSame('SB', $fb->grade_summary);
         $this->assertFalse($fb->isUnlockedFor($mentor)); // Masih aktif -> tersegel untuk pembimbing
-        $this->assertTrue($fb->isUnlockedFor($admin));   // Super Admin selalu dapat membaca
+        $this->assertFalse($fb->isUnlockedFor($admin));  // Admin Administrasi TIDAK boleh melihat Blind Review
+        $this->assertTrue($fb->isUnlockedFor($kepala));  // HANYA Kepala BPS selalu dapat membaca Blind Review
 
         // 5. Lewat tanggal selesai → otomatis alumni terkunci (tetap bisa login & baca, tapi semua aksi tulis 403), dan feedback terbuka untuk pembimbing
         $p->update(['start_date' => today()->subMonths(3), 'end_date' => today()->subDay()]);
@@ -208,9 +212,9 @@ class InternWorkflowTest extends TestCase
             'intern_ids' => [$foreign->id], 'institution_id' => $foreign->institution_id,
             'pdf_file' => UploadedFile::fake()->create('s.pdf', 10, 'application/pdf'),
         ])->assertSessionHasNoErrors();
-        $letter = \App\Models\InternshipLetter::where('letter_number', 'PNR/1')->firstOrFail();
+        $letter = InternshipLetter::where('letter_number', 'PNR/1')->firstOrFail();
         $this->assertSame([$intern->internProfile->id], $letter->interns->pluck('id')->all());
-        $this->actingAs($this->u('andi.ipds@bps.go.id'))->post(route('dashboard.letters.store'), [])->assertForbidden();
+        $this->actingAs($this->u('rina.wulandari@bps.go.id'))->post(route('dashboard.letters.store'), [])->assertForbidden();
 
         // Peserta aktif dapat mengedit dan menghapus surat miliknya sendiri (bukan surat kolektif)
         $this->actingAs($intern)->patch(route('dashboard.letters.update', $letter), [
@@ -221,7 +225,7 @@ class InternWorkflowTest extends TestCase
         $this->assertSame('Catatan diperbarui peserta', $letter->fresh()->notes);
 
         // Surat kolektif (mencakup >1 peserta) tidak bisa diedit/dihapus peserta
-        $collective = \App\Models\InternshipLetter::where('letter_number', 'B/1428/UN8.1.17/PK.01.06/2026')->firstOrFail();
+        $collective = InternshipLetter::where('letter_number', 'B/1428/UN8.1.17/PK.01.06/2026')->firstOrFail();
         $this->actingAs($intern)->patch(route('dashboard.letters.update', $collective), [
             'letter_number' => 'HACK', 'type' => 'PENGAJUAN', 'letter_date' => today()->toDateString(),
         ])->assertForbidden();
@@ -234,7 +238,7 @@ class InternWorkflowTest extends TestCase
 
     public function test_mentor_cannot_touch_interns_of_other_mentors(): void
     {
-        $m = $this->u('andi.ipds@bps.go.id');
+        $m = $this->u('rina.wulandari@bps.go.id');
         $i = InternProfile::where(fn ($q) => $q->where('mentor_id', '!=', $m->mentorProfile->id)->orWhereNull('mentor_id'))->firstOrFail();
         $this->actingAs($m)->patch(route('dashboard.interns.status', $i), ['status' => 'COMPLETED'])->assertForbidden();
         $this->actingAs($m)->patch(route('dashboard.interns.metadata', $i), ['phone' => '0800'])->assertForbidden();
@@ -246,14 +250,14 @@ class InternWorkflowTest extends TestCase
     {
         $this->travelTo('2026-11-16');
 
-        $admin = $this->u('kepala.banjar@bps.go.id');
-        $mentor = $this->u('andi.ipds@bps.go.id');
+        $admin = $this->u('siti.rahmawati@bps.go.id');
+        $mentor = $this->u('rina.wulandari@bps.go.id');
         $mp = MentorProfile::firstOrFail();
 
         // Hanya Super Admin yang bisa mengubah kuota kantor global
         $this->actingAs($mentor)->patch(route('dashboard.office-quota.update'), ['office_quota' => 30])->assertForbidden();
         $this->actingAs($admin)->patch(route('dashboard.office-quota.update'), ['office_quota' => 5])->assertSessionHasNoErrors();
-        $this->assertSame(5, \App\Models\AppSetting::officeQuota());
+        $this->assertSame(5, AppSetting::officeQuota());
 
         // Seeded ada 5 peserta aktif -> pendaftaran peserta baru tertolak saat kuota kantor penuh
         $this->actingAs($admin)->post(route('dashboard.interns.store'), [
@@ -282,25 +286,29 @@ class InternWorkflowTest extends TestCase
         $ids = InternProfile::activeNow()->pluck('id')->all();
         $this->actingAs($admin)->post(route('dashboard.mentors.assign'), ['mentor_id' => $mp->id, 'intern_ids' => $ids])->assertSessionHasNoErrors();
 
-        $reviewed = MonthlyEvaluation::firstOrFail()->mentor;
+        $reviewed = MonthlyEvaluation::whereHas('mentor.user', fn ($q) => $q->where('role', User::ROLE_MENTOR))->firstOrFail()->mentor;
         $before = MonthlyEvaluation::where('mentor_id', $reviewed->id)->count();
         $this->actingAs($admin)->delete(route('dashboard.mentors.destroy', $reviewed))->assertSessionHasErrors('mentor');
         $this->assertSame($before, MonthlyEvaluation::where('mentor_id', $reviewed->id)->count());
+
+        // Admin Administrasi ditolak 403 bila mencoba menghapus akun Dual-Hat milik Super Admin
+        $superAdminMentor = $this->u('andi.pratama@bps.go.id')->mentorProfile;
+        $this->actingAs($admin)->delete(route('dashboard.mentors.destroy', $superAdminMentor))->assertForbidden();
     }
 
     public function test_session_guard_throttle_and_bad_query_params(): void
     {
-        $u = $this->u('andi.ipds@bps.go.id');
+        $u = $this->u('andi.pratama@bps.go.id');
         $u->update(['is_active' => false]);
         $this->actingAs($u)->get('/dashboard')->assertRedirect(route('login'));
         $this->assertGuest();
 
         for ($n = 0; $n < 5; $n++) {
-            $this->post('/login', ['email' => 'kepala.banjar@bps.go.id', 'password' => 'salah']);
+            $this->post('/login', ['email' => 'ahmad.zaki@bps.go.id', 'password' => 'salah']);
         }
-        $this->post('/login', ['email' => 'kepala.banjar@bps.go.id', 'password' => 'password'])->assertStatus(429);
+        $this->post('/login', ['email' => 'ahmad.zaki@bps.go.id', 'password' => 'password'])->assertStatus(429);
 
-        $this->actingAs($this->u('kepala.banjar@bps.go.id'))->get('/dashboard?quota_start=abc&quota_end=zzz')->assertOk();
+        $this->actingAs($this->u('ahmad.zaki@bps.go.id'))->get('/dashboard?quota_start=abc&quota_end=zzz')->assertOk();
     }
 
     public function test_review_rejected_before_internship_starts(): void
@@ -317,7 +325,7 @@ class InternWorkflowTest extends TestCase
 
     public function test_mentor_created_minimal_must_change_password_and_complete_profile(): void
     {
-        $admin = $this->u('kepala.banjar@bps.go.id');
+        $admin = $this->u('siti.rahmawati@bps.go.id');
 
         $this->actingAs($admin)->post(route('dashboard.mentors.store'), [
             'name' => 'Mentor Baru, S.ST.',
@@ -363,7 +371,7 @@ class InternWorkflowTest extends TestCase
 
     public function test_partial_metadata_patch_preserves_other_fields_and_filament_is_removed(): void
     {
-        $admin = $this->u('kepala.banjar@bps.go.id');
+        $admin = $this->u('siti.rahmawati@bps.go.id');
         $kaspul = $this->u('kaspul.anwar@mhs.ulm.ac.id')->internProfile;
         $origAddress = $kaspul->address;
         $origBirth = $kaspul->birth_place;
@@ -382,7 +390,7 @@ class InternWorkflowTest extends TestCase
 
     public function test_welcome_banner_greeting_changes_by_wita_time_of_day(): void
     {
-        $admin = $this->u('kepala.banjar@bps.go.id');
+        $admin = $this->u('ahmad.zaki@bps.go.id');
 
         foreach ([
             '2026-11-30 07:30:00' => 'Selamat pagi',
@@ -393,13 +401,13 @@ class InternWorkflowTest extends TestCase
             $this->travelTo($timestamp);
             $this->actingAs($admin)->get('/dashboard')
                 ->assertOk()
-                ->assertSee($expected . ', ' . $admin->name);
+                ->assertSee($expected.', '.$admin->name);
         }
     }
 
     public function test_audit_regressions_alumni_reset_email_case_mentor_guard_file_cleanup_and_feed(): void
     {
-        $admin = $this->u('kepala.banjar@bps.go.id');
+        $admin = $this->u('andi.pratama@bps.go.id');
 
         // 1. Email huruf kapital disimpan huruf kecil dan bisa login; alumni lama mendapat pesan status Alumni
         $this->actingAs($admin)->post(route('dashboard.interns.store'), [
@@ -439,9 +447,9 @@ class InternWorkflowTest extends TestCase
             'new_password_confirmation' => 'SandiAlumniLain123',
         ])->assertForbidden();
 
-        // 3. Tidak bisa menugaskan peserta ke mentor yang sudah dipromosikan menjadi Super Admin atau dinonaktifkan
-        $freeMentor = $this->u('dewi.distribusi@bps.go.id');
-        $this->actingAs($admin)->patch(route('dashboard.accounts.update', $freeMentor), ['action' => 'promote'])
+        // 3. Tidak bisa menugaskan peserta ke pegawai yang status pembimbingnya dinonaktifkan atau dipromosikan ke Kepala BPS
+        $freeMentor = $this->u('dewi.kartika@bps.go.id');
+        $this->actingAs($admin)->patch(route('dashboard.accounts.update', $freeMentor), ['action' => 'change_role', 'role' => User::ROLE_KEPALA_BPS])
             ->assertSessionHasNoErrors();
         $activeIntern = InternProfile::activeNow()->firstOrFail();
         $this->actingAs($admin)->post(route('dashboard.mentors.assign'), [
@@ -465,7 +473,7 @@ class InternWorkflowTest extends TestCase
         // 5. Persetujuan proyek akhir tercatat di Pusat Aktivitas (Riwayat Semua Aktivitas)
         $this->travelTo('2026-11-16');
         $kaspul = $this->u('kaspul.anwar@mhs.ulm.ac.id');
-        $mentor = $this->u('andi.ipds@bps.go.id');
+        $mentor = $this->u('andi.pratama@bps.go.id');
         $project = $kaspul->internProfile->projects()->create([
             'title' => 'Sistem Uji Feed',
             'category' => 'APLIKASI_WEB',

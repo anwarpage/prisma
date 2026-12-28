@@ -10,12 +10,14 @@ use App\Models\Major;
 use App\Models\MentorProfile;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\GovernanceAuditor;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 
 class InternController extends Controller
@@ -47,7 +49,7 @@ class InternController extends Controller
 
     public function storeIntern(Request $request): RedirectResponse
     {
-        abort_unless(Auth::user()->isSuperAdmin(), 403);
+        Gate::authorize('interns.manage');
 
         if (is_string($request->input('email'))) {
             $request->merge(['email' => strtolower(trim($request->input('email')))]);
@@ -70,7 +72,7 @@ class InternController extends Controller
                 $officeQuota = max(1, (int) ($setting?->value ?? AppSetting::DEFAULT_OFFICE_QUOTA));
                 $activeCount = InternProfile::activeNow()->count();
                 if ($activeCount >= $officeQuota) {
-                    return 'Kuota kantor sudah penuh (terisi ' . $activeCount . ' dari ' . $officeQuota . ' kursi). Tambah kuota kantor terlebih dahulu jika ingin menerima peserta baru.';
+                    return 'Kuota kantor sudah penuh (terisi '.$activeCount.' dari '.$officeQuota.' kursi). Tambah kuota kantor terlebih dahulu jika ingin menerima peserta baru.';
                 }
             }
 
@@ -78,7 +80,7 @@ class InternController extends Controller
                 'name' => $data['name'],
                 'email' => $data['email'],
                 'password' => $defaultPassword,
-                'role' => 'INTERN',
+                'role' => User::ROLE_INTERN,
                 'is_active' => true,
                 'must_change_password' => true,
             ]);
@@ -91,11 +93,17 @@ class InternController extends Controller
                 'status' => $willBeActive ? 'ACTIVE' : 'COMPLETED',
             ]);
 
+            GovernanceAuditor::record(
+                action: 'account_created',
+                target: $internUser,
+                metadata: ['role' => User::ROLE_INTERN, 'intern_id' => $createdIntern->id]
+            );
+
             ActivityLogger::record(
                 category: 'INTERN',
                 action: 'intern_created',
-                title: 'Peserta baru didaftarkan: ' . $data['name'],
-                description: 'Periode ' . Carbon::parse($data['start_date'])->format('d M Y') . ' – ' . Carbon::parse($data['end_date'])->format('d M Y'),
+                title: 'Peserta baru didaftarkan: '.$data['name'],
+                description: 'Periode '.Carbon::parse($data['start_date'])->format('d M Y').' – '.Carbon::parse($data['end_date'])->format('d M Y'),
                 internId: $createdIntern->id,
                 mentorId: $createdIntern->mentor_id,
                 targetTab: 'interns',
@@ -110,7 +118,7 @@ class InternController extends Controller
         }
 
         return redirect()->route('dashboard', ['tab' => 'interns'])
-            ->with('status', 'Peserta "' . $data['name'] . '" berhasil didaftarkan (' . ($willBeActive ? 'Aktif' : 'Alumni') . '). Peserta wajib mengganti sandi' . ($willBeActive ? ' dan melengkapi biodata' : '') . ' saat pertama masuk.')
+            ->with('status', 'Peserta "'.$data['name'].'" berhasil didaftarkan ('.($willBeActive ? 'Aktif' : 'Alumni').'). Peserta wajib mengganti sandi'.($willBeActive ? ' dan melengkapi biodata' : '').' saat pertama masuk.')
             ->with('credential', ['name' => $data['name'], 'email' => $data['email'], 'password' => $defaultPassword]);
     }
 
@@ -193,7 +201,7 @@ class InternController extends Controller
             ActivityLogger::record(
                 category: 'INTERN',
                 action: 'intern_onboarded',
-                title: ($intern->user?->name ?? 'Peserta') . ' melengkapi biodata & dokumen pendaftaran',
+                title: ($intern->user?->name ?? 'Peserta').' melengkapi biodata & dokumen pendaftaran',
                 internId: $intern->id,
                 mentorId: $intern->mentor_id,
                 targetTab: 'interns',
@@ -207,7 +215,7 @@ class InternController extends Controller
 
     public function updateInternStatus(Request $request, InternProfile $intern): RedirectResponse
     {
-        abort_unless(Auth::user()->isSuperAdmin(), 403);
+        Gate::authorize('interns.manage');
 
         $data = $request->validate([
             'status' => ['required', 'in:ACTIVE,COMPLETED'],
@@ -217,7 +225,7 @@ class InternController extends Controller
         // Alumni yang tanggal selesainya sudah lewat tidak bisa diaktifkan lagi tanpa mengubah periode
         if ($data['status'] === 'ACTIVE' && ! $request->has('mentor_id') && $intern->end_date && $intern->end_date->lt(today())) {
             return back()->withErrors([
-                'status' => 'Periode magang ' . $intern->user->name . ' telah berakhir pada ' . $intern->end_date->format('d M Y') . ' sehingga tidak dapat diaktifkan kembali.',
+                'status' => 'Periode magang '.$intern->user->name.' telah berakhir pada '.$intern->end_date->format('d M Y').' sehingga tidak dapat diaktifkan kembali.',
             ]);
         }
 
@@ -239,7 +247,7 @@ class InternController extends Controller
                 $officeQuota = max(1, (int) ($setting?->value ?? AppSetting::DEFAULT_OFFICE_QUOTA));
                 $activeCount = InternProfile::activeNow()->whereKeyNot($intern->id)->count();
                 if ($activeCount >= $officeQuota) {
-                    return 'Kuota kantor sudah penuh (terisi ' . $activeCount . ' dari ' . $officeQuota . ' kursi).';
+                    return 'Kuota kantor sudah penuh (terisi '.$activeCount.' dari '.$officeQuota.' kursi).';
                 }
             }
 
@@ -248,7 +256,7 @@ class InternController extends Controller
                 ActivityLogger::record(
                     category: 'INTERN',
                     action: 'intern_placement_updated',
-                    title: 'Penempatan/status ' . ($intern->user?->name ?? 'peserta') . ' diperbarui',
+                    title: 'Penempatan/status '.($intern->user?->name ?? 'peserta').' diperbarui',
                     internId: $intern->id,
                     mentorId: $intern->mentor_id,
                     targetTab: 'interns',
@@ -265,11 +273,11 @@ class InternController extends Controller
 
         if ($request->input('redirect_to') === 'intern-detail') {
             return redirect()->route('dashboard.interns.show', ['intern' => $intern, 'section' => 'profile'])
-                ->with('status', 'Data penempatan peserta ' . $intern->user->name . ' berhasil diperbarui.');
+                ->with('status', 'Data penempatan peserta '.$intern->user->name.' berhasil diperbarui.');
         }
 
         return redirect()->route('dashboard', ['tab' => $request->input('redirect_tab', 'interns')])
-            ->with('status', 'Data penempatan peserta ' . $intern->user->name . ' berhasil diperbarui.');
+            ->with('status', 'Data penempatan peserta '.$intern->user->name.' berhasil diperbarui.');
     }
 
     public function updateInternMetadata(Request $request, InternProfile $intern): RedirectResponse
@@ -304,11 +312,11 @@ class InternController extends Controller
 
         if ($request->input('redirect_to') === 'intern-detail') {
             return redirect()->route('dashboard.interns.show', ['intern' => $intern, 'section' => 'profile'])
-                ->with('status', 'Biodata & metadata peserta "' . $intern->user->name . '" berhasil diperbarui.');
+                ->with('status', 'Biodata & metadata peserta "'.$intern->user->name.'" berhasil diperbarui.');
         }
 
         return redirect()->route('dashboard', ['tab' => $request->input('redirect_tab', 'interns')])
-            ->with('status', 'Biodata & metadata peserta "' . $intern->user->name . '" berhasil diperbarui.');
+            ->with('status', 'Biodata & metadata peserta "'.$intern->user->name.'" berhasil diperbarui.');
     }
 
     public function toggleInternProject(InternProfile $intern): RedirectResponse
@@ -318,12 +326,12 @@ class InternController extends Controller
         $intern->update(['has_project' => ! $intern->has_project]);
 
         return redirect()->route('dashboard', ['tab' => 'projects'])
-            ->with('status', $intern->user->name . ($intern->has_project ? ' sekarang wajib mengisi proyek akhir.' : ' ditandai tanpa proyek akhir.'));
+            ->with('status', $intern->user->name.($intern->has_project ? ' sekarang wajib mengisi proyek akhir.' : ' ditandai tanpa proyek akhir.'));
     }
 
     private function supervises(User $user, InternProfile $intern): bool
     {
-        return $user->isSuperAdmin() || ($user->isMentor() && $user->mentorProfile && $intern->mentor_id === $user->mentorProfile->id);
+        return $user->isOperationalManager() || $user->supervisesIntern($intern);
     }
 
     private function masterId(string $model, string $name, callable $defaults): int

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\DailyLogbook;
 use App\Models\InternProfile;
 use App\Models\InternProject;
 use App\Models\InternshipLetter;
@@ -22,7 +23,7 @@ class ArchiveController extends Controller
     {
         /** @var User $user */
         $user = Auth::user();
-        abort_unless($user->isSuperAdmin() || $user->isIntern(), 403);
+        abort_unless($user->isOperationalManager() || $user->isIntern(), 403);
 
         $own = $user->isIntern() ? $user->internProfile : null;
         abort_if($user->isIntern() && ! $own?->institution_id, 422, 'Lengkapi data pendaftaran dulu sebelum mengunggah surat.');
@@ -65,7 +66,7 @@ class ArchiveController extends Controller
         $modeLabel = $letter->storage_label;
 
         return redirect()->route('dashboard', ['tab' => 'archives'])
-            ->with('status', 'Arsip ' . InternshipLetter::TYPES[$data['type']] . ' (' . $data['letter_number'] . ') berhasil disimpan (' . $modeLabel . ').');
+            ->with('status', 'Arsip '.InternshipLetter::TYPES[$data['type']].' ('.$data['letter_number'].') berhasil disimpan ('.$modeLabel.').');
     }
 
     public function updateLetter(Request $request, InternshipLetter $letter): RedirectResponse
@@ -156,8 +157,8 @@ class ArchiveController extends Controller
             ActivityLogger::record(
                 category: 'ARCHIVE',
                 action: 'letter_updated',
-                title: (InternshipLetter::TYPES[$data['type']] ?? 'Surat') . ' ' . $data['letter_number'] . ' diperbarui',
-                description: 'Mode penyimpanan: ' . $letter->storage_label,
+                title: (InternshipLetter::TYPES[$data['type']] ?? 'Surat').' '.$data['letter_number'].' diperbarui',
+                description: 'Mode penyimpanan: '.$letter->storage_label,
                 internId: $firstInternId,
                 targetTab: 'archives',
                 targetUrl: route('dashboard', ['tab' => 'archives', 'q' => $data['letter_number']]),
@@ -167,7 +168,7 @@ class ArchiveController extends Controller
         self::deleteLetterFileIfUnused($oldPathToDelete, $letter->id);
 
         return redirect()->route('dashboard', ['tab' => 'archives'])
-            ->with('status', 'Arsip surat ' . $data['letter_number'] . ' berhasil diperbarui.');
+            ->with('status', 'Arsip surat '.$data['letter_number'].' berhasil diperbarui.');
     }
 
     public function destroyLetter(InternshipLetter $letter): RedirectResponse
@@ -189,19 +190,19 @@ class ArchiveController extends Controller
         ActivityLogger::record(
             category: 'ARCHIVE',
             action: 'letter_deleted',
-            title: 'Arsip surat ' . $number . ' dihapus',
+            title: 'Arsip surat '.$number.' dihapus',
             internId: $firstInternId ? (int) $firstInternId : null,
             targetTab: 'archives',
             targetUrl: route('dashboard', ['tab' => 'archives']),
         );
 
         return redirect()->route('dashboard', ['tab' => 'archives'])
-            ->with('status', 'Arsip surat ' . $number . ' berhasil dihapus.');
+            ->with('status', 'Arsip surat '.$number.' berhasil dihapus.');
     }
 
     private function authorizeLetterManage(User $user, InternshipLetter $letter): void
     {
-        if ($user->isSuperAdmin()) {
+        if ($user->isOperationalManager()) {
             return;
         }
 
@@ -254,8 +255,8 @@ class ArchiveController extends Controller
         ActivityLogger::record(
             category: 'ARCHIVE',
             action: 'letter_archived',
-            title: (InternshipLetter::TYPES[$data['type']] ?? 'Surat') . ' ' . $data['letter_number'] . ' diarsipkan',
-            description: 'Mode: ' . $letter->storage_label,
+            title: (InternshipLetter::TYPES[$data['type']] ?? 'Surat').' '.$data['letter_number'].' diarsipkan',
+            description: 'Mode: '.$letter->storage_label,
             internId: $firstInternId,
             targetTab: 'archives',
             targetUrl: route('dashboard', ['tab' => 'archives', 'q' => $data['letter_number']]),
@@ -301,11 +302,21 @@ class ArchiveController extends Controller
                 }
             }
             $path = $target->photo_path;
+        } elseif ($type === 'logbook') {
+            $logbook = DailyLogbook::with('intern')->findOrFail($id);
+            if ($user->isIntern() && $user->internProfile?->id !== $logbook->intern_id) {
+                abort(403);
+            }
+            if ($user->isMentor() && ! $logbook->intern?->wasMentoredBy($user->mentorProfile?->id)) {
+                abort(403);
+            }
+            $path = $logbook->photo_path;
         } else {
             abort(404);
         }
 
-        abort_unless($path && str_starts_with($path, 'private/photos/') && Storage::disk('local')->exists($path), 404);
+        $allowedPrefix = $type === 'logbook' ? 'private/logbooks/' : 'private/photos/';
+        abort_unless($path && str_starts_with($path, $allowedPrefix) && Storage::disk('local')->exists($path), 404);
 
         return Storage::disk('local')->response($path, null, [
             'Cache-Control' => 'private, max-age=86400',
@@ -329,7 +340,7 @@ class ArchiveController extends Controller
             }
             abort_unless($letter->file_path && Storage::disk('local')->exists($letter->file_path), 404, 'Berkas PDF lokal tidak tersedia untuk surat ini.');
 
-            $filename = 'Surat-' . preg_replace('/[^A-Za-z0-9\-]/', '_', $letter->letter_number) . '.pdf';
+            $filename = 'Surat-'.preg_replace('/[^A-Za-z0-9\-]/', '_', $letter->letter_number).'.pdf';
             $path = $letter->file_path;
         } elseif ($type === 'cv') {
             $intern = InternProfile::findOrFail($id);
@@ -341,7 +352,7 @@ class ArchiveController extends Controller
             }
             abort_unless($intern->cv_file_path && Storage::disk('local')->exists($intern->cv_file_path), 404, 'Berkas CV tidak ditemukan.');
 
-            $filename = 'CV-' . preg_replace('/[^A-Za-z0-9\-]/', '_', $intern->user->name) . '.pdf';
+            $filename = 'CV-'.preg_replace('/[^A-Za-z0-9\-]/', '_', $intern->user->name).'.pdf';
             $path = $intern->cv_file_path;
         } elseif ($type === 'project') {
             $project = InternProject::with('intern.user')->findOrFail($id);
@@ -353,7 +364,7 @@ class ArchiveController extends Controller
             }
             abort_unless($project->document_path && Storage::disk('local')->exists($project->document_path), 404, 'Berkas laporan proyek tidak ditemukan.');
 
-            $filename = 'Proyek-' . preg_replace('/[^A-Za-z0-9\-]/', '_', $project->title) . '.pdf';
+            $filename = 'Proyek-'.preg_replace('/[^A-Za-z0-9\-]/', '_', $project->title).'.pdf';
             $path = $project->document_path;
         } else {
             abort(404);
@@ -365,7 +376,7 @@ class ArchiveController extends Controller
 
         return Storage::disk('local')->response($path, $filename, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="' . $filename . '"',
+            'Content-Disposition' => 'inline; filename="'.$filename.'"',
         ]);
     }
 }

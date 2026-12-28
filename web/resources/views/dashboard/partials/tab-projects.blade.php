@@ -1,7 +1,7 @@
 @php
   $me = $user->internProfile;
   $canWrite = $user->isIntern() && $me?->has_project && $me->is_current && ! $user->needsOnboarding();
-  $canAddProject = $user->isSuperAdmin() || $canWrite;
+  $canAddProject = $user->isOperationalManager() || $canWrite;
 
   $eligibleInterns = $summaryInterns->where('is_current', true)->values();
   $submittedCount = $projectStats['submitted'] ?? $projects->where('status', 'SUBMITTED')->count();
@@ -10,13 +10,14 @@
   $totalProjectsCount = $projectStats['total'] ?? $projects->count();
   $missingInternsCount = $eligibleInterns->filter(fn ($i) => $i->has_project && $i->projects->isEmpty())->count();
 
-  $divisions = $mentors->pluck('bps_division')->filter()->unique()->sort()->values();
+  $projectDivisions = ($activeDivisions ?? collect())->pluck('name')->merge($mentors->pluck('division_name'))->filter()->unique()->sort()->values();
   $projectFilters = $projectFilters ?? ['status' => '', 'category' => '', 'division' => ''];
   $projectFilterParams = fn (array $overrides = []) => array_filter(array_merge([
       'tab' => 'projects',
       'filter_status' => $projectFilters['status'],
       'filter_category' => $projectFilters['category'],
       'filter_division' => $projectFilters['division'],
+      'scope' => ($dualHatScope ?? 'all') === 'mine' ? 'mine' : '',
   ], $overrides), fn ($v) => $v !== null && $v !== '');
 
   $projectRows = $projects->map(function ($proj) use ($user) {
@@ -29,7 +30,7 @@
           implode(' ', $proj->tech_stack ?? []),
           $proj->intern?->user?->name ?? '',
           $proj->intern?->institution?->canonical_name ?? '',
-          $proj->intern?->mentor?->bps_division ?? '',
+          $proj->intern?->mentor?->division_name ?? '',
       ]));
 
       return [
@@ -47,12 +48,20 @@
 <div style="display:grid;gap:20px;">
   <div class="db-page-head">
     <h1>Proyek Akhir</h1>
-    @if ($canAddProject)
-      <button type="button" data-inbox-target="missing_project" onclick="openProjectFormModal(null)" class="db-btn db-btn--primary">
-        <x-ui.icon name="plus" size="16" />
-        <span>Tambah Proyek</span>
-      </button>
-    @endif
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+      @if ($user->isDualHatMentor())
+        <nav class="db-seg-nav" aria-label="Cakupan proyek">
+          <a href="{{ route('dashboard', ['tab' => 'projects', 'scope' => 'all']) }}" class="{{ ($dualHatScope ?? 'all') === 'all' ? 'is-active' : '' }}">Semua Kantor</a>
+          <a href="{{ route('dashboard', ['tab' => 'projects', 'scope' => 'mine']) }}" class="{{ ($dualHatScope ?? 'all') === 'mine' ? 'is-active' : '' }}">Bimbingan Saya</a>
+        </nav>
+      @endif
+      @if ($canAddProject)
+        <button type="button" data-inbox-target="missing_project" onclick="openProjectFormModal(null)" class="db-btn db-btn--primary">
+          <x-ui.icon name="plus" size="16" />
+          <span>Tambah Proyek</span>
+        </button>
+      @endif
+    </div>
   </div>
 
   @if ($user->isIntern() && ! $canWrite)
@@ -116,11 +125,11 @@
         @endforeach
       </select>
 
-      @if ($user->isSuperAdmin())
-        <select id="projectDivisionFilter" class="db-select" style="width:auto;min-width:150px;height:34px;" onchange="applyProjectServerFilters()" aria-label="Filter fungsi BPS">
-          <option value="">Semua Fungsi BPS</option>
-          @foreach ($divisions as $div)
-            <option value="{{ $div }}" @selected($projectFilters['division'] === $div)>Fungsi {{ $div }}</option>
+      @if ($user->canViewAllOfficeData())
+        <select id="projectDivisionFilter" class="db-select" style="width:auto;min-width:150px;height:34px;" onchange="applyProjectServerFilters()" aria-label="Filter divisi BPS">
+          <option value="">Semua Divisi</option>
+          @foreach ($projectDivisions as $div)
+            <option value="{{ $div }}" @selected($projectFilters['division'] === $div)>{{ $div }}</option>
           @endforeach
         </select>
       @endif
@@ -171,8 +180,8 @@
               <strong style="color:var(--u-ink);font-weight:500;">{{ $proj->intern?->user?->name }}</strong>
               <span>·</span>
               <span>{{ $proj->intern?->institution?->canonical_name ?? '-' }}</span>
-              @if ($proj->intern?->mentor?->bps_division)
-                <span>· Fungsi {{ $proj->intern->mentor->bps_division }}</span>
+              @if ($proj->intern?->mentor)
+                <span>· {{ $proj->intern->mentor->division_name }}</span>
               @endif
             </div>
           @endunless
@@ -333,7 +342,7 @@
               @unless ($user->isIntern())
                 <td>
                   <div style="font-weight:500;">{{ $proj->intern?->user?->name }}</div>
-                  <div style="font-size:12px;color:var(--u-muted);">{{ $proj->intern?->institution?->canonical_name }} · Fungsi {{ $proj->intern?->mentor?->bps_division ?? '-' }}</div>
+                  <div style="font-size:12px;color:var(--u-muted);">{{ $proj->intern?->institution?->canonical_name }} · {{ $proj->intern?->mentor?->division_name ?? '-' }}</div>
                 </td>
               @endunless
               <td>
@@ -453,7 +462,7 @@
                 </td>
                 <td>
                   <div style="font-size:12.5px;">{{ $int->track_label }}</div>
-                  <div style="font-size:12px;color:var(--u-muted);">{{ $int->mentor?->user?->name ?? 'Belum ada pembimbing' }} · Fungsi {{ $int->mentor?->bps_division ?? '-' }}</div>
+                  <div style="font-size:12px;color:var(--u-muted);">{{ $int->mentor?->user?->name ?? 'Belum ada pembimbing' }} · {{ $int->mentor?->division_name ?? '-' }}</div>
                 </td>
                 <td>
                   @if (! $int->has_project)
@@ -469,7 +478,7 @@
                 </td>
                 <td style="text-align:right;white-space:nowrap;">
                   <div style="display:inline-flex;gap:6px;">
-                    @if ($user->isSuperAdmin() && $int->has_project)
+                    @if ($user->isOperationalManager() && $int->has_project)
                       <button type="button" onclick="openProjectFormModal(null, {{ $int->id }})" class="db-btn db-btn--sm"><x-ui.icon name="plus" size="14" /><span>Proyek</span></button>
                     @endif
                     <form action="{{ route('dashboard.interns.project', $int) }}" method="POST" style="display:inline;">
@@ -515,8 +524,11 @@
     window.applyProjectServerFilters = function () {
       const url = new URL(@json(route('dashboard')), window.location.origin);
       url.searchParams.set('tab', 'projects');
-      const activeStatus = new URLSearchParams(window.location.search).get('filter_status') || '';
+      const currentParams = new URLSearchParams(window.location.search);
+      const activeStatus = currentParams.get('filter_status') || '';
+      const activeScope = currentParams.get('scope') || '';
       if (activeStatus) url.searchParams.set('filter_status', activeStatus);
+      if (activeScope === 'mine') url.searchParams.set('scope', 'mine');
       const cat = document.getElementById('projectCategoryFilter')?.value || '';
       const div = document.getElementById('projectDivisionFilter')?.value || '';
       if (cat) url.searchParams.set('filter_category', cat);

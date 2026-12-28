@@ -1,9 +1,12 @@
 # Implementation Plan & Execution Roadmap
 **Nama Sistem:** PRISMA (*Pengelolaan Riwayat, Informasi, dan Sistem Manajemen Magang Adaptif*)  
 **Instansi:** Badan Pusat Statistik (BPS) Kabupaten Banjar  
-**Versi Dokumen:** 1.2 (Living Document — *Refinement Phase 4 Fokus Sentimen & Pembekuan Task AI Non-Sentimen*)  
+**Versi Dokumen:** 2.0 (Living Document — *Pembaruan Status Implementasi Web Inti + Refactor RBAC 5 Peran, Dual-Hat, Divisi Dinamis, & Siklus Hidup Akun*)  
 **Target Penyelesaian:** Sebelum 29 Januari (Akhir Masa Magang)  
 **Metodologi Eksekusi:** *Hybrid Agile-Iterative* (Dokumentasi Terstruktur + *Sprint Feedback* bersama Mentor BPS)  
+
+> [!NOTE]
+> **Pembaruan Status Arsitektur (Desember 2026 — ADR-011):** Implementasi aplikasi web inti PRISMA telah selesai dibangun menggunakan **Laravel 12 + Blade + Tailwind CSS 4 + Alpine.js 3 + PostgreSQL 16** (tanpa FilamentPHP) dan telah ditingkatkan dari desain awal 3 peran menjadi **5 Peran berbasis *Separation of Duties*** (`SUPER_ADMIN`, `KEPALA_BPS`, `ADMIN`, `MENTOR`, `INTERN`) + **Dual-Hat Pembimbing**, **Master Divisi Dinamis (`divisions`)**, **Zero-Trust Blind Review**, **Offboarding & Smart Hard Delete**, **Governance Audit Log**, serta **Break-Glass CLI** (terverifikasi 56 *automated tests* PHPUnit). Rincian historis WBS di bawah tetap disimpan sebagai jejak perencanaan awal.
 
 ---
 
@@ -35,9 +38,9 @@ flowchart LR
 ```
 
 1. **Phase 0 — Requirement Alignment & Architecture Design:** Penyusunan dokumen teknis (`prd.md`, `srs.md`, `adr.md`, `brand_guidelines.md`, `analysis_design.md`, `technical_design.md`, `implementation_plan.md`), setup GitHub, dan validasi awal dengan mentor BPS.
-2. **Phase 1 — Foundation, Database Schema, & Multi-Role Auth:** Inisialisasi *monorepo* PHP Laravel & FastAPI, pembuatan migrasi PostgreSQL (diinspeksi via DBeaver), konfigurasi tema warna BPS di Tailwind, dan autentikasi 3 hirarki (`SUPER_ADMIN`, `MENTOR`, `INTERN`).
-3. **Phase 2 — Core Internship Management, PDF Letter Archive, & Grouping:** Pembangunan fitur utama pencatatan biodata, proyek akhir, indikator kuota, unggah arsip surat pengajuan (PDF di *private storage* Laravel), serta pengelompokan berdasarkan universitas dan jurusan.
-4. **Phase 3 — Private Two-Way Review System:** Pembangunan modul evaluasi timbal balik antara Anak Magang dan Mentor dengan isolasi privasi ketat di sisi server (`ReviewPolicy` & Eloquent Scope) serta akses pantau penuh bagi Kepala BPS.
+2. **Phase 1 — Foundation, Database Schema, & Multi-Role Auth:** Inisialisasi *monorepo* PHP Laravel & FastAPI, pembuatan migrasi PostgreSQL (diinspeksi via DBeaver), konfigurasi tema warna BPS di Tailwind, dan autentikasi 5 peran + Dual-Hat (`SUPER_ADMIN`, `KEPALA_BPS`, `ADMIN`, `MENTOR`, `INTERN`).
+3. **Phase 2 — Core Internship Management, PDF Letter Archive, Dynamic Divisions, & Grouping:** Pembangunan fitur utama pencatatan biodata, logbook harian, proyek akhir, indikator kuota, unggah arsip surat pengajuan (PDF di *private storage* Laravel), Master Divisi Dinamis, serta pengelompokan berdasarkan universitas dan jurusan.
+4. **Phase 3 — Zero-Trust Blind Review, Monthly Evaluations, & Account Lifecycle Governance:** Pembangunan modul evaluasi bulanan & *Blind Review* (eksklusif tersegel untuk `KEPALA_BPS`), isolasi privasi ketat di sisi server (`PrismaAuthorization`, `UserManagementPolicy`, & Eloquent Scopes), *Governance Audit Log*, *Offboarding*, dan *Smart Hard Delete*.
 5. **Phase 4 — AI Service & Review Sentiment Integration:** Pembangunan layanan Python FastAPI khusus untuk Analisis Sentimen *Review* Dua Arah (klasifikasi sentimen & ekstraksi kata kunci kepuasan/keluhan) serta integrasinya ke Laravel (`FastApiAiService`). *(Catatan: AI Normalisasi & CV Screening dibekukan/jangan dieksekusi).*
 6. **Phase 5 — Executive Analytics, Docker Deployment, & Handover:** Penyelesaian *Executive Dashboard* Kepala BPS, pengujian menyeluruh (UAT), pembungkusan dengan Docker Compose, dan *deployment* ke server internal BPS Kabupaten Banjar.
 
@@ -52,12 +55,12 @@ Setiap fase memiliki satu titik pencapaian (*Milestone*) konkret yang dapat dide
 
 | Status | ID Milestone | Nama Milestone | Fase Terkait | Target Waktu | Deliverable / Wujud Hasil yang Didemokan ke Mentor BPS |
 | :---: | :---: | :--- | :---: | :---: | :--- |
-| 🔄 | **M-0** | **Blueprint & Design Freeze** | Phase 0 | Minggu 1 Nov | Seluruh 7 dokumen rekayasa perangkat lunak siap di GitHub dan disetujui arahnya oleh Mentor BPS. |
-| ⏳ | **M-1** | **SaaS Landing Page, Auth & Role Skeleton Ready** | Phase 1 | Minggu 3 Nov | Website memiliki *Public SaaS Landing Page* (*About, How to Use, Features*) dan halaman Login untuk 3 *Role* (`Kepala BPS`, `Mentor`, `Anak Magang`) dengan menu *Sidebar* berbeda. |
-| ⏳ | **M-2** | **Core Admin & Archive MVP** | Phase 2 | Minggu 2 Des | Staf/Mentor BPS sudah bisa menginput biodata peserta, menyimpan PDF Surat Pengajuan, mendata proyek magang, dan melihat *grouping* per kampus/jurusan. |
-| ⏳ | **M-3** | **Two-Way Review Complete** | Phase 3 | Minggu 4 Des | Fitur *review* dua arah berjalan penuh dengan bukti keamanan bahwa Mentor A tidak bisa mengintip *review* Mentor B, dan Kepala BPS bisa melihat semuanya. |
-| ⏳ | **M-4** | **AI-Powered Smart System** | Phase 4 | Minggu 2 Jan | Microservice FastAPI aktif menstandarisasi ketikan kampus anomali (*"ULM"* $\rightarrow$ *"Universitas Lambung Mangkurat"*), menyaring PDF CV Maganghub, dan memberi label sentimen *review*. |
-| ⏳ | **M-5** | **Production Release on BPS Server** | Phase 5 | Minggu 4 Jan *(Sebelum 29 Jan)* | Sistem PRISMA berjalan stabil di dalam kontainer Docker pada server BPS Kabupaten Banjar dan telah melalui uji terima (UAT). |
+| ✅ | **M-0** | **Blueprint & Design Freeze** | Phase 0 | Minggu 1 Nov | Seluruh 7 dokumen rekayasa perangkat lunak siap di GitHub dan disetujui arahnya oleh Mentor BPS. |
+| ✅ | **M-1** | **SaaS Landing Page, Auth & 5-Role Skeleton Ready** | Phase 1 | Minggu 3 Nov | Website memiliki *Public SaaS Landing Page* (`/`, `/tentang`, `/fitur`, `/panduan`) dan Dashboard 5 peran + Dual-Hat (`SUPER_ADMIN`, `KEPALA_BPS`, `ADMIN`, `MENTOR`, `INTERN`). |
+| ✅ | **M-2** | **Core Admin, Dynamic Divisions & Archive MVP** | Phase 2 | Minggu 2 Des | `ADMIN`/`SUPER_ADMIN` bisa mengelola peserta, PDF Surat Pengajuan, proyek & logbook, Master Divisi Dinamis, dan *grouping* per kampus/jurusan. |
+| ✅ | **M-3** | **Zero-Trust Blind Review & Account Lifecycle Complete** | Phase 3 | Minggu 4 Des | Evaluasi bulanan, *Blind Review* (tersegel eksklusif `KEPALA_BPS`, terblokir untuk `ADMIN`/`SUPER_ADMIN`), rotasi akun, *Offboarding*, *Smart Hard Delete*, dan 56 tes PHPUnit lulus. |
+| ⏳ | **M-4** | **AI Review Sentiment Service (Roadmap)** | Phase 4 | Minggu 2 Jan | Microservice FastAPI aktif memberi label sentimen & kata kunci ulasan untuk Executive Dashboard (*normalisasi & CV screening dibekukan*). |
+| ⏳ | **M-5** | **Production Release on BPS Server** | Phase 5 | Minggu 4 Jan *(Sebelum 29 Jan)* | Sistem PRISMA berjalan stabil di server BPS Kabupaten Banjar dan telah melalui uji terima (UAT). |
 
 ---
 
@@ -149,11 +152,11 @@ Setiap modul yang selesai dibangun oleh `MKA` dan `AFA` wajib melewati 4 lapis p
 
 1. **Functional & CRUD Verification (Laravel + PostgreSQL/DBeaver):**
    * Memastikan input biodata peserta, perhitungan otomatis lama magang, dokumentasi proyek akhir, dan unggah PDF surat pengajuan berjalan tanpa *error* serta tersimpan utuh di PostgreSQL (diverifikasi melalui DBeaver).
-2. **Role-Based Privacy & Security Testing (Uji Isolasi Review 2 Arah via Laravel Policy):**
-   * Pengujian silang menggunakan 4 akun berbeda (`Anak Magang`, `Mentor A`, `Mentor B`, dan `Kepala BPS`):
-     * Memastikan `Mentor A` dan `Anak Magang` bimbingannya dapat saling memberi dan melihat *review*.
-     * Memastikan `Mentor B` **gagal/ditolak (`403 Forbidden`)** saat mencoba melihat *review* milik `Mentor A`.
-     * Memastikan `Kepala BPS` dapat melihat **seluruh** *review* dari `Mentor A` maupun `Mentor B`.
+2. **Role-Based Privacy & Lifecycle Security Testing (Uji 5 Peran + Dual-Hat via PHPUnit):**
+   * Pengujian silang menggunakan 5 akun peran (`SUPER_ADMIN`, `KEPALA_BPS`, `ADMIN`, `MENTOR`, `INTERN`) beserta Dual-Hat:
+     * Memastikan `KEPALA_BPS` murni *Read-Only* (`403` pada seluruh aksi mutasi) dan menjadi **satu-satunya peran** yang melihat *Blind Review* tersegel.
+     * Memastikan `ADMIN` & `SUPER_ADMIN` diblokir dari *Blind Review* milik pembimbing lain, dan `MENTOR` murni terisolasi (`403` untuk peserta mentor lain).
+     * Memastikan rotasi jabatan, *Offboarding* + pencabutan sesi, *Smart Hard Delete* akun kosong, *Last Super Admin Guard*, dan `governance_audit_logs` berjalan sesuai spesifikasi.
 3. **AI / Data Science Accuracy & Latency Testing:**
    * Menguji *endpoint* normalisasi dengan ≥ 20 variasi ketikan anomali nama kampus/jurusan (singkatan, salah ketik, huruf besar/kecil) dan memastikan terpetakan ke 1 entitas baku yang sama.
    * Menguji unggah sampel PDF CV pendaftar Maganghub dan memastikan skor rekomendasi keluar dalam waktu `< 5–8 detik` di CPU.
@@ -167,9 +170,9 @@ Setiap modul yang selesai dibangun oleh `MKA` dan `AFA` wajib melewati 4 lapis p
 
 Proyek magang **PRISMA** dinyatakan **100% Selesai (Done)** dan siap diserahterimakan kepada BPS Kabupaten Banjar serta diujikan sebagai laporan akhir magang apabila memenuhi seluruh kriteria berikut:
 
-- [ ] **Seluruh Fitur MVP Berfungsi Penuh:** Manajemen biodata & riwayat peserta, arsip PDF surat pengajuan, pendataan proyek magang, pengelompokan per universitas/jurusan, serta sistem *review* dua arah berprivasi berjalan tanpa *bug* kritis.
-- [ ] **Hirarki 3 User Terbukti Aman:** Kontrol akses untuk `INTERN` (Anak Magang), `MENTOR` (Admin BPS), dan `SUPER_ADMIN` (Kepala BPS) berfungsi sesuai matriks privasi.
-- [ ] **Modul AI/Data Science Terintegrasi Nyata:** Layanan Python FastAPI berhasil menormalisasi anomali nama kampus/jurusan, memberikan rekomendasi/skor seleksi CV, dan menampilkan sentimen *review* di dashboard.
-- [ ] **Konsistensi Identitas Visual BPS:** Seluruh halaman aplikasi telah menerapkan palet warna resmi BPS dan tipografi sesuai `docs/brand_guidelines.md`.
-- [ ] **Ter-deploy dengan Docker di Server BPS:** Aplikasi (`web`, `ai-service`, dan `postgres`) berjalan stabil menggunakan `docker compose up -d` pada lingkungan server BPS Kabupaten Banjar.
-- [ ] **Dokumentasi Lengkap:** Seluruh dokumen teknis di folder `docs/` telah diperbarui sesuai kondisi akhir aplikasi dan siap dilampirkan ke dalam laporan magang **M. Kaspul Anwar (230104040212)** dan **Achmad Fauzil Adhiem (230104040210)**.
+- [x] **Seluruh Fitur Web Inti Berfungsi Penuh:** Manajemen biodata & riwayat peserta, logbook harian, arsip PDF surat pengajuan, pendataan proyek magang, Master Divisi Dinamis, pengelompokan per universitas/jurusan, serta evaluasi bulanan & *Zero-Trust Blind Review* berjalan tanpa *bug* kritis (56 tes PHPUnit lulus).
+- [x] **Hirarki 5 Peran + Dual-Hat & Siklus Hidup Akun Terbukti Aman:** Kontrol akses untuk `SUPER_ADMIN`, `KEPALA_BPS`, `ADMIN`, `MENTOR`, dan `INTERN` beserta Dual-Hat, *Offboarding*, *Smart Hard Delete*, *Audit Log*, dan *Break-Glass CLI* berfungsi sesuai matriks RBAC v2.0.
+- [ ] **Modul AI Sentiment Analytics Terintegrasi (Opsional / Roadmap):** Layanan Python FastAPI menampilkan sentimen *review* di dashboard eksekutif dengan *graceful degradation*.
+- [x] **Konsistensi Identitas Visual BPS:** Seluruh halaman aplikasi telah menerapkan palet warna resmi BPS dan tipografi sesuai `docs/brand_guidelines.md`.
+- [ ] **Ter-deploy di Server BPS:** Aplikasi berjalan stabil pada lingkungan server internal BPS Kabupaten Banjar (`*.bps.go.id`).
+- [x] **Dokumentasi Lengkap:** Seluruh dokumen teknis di folder `docs/` dan `README.md` telah disinkronkan dengan implementasi akhir dan siap dilampirkan ke dalam laporan magang **M. Kaspul Anwar (230104040212)** dan **Achmad Fauzil Adhiem (230104040210)**.

@@ -50,13 +50,11 @@ class MonthlyEvaluation extends Model
             ->orderBy('id');
     }
 
-    /** Strict Server-Side RBAC Scope */
-    public function scopeVisibleTo(Builder $query, User $user): Builder
+    /** Scope dasar RBAC tanpa eager-load berat (dipakai oleh Ringkasan & Evaluasi). */
+    public function scopeAccessibleTo(Builder $query, User $user): Builder
     {
-        $with = ['intern.user', 'intern.institution', 'intern.major', 'mentor.user', 'scores'];
-
-        if ($user->isSuperAdmin()) {
-            return $query->with($with)->latest('submitted_at');
+        if ($user->canViewAllOfficeData()) {
+            return $query;
         }
 
         if ($user->isMentor()) {
@@ -65,15 +63,21 @@ class MonthlyEvaluation extends Model
             return $query->where(function (Builder $q) use ($mentorId) {
                 $q->where('mentor_id', $mentorId)
                     ->orWhereHas('intern', fn (Builder $iq) => $iq->where('mentor_id', $mentorId));
-            })->with($with)->latest('submitted_at');
+            });
         }
 
         if ($user->isIntern()) {
-            return $query->whereHas('intern', fn (Builder $q) => $q->where('user_id', $user->id))
-                ->with($with)
-                ->latest('submitted_at');
+            return $query->whereHas('intern', fn (Builder $q) => $q->where('user_id', $user->id));
         }
 
         return $query->whereRaw('1 = 0');
+    }
+
+    /** Strict Server-Side RBAC Scope */
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        return $this->scopeAccessibleTo($query, $user)
+            ->with(['intern.user', 'intern.institution', 'intern.major', 'mentor.user', 'scores'])
+            ->latest('submitted_at');
     }
 }

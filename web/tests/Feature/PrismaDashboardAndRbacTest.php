@@ -5,12 +5,17 @@ namespace Tests\Feature;
 use App\Models\EvaluationAspect;
 use App\Models\InternProfile;
 use App\Models\InternProject;
+use App\Models\InternshipLetter;
 use App\Models\MentorFeedback;
 use App\Models\MonthlyEvaluation;
 use App\Models\User;
 use App\Services\EvaluationScheduleService;
+use Carbon\Carbon;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class PrismaDashboardAndRbacTest extends TestCase
@@ -33,43 +38,43 @@ class PrismaDashboardAndRbacTest extends TestCase
 
     public function test_sso_button_and_account_switch_cannot_log_anyone_in(): void
     {
-        $this->post('/auth/sso-bps', ['sso_email' => 'kepala.banjar@bps.go.id'])->assertNotFound();
+        $this->post('/auth/sso-bps', ['sso_email' => 'ahmad.zaki@bps.go.id'])->assertNotFound();
         $this->assertGuest();
 
         $intern = User::where('email', 'kaspul.anwar@mhs.ulm.ac.id')->firstOrFail();
-        $this->actingAs($intern)->post('/dashboard/switch-account', ['target_email' => 'kepala.banjar@bps.go.id']);
+        $this->actingAs($intern)->post('/dashboard/switch-account', ['target_email' => 'ahmad.zaki@bps.go.id']);
         $this->assertSame('INTERN', auth()->user()->role);
     }
 
     public function test_demo_credentials_note_is_hidden_outside_local(): void
     {
-        $this->get('/login')->assertDontSee('kepala.banjar@bps.go.id');
+        $this->get('/login')->assertDontSee('ahmad.zaki@bps.go.id');
     }
 
     public function test_login_handles_inactive_uppercase_remember_and_per_account_throttle(): void
     {
         // Akun nonaktif ditolak langsung di POST /login dan mempertahankan input + remember
-        $inactive = User::where('email', 'andi.ipds@bps.go.id')->firstOrFail();
+        $inactive = User::where('email', 'andi.pratama@bps.go.id')->firstOrFail();
         $inactive->update(['is_active' => false]);
 
         $this->post('/login', [
-            'email' => 'andi.ipds@bps.go.id',
+            'email' => 'andi.pratama@bps.go.id',
             'password' => 'password',
             'remember' => '1',
         ])->assertSessionHasErrors('email')
-            ->assertSessionHasInput('email', 'andi.ipds@bps.go.id')
+            ->assertSessionHasInput('email', 'andi.pratama@bps.go.id')
             ->assertSessionHasInput('remember', '1');
         $this->assertGuest();
 
         // 5 kali gagal pada satu akun tidak memblokir akun lain di IP kantor yang sama
         for ($i = 0; $i < 5; $i++) {
-            $this->post('/login', ['email' => 'rina.sosial@bps.go.id', 'password' => 'salah']);
+            $this->post('/login', ['email' => 'rina.wulandari@bps.go.id', 'password' => 'salah']);
         }
-        $this->post('/login', ['email' => 'rina.sosial@bps.go.id', 'password' => 'password'])->assertStatus(429);
+        $this->post('/login', ['email' => 'rina.wulandari@bps.go.id', 'password' => 'password'])->assertStatus(429);
 
         // Email berhuruf kapital + spasi tetap berhasil login dan menerbitkan recaller cookie bila remember=1
         $ok = $this->post('/login', [
-            'email' => '  Kepala.Banjar@BPS.go.id ',
+            'email' => '  Ahmad.Zaki@BPS.go.id ',
             'password' => 'password',
             'remember' => '1',
         ]);
@@ -81,7 +86,7 @@ class PrismaDashboardAndRbacTest extends TestCase
     public function test_password_login_renders_unified_dashboard(): void
     {
         $response = $this->post('/login', [
-            'email' => 'kepala.banjar@bps.go.id',
+            'email' => 'andi.pratama@bps.go.id',
             'password' => 'password',
         ]);
 
@@ -110,70 +115,76 @@ class PrismaDashboardAndRbacTest extends TestCase
     {
         $this->travelTo('2026-12-10');
 
-        $superAdmin = User::where('email', 'kepala.banjar@bps.go.id')->firstOrFail();
-        $mentorA = User::where('email', 'andi.ipds@bps.go.id')->firstOrFail();
-        $mentorB = User::where('email', 'rina.sosial@bps.go.id')->firstOrFail();
+        $kepala = User::where('email', 'ahmad.zaki@bps.go.id')->firstOrFail();
+        $adminOps = User::where('email', 'siti.rahmawati@bps.go.id')->firstOrFail();
+        $mentorA = User::where('email', 'budi.santoso@bps.go.id')->firstOrFail();
+        $mentorB = User::where('email', 'rina.wulandari@bps.go.id')->firstOrFail();
+        $mentorAndi = User::where('email', 'andi.pratama@bps.go.id')->firstOrFail(); // Dual-Hat SUPER_ADMIN + Pembimbing Fauzil
         $fauzil = User::where('email', 'fauzil.adhiem@mhs.ulm.ac.id')->firstOrFail();
         $nadia = User::where('email', 'nadia.putri@mhs.ulm.ac.id')->firstOrFail();
 
-        // 1. Isolasi evaluasi bulanan antar mentor
+        // 1. Isolasi evaluasi bulanan antar mentor murni; Kepala BPS & Admin melihat semua evaluasi
         $mentorAEvals = MonthlyEvaluation::visibleTo($mentorA)->get();
         $mentorBEvals = MonthlyEvaluation::visibleTo($mentorB)->get();
-        $superEvals = MonthlyEvaluation::visibleTo($superAdmin)->get();
+        $kepalaEvals = MonthlyEvaluation::visibleTo($kepala)->get();
 
         $this->assertTrue($mentorAEvals->every(fn (MonthlyEvaluation $e) => $e->mentor_id === $mentorA->mentorProfile->id));
         $this->assertTrue($mentorBEvals->every(fn (MonthlyEvaluation $e) => $e->mentor_id === $mentorB->mentorProfile->id));
-        $this->assertGreaterThan($mentorAEvals->count(), $superEvals->count());
+        $this->assertGreaterThan($mentorAEvals->count(), $kepalaEvals->count());
 
-        // 2. Anti-retaliation umpan balik akhir: Nadia masih aktif -> tersegel untuk Mentor B, terbuka untuk Super Admin
+        // 2. Zero-Trust Blind Review: Nadia masih aktif -> tersegel untuk Mentor B & terblokir untuk Admin/Super Admin, terbuka EKSKLUSIF untuk Kepala BPS
         $nadiaFeedback = MentorFeedback::where('intern_id', $nadia->internProfile->id)->firstOrFail();
         $this->assertFalse($nadiaFeedback->isUnlockedFor($mentorB));
-        $this->assertTrue($nadiaFeedback->isUnlockedFor($superAdmin));
+        $this->assertFalse($nadiaFeedback->isUnlockedFor($adminOps));
+        $this->assertFalse($nadiaFeedback->isUnlockedFor($mentorAndi));
+        $this->assertTrue($nadiaFeedback->isUnlockedFor($kepala));
         $this->assertTrue($nadiaFeedback->isUnlockedFor($nadia));
 
-        // Alumni Rizky -> umpan balik akhir terbuka untuk mentornya (Budi)
-        $budi = User::where('email', 'budi.produksi@bps.go.id')->firstOrFail();
+        // Alumni Rizky -> umpan balik akhir terbuka untuk mentornya (Budi) dan Kepala BPS, tetap tidak untuk Admin lain
         $rizky = User::where('email', 'rizky.pratama@poliban.ac.id')->firstOrFail();
         $rizkyFeedback = MentorFeedback::where('intern_id', $rizky->internProfile->id)->firstOrFail();
-        $this->assertTrue($rizkyFeedback->isUnlockedFor($budi));
+        $this->assertTrue($rizkyFeedback->isUnlockedFor($mentorA));
+        $this->assertTrue($rizkyFeedback->isUnlockedFor($kepala));
+        $this->assertFalse($rizkyFeedback->isUnlockedFor($adminOps));
 
-        // 3. Super Admin mengelola 8 aspek standar; Mentor tidak boleh menyentuh aspek global
+        // 3. Admin Administrasi mengelola 8 aspek standar; Mentor murni & Kepala BPS tidak boleh menyentuh aspek global
         $globalAspect = EvaluationAspect::global()->ordered()->firstOrFail();
         $this->actingAs($mentorA)->patch(route('dashboard.evaluation-aspects.update', $globalAspect), ['name' => 'Hack'])->assertForbidden();
-        $this->actingAs($superAdmin)->post(route('dashboard.evaluation-aspects.store'), ['name' => 'Kepatuhan SOP Kantor'])->assertSessionHasNoErrors();
+        $this->actingAs($kepala)->patch(route('dashboard.evaluation-aspects.update', $globalAspect), ['name' => 'Hack'])->assertForbidden();
+        $this->actingAs($adminOps)->post(route('dashboard.evaluation-aspects.store'), ['name' => 'Kepatuhan SOP Kantor', 'scope' => 'GLOBAL'])->assertSessionHasNoErrors();
         $this->assertSame(9, EvaluationAspect::global()->active()->count());
 
-        // 4. Mentor mengelola Capaian Kurikulum sendiri (maksimal 5 aktif); tidak boleh menyentuh milik mentor lain
-        $this->assertSame(2, EvaluationAspect::curriculumForMentor($mentorA->mentorProfile->id)->active()->count());
+        // 4. Pembimbing (termasuk Dual-Hat Andi) mengelola Capaian Kurikulum sendiri (maksimal 5 aktif); mentor lain ditolak
+        $this->assertSame(2, EvaluationAspect::curriculumForMentor($mentorAndi->mentorProfile->id)->active()->count());
         for ($i = 3; $i <= 5; $i++) {
-            $this->actingAs($mentorA)->post(route('dashboard.evaluation-aspects.store'), ['name' => "Kurikulum IPDS #{$i}"])->assertSessionHasNoErrors();
+            $this->actingAs($mentorAndi)->post(route('dashboard.evaluation-aspects.store'), ['name' => "Kurikulum IPDS #{$i}", 'scope' => 'CURRICULUM'])->assertSessionHasNoErrors();
         }
-        $this->assertSame(5, EvaluationAspect::curriculumForMentor($mentorA->mentorProfile->id)->active()->count());
+        $this->assertSame(5, EvaluationAspect::curriculumForMentor($mentorAndi->mentorProfile->id)->active()->count());
         // Aspek ke-6 harus ditolak
-        $this->actingAs($mentorA)->post(route('dashboard.evaluation-aspects.store'), ['name' => 'Kurikulum Keenam'])
+        $this->actingAs($mentorAndi)->post(route('dashboard.evaluation-aspects.store'), ['name' => 'Kurikulum Keenam', 'scope' => 'CURRICULUM'])
             ->assertSessionHasErrors('aspect');
-        $this->assertSame(5, EvaluationAspect::curriculumForMentor($mentorA->mentorProfile->id)->active()->count());
+        $this->assertSame(5, EvaluationAspect::curriculumForMentor($mentorAndi->mentorProfile->id)->active()->count());
 
-        $mentorACurriculum = EvaluationAspect::curriculumForMentor($mentorA->mentorProfile->id)->firstOrFail();
+        $mentorACurriculum = EvaluationAspect::curriculumForMentor($mentorAndi->mentorProfile->id)->firstOrFail();
         $this->actingAs($mentorB)->delete(route('dashboard.evaluation-aspects.destroy', $mentorACurriculum))->assertForbidden();
 
-        // 5. Mentor A mengirim Evaluasi Bulanan Bulan 2 untuk Fauzil (skala SB/B/C/K)
+        // 5. Pembimbing Fauzil (Andi Dual-Hat) mengirim Evaluasi Bulanan Bulan 2 (skala SB/B/C/K)
         $activeAspects = EvaluationAspect::global()->active()->ordered()->get()
-            ->concat(EvaluationAspect::curriculumForMentor($mentorA->mentorProfile->id)->active()->ordered()->get());
+            ->concat(EvaluationAspect::curriculumForMentor($mentorAndi->mentorProfile->id)->active()->ordered()->get());
         $grades = $activeAspects->mapWithKeys(fn (EvaluationAspect $a) => [$a->id => 'SB'])->all();
 
-        // Mentor lain & Super Admin tidak boleh menilai Fauzil
+        // Mentor lain & Kepala BPS tidak boleh menilai Fauzil
         $this->actingAs($mentorB)->post(route('dashboard.evaluations.monthly.store', ['intern' => $fauzil->internProfile, 'period' => 2]), [
             'grades' => $grades,
             'comment_text' => 'Percobaan lintas mentor harus ditolak',
         ])->assertForbidden();
-        $this->actingAs($superAdmin)->post(route('dashboard.evaluations.monthly.store', ['intern' => $fauzil->internProfile, 'period' => 2]), [
+        $this->actingAs($kepala)->post(route('dashboard.evaluations.monthly.store', ['intern' => $fauzil->internProfile, 'period' => 2]), [
             'grades' => $grades,
-            'comment_text' => 'Super admin tidak menilai langsung',
+            'comment_text' => 'Kepala BPS tidak menilai langsung',
         ])->assertForbidden();
 
-        // Mentor A sukses menilai Bulan 2 Fauzil
-        $this->actingAs($mentorA)->post(route('dashboard.evaluations.monthly.store', ['intern' => $fauzil->internProfile, 'period' => 2]), [
+        // Andi (pembimbing Fauzil) sukses menilai Bulan 2 Fauzil
+        $this->actingAs($mentorAndi)->post(route('dashboard.evaluations.monthly.store', ['intern' => $fauzil->internProfile, 'period' => 2]), [
             'grades' => $grades,
             'comment_text' => 'Desain UI/UX PRISMA sangat rapi, konsisten dengan identitas visual BPS, dan tuntas tepat waktu.',
         ])->assertRedirect(route('dashboard.interns.show', ['intern' => $fauzil->internProfile, 'section' => 'evaluations', 'period' => 2]));
@@ -185,11 +196,11 @@ class PrismaDashboardAndRbacTest extends TestCase
 
         // Snapshot immutability: menghapus aspek kurikulum tidak merusak histori penilaian Bulan 2
         $originalName = $mentorACurriculum->name;
-        $this->actingAs($mentorA)->delete(route('dashboard.evaluation-aspects.destroy', $mentorACurriculum))->assertSessionHasNoErrors();
+        $this->actingAs($mentorAndi)->delete(route('dashboard.evaluation-aspects.destroy', $mentorACurriculum))->assertSessionHasNoErrors();
         $this->assertTrue($evalMonth2->fresh()->scores->contains('aspect_name_snapshot', $originalName));
 
-        // 6. Halaman Detail Peserta dedicated: Super Admin, Mentor pemilik, & Intern pemilik bisa akses; Intern lain & Mentor lain (yang tidak pernah membimbing) 403
-        $this->actingAs($superAdmin)->get(route('dashboard.interns.show', ['intern' => $fauzil->internProfile, 'section' => 'evaluations']))
+        // 6. Halaman Detail Peserta dedicated: Kepala BPS, Admin, Pembimbing pemilik, & Intern pemilik bisa akses; Intern lain & Mentor lain 403
+        $this->actingAs($kepala)->get(route('dashboard.interns.show', ['intern' => $fauzil->internProfile, 'section' => 'evaluations']))
             ->assertOk()
             ->assertSee('Evaluasi Bulanan')
             ->assertSee($originalName);
@@ -202,7 +213,7 @@ class PrismaDashboardAndRbacTest extends TestCase
 
         // 7. Edge case siklus tanggal masuk: 31 Jan -> 30 Apr menghasilkan 3 periode aman tanpa overflow Februari
         $edgeIntern = new InternProfile(['start_date' => '2026-01-31', 'end_date' => '2026-04-30']);
-        $edgePeriods = EvaluationScheduleService::periodsFor($edgeIntern, \Carbon\Carbon::parse('2026-03-10'));
+        $edgePeriods = EvaluationScheduleService::periodsFor($edgeIntern, Carbon::parse('2026-03-10'));
         $this->assertCount(3, $edgePeriods);
         $this->assertSame('2026-01-31', $edgePeriods[0]['period_start']->toDateString());
         $this->assertSame('2026-02-27', $edgePeriods[0]['period_end']->toDateString());
@@ -211,11 +222,14 @@ class PrismaDashboardAndRbacTest extends TestCase
         $this->assertSame('UPCOMING', $edgePeriods[1]['status']);
 
         // 8. Seluruh sub-tampilan tab Evaluasi untuk semua peran ter-render bersih (HTTP 200)
-        foreach (['evaluations', 'feedbacks', 'aspects'] as $v) {
-            $this->actingAs($superAdmin)->get("/dashboard?tab=reviews&view={$v}")->assertOk();
+        foreach (['evaluations', 'feedbacks'] as $v) {
+            $this->actingAs($kepala)->get("/dashboard?tab=reviews&view={$v}")->assertOk();
+        }
+        foreach (['evaluations', 'queue', 'curriculum', 'feedbacks', 'aspects'] as $v) {
+            $this->actingAs($adminOps)->get("/dashboard?tab=reviews&view={$v}")->assertOk();
         }
         foreach (['queue', 'history', 'curriculum', 'feedbacks'] as $v) {
-            $this->actingAs($mentorA)->get("/dashboard?tab=reviews&view={$v}")->assertOk();
+            $this->actingAs($mentorB)->get("/dashboard?tab=reviews&view={$v}")->assertOk();
         }
         foreach (['monthly', 'feedback'] as $v) {
             $this->actingAs($fauzil)->get("/dashboard?tab=reviews&view={$v}")->assertOk();
@@ -224,7 +238,7 @@ class PrismaDashboardAndRbacTest extends TestCase
 
     public function test_intern_metadata_and_10_point_scale_validation(): void
     {
-        $superAdmin = User::where('email', 'kepala.banjar@bps.go.id')->firstOrFail();
+        $superAdmin = User::where('email', 'siti.rahmawati@bps.go.id')->firstOrFail();
         $kaspulIntern = InternProfile::whereHas('user', fn ($q) => $q->where('email', 'kaspul.anwar@mhs.ulm.ac.id'))->firstOrFail();
 
         // Check seeded metadata exists
@@ -282,7 +296,7 @@ class PrismaDashboardAndRbacTest extends TestCase
 
     public function test_super_admin_can_create_mentor_and_group_or_remove_interns(): void
     {
-        $superAdmin = User::where('email', 'kepala.banjar@bps.go.id')->firstOrFail();
+        $superAdmin = User::where('email', 'siti.rahmawati@bps.go.id')->firstOrFail();
         $kaspulIntern = InternProfile::whereHas('user', fn ($q) => $q->where('email', 'kaspul.anwar@mhs.ulm.ac.id'))->firstOrFail();
 
         // 1. Super Admin adds a new Mentor account (cukup nama + email; pembimbing melengkapi sendiri)
@@ -313,7 +327,7 @@ class PrismaDashboardAndRbacTest extends TestCase
 
     public function test_every_role_manages_own_account_and_password_needs_current_one(): void
     {
-        $mentor = User::where('email', 'andi.ipds@bps.go.id')->firstOrFail();
+        $mentor = User::where('email', 'andi.pratama@bps.go.id')->firstOrFail();
         $intern = User::where('email', 'kaspul.anwar@mhs.ulm.ac.id')->firstOrFail();
 
         // Pembimbing mengisi data diri -> phone di users, jabatan, pendidikan terakhir & keahlian di mentor_profiles
@@ -363,7 +377,7 @@ class PrismaDashboardAndRbacTest extends TestCase
             'new_password_confirmation' => 'sandi-baru-123',
         ])->assertSessionHasNoErrors();
         $this->assertSame('andi.baru@bps.go.id', $mentor->fresh()->email);
-        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('sandi-baru-123', $mentor->fresh()->password));
+        $this->assertTrue(Hash::check('sandi-baru-123', $mentor->fresh()->password));
 
         // Pengaturan tampilan tersimpan per akun dan dipakai saat render, untuk semua peran
         $this->actingAs($intern)->post(route('dashboard.settings.update'), ['theme' => 'dark', 'font_scale' => 'large'])
@@ -374,26 +388,29 @@ class PrismaDashboardAndRbacTest extends TestCase
         $this->actingAs($intern)->post(route('dashboard.settings.update'), ['theme' => 'neon', 'font_scale' => 'large'])
             ->assertSessionHasErrors('theme');
 
-        // Manajemen Pengguna hanya untuk Super Admin
-        $this->actingAs($mentor->fresh())->get('/dashboard?tab=users')->assertOk()->assertDontSee('Pengguna & Hak Akses', false);
+        // Manajemen Pengguna tidak tampil untuk pembimbing murni
+        $pureMentor = User::where('email', 'rina.wulandari@bps.go.id')->firstOrFail();
+        $this->actingAs($pureMentor)->get('/dashboard?tab=users')->assertOk()->assertDontSee('Pengguna &amp; Hak Akses', false);
     }
 
     public function test_only_super_admin_manages_accounts_and_roles(): void
     {
-        $superAdmin = User::where('email', 'kepala.banjar@bps.go.id')->firstOrFail();
-        $busyMentor = User::where('email', 'andi.ipds@bps.go.id')->firstOrFail(); // punya peserta ACTIVE
-        $freeMentor = User::where('email', 'dewi.distribusi@bps.go.id')->firstOrFail(); // tanpa peserta
-        $intern = User::where('email', 'kaspul.anwar@mhs.ulm.ac.id')->firstOrFail();
-        $act = fn (User $as, User $target, string $action) => $this->actingAs($as)
-            ->patch(route('dashboard.accounts.update', $target), ['action' => $action]);
+        $this->travelTo('2026-12-10');
 
-        // Selain Super Admin ditolak
+        $superAdmin = User::where('email', 'andi.pratama@bps.go.id')->firstOrFail();
+        $busyMentor = User::where('email', 'rina.wulandari@bps.go.id')->firstOrFail(); // punya peserta ACTIVE (Nadia)
+        $freeMentor = User::where('email', 'dewi.kartika@bps.go.id')->firstOrFail(); // tanpa peserta
+        $intern = User::where('email', 'kaspul.anwar@mhs.ulm.ac.id')->firstOrFail();
+        $act = fn (User $as, User $target, string $action, array $extra = []) => $this->actingAs($as)
+            ->patch(route('dashboard.accounts.update', $target), array_merge(['action' => $action], $extra));
+
+        // Selain Super Admin/Admin ditolak; Admin tidak bisa promosi peran
         $act($busyMentor, $freeMentor, 'promote')->assertForbidden();
         $act($intern, $intern, 'promote')->assertForbidden();
 
-        // Peserta tidak bisa dijadikan Super Admin; pembimbing dengan bimbingan aktif ditahan
+        // Peserta tidak bisa dijadikan Super Admin; pembimbing dengan bimbingan aktif ditahan jika diangkat jadi Kepala BPS
         $act($superAdmin, $intern, 'promote')->assertSessionHasErrors('account');
-        $act($superAdmin, $busyMentor, 'promote')->assertSessionHasErrors('account');
+        $act($superAdmin, $busyMentor, 'change_role', ['role' => User::ROLE_KEPALA_BPS])->assertSessionHasErrors('account');
         $this->assertSame('MENTOR', $busyMentor->fresh()->role);
 
         // Super Admin tidak bisa mengunci dirinya sendiri
@@ -403,15 +420,15 @@ class PrismaDashboardAndRbacTest extends TestCase
         // Naik lalu turun peran
         $act($superAdmin, $freeMentor, 'promote')->assertSessionHasNoErrors();
         $this->assertSame('SUPER_ADMIN', $freeMentor->fresh()->role);
-        $this->actingAs($superAdmin)->get('/dashboard?tab=users')->assertOk()->assertSee('Pengguna & Hak Akses', false);
+        $this->actingAs($superAdmin)->get('/dashboard?tab=users')->assertOk()->assertSee('Pengguna &amp; Hak Akses', false);
         $act($superAdmin, $freeMentor, 'demote');
         $this->assertSame('MENTOR', $freeMentor->fresh()->role);
 
         // Reset sandi mematikan sandi lama; nonaktif menolak login
         $act($superAdmin, $intern, 'reset_password')->assertSessionHasNoErrors();
-        $this->assertFalse(\Illuminate\Support\Facades\Hash::check('password', $intern->fresh()->password));
+        $this->assertFalse(Hash::check('password', $intern->fresh()->password));
 
-        $act($superAdmin, $freeMentor, 'deactivate');
+        $act($superAdmin, $freeMentor, 'deactivate', ['deactivation_reason' => 'Mutasi / Pindah Satker']);
         auth()->logout();
         $this->post('/login', ['email' => $freeMentor->email, 'password' => 'password']);
         $this->assertGuest();
@@ -419,8 +436,8 @@ class PrismaDashboardAndRbacTest extends TestCase
 
     public function test_overview_is_scoped_per_role_and_letters_projects_follow_new_rules(): void
     {
-        $admin = User::where('email', 'kepala.banjar@bps.go.id')->firstOrFail();
-        $mentor = User::where('email', 'andi.ipds@bps.go.id')->firstOrFail(); // membimbing Kaspul & Fauzil
+        $admin = User::where('email', 'siti.rahmawati@bps.go.id')->firstOrFail();
+        $mentor = User::where('email', 'rina.wulandari@bps.go.id')->firstOrFail(); // membimbing Nadia (pure mentor)
         $kaspul = User::where('email', 'kaspul.anwar@mhs.ulm.ac.id')->firstOrFail();
         $nadia = User::where('email', 'nadia.putri@mhs.ulm.ac.id')->firstOrFail(); // MagangHub, bimbingan Rina
         $names = fn ($response, string $key) => $response->viewData($key)->pluck('user.name')->all();
@@ -428,8 +445,8 @@ class PrismaDashboardAndRbacTest extends TestCase
         // Ringkasan: admin semua, pembimbing hanya bimbingannya (termasuk riwayat), peserta hanya dirinya
         $this->assertCount(6, $this->actingAs($admin)->get('/dashboard')->assertOk()->viewData('summaryInterns'));
         $mentorDash = $this->actingAs($mentor)->get('/dashboard')->assertOk();
-        $this->assertEqualsCanonicalizing(['M. Kaspul Anwar', 'Achmad Fauzil Adhiem'], $names($mentorDash, 'summaryInterns'));
-        $this->assertEqualsCanonicalizing(['M. Kaspul Anwar', 'Achmad Fauzil Adhiem'], $names($mentorDash, 'allInterns'));
+        $this->assertEqualsCanonicalizing(['Nadia Putri Azzahra'], $names($mentorDash, 'summaryInterns'));
+        $this->assertEqualsCanonicalizing(['Nadia Putri Azzahra'], $names($mentorDash, 'allInterns'));
         $internDash = $this->actingAs($kaspul)->get('/dashboard')->assertOk()->assertDontSee('Nadia Putri Azzahra');
         $this->assertSame(['M. Kaspul Anwar'], $names($internDash, 'allInterns'));
 
@@ -443,7 +460,7 @@ class PrismaDashboardAndRbacTest extends TestCase
             ->assertDontSee('Rombongan')
             ->assertSee('id="calScroll"', false);
         // Pembimbing Rina (hanya membimbing Nadia di Batch 2, bukan Batch 1) tetap melihat Batch 2 · 2026
-        $rina = User::where('email', 'rina.sosial@bps.go.id')->firstOrFail();
+        $rina = User::where('email', 'rina.wulandari@bps.go.id')->firstOrFail();
         $this->actingAs($rina)->get('/dashboard')->assertOk()->assertSee('Batch 2 · 2026')->assertDontSee('Batch 1 · 2026');
         // Peserta yang belum mulai (Ahmad Fikri, mulai 20 Nov) tidak ditagih todo evaluasi sebelum hari pertama
         $fikri = User::where('email', 'fikri.haikal@smkn1mtp.sch.id')->firstOrFail();
@@ -456,17 +473,17 @@ class PrismaDashboardAndRbacTest extends TestCase
         $this->assertContains('M. Kaspul Anwar', $names($this->actingAs($admin)->get('/dashboard?tab=interns&filter_group=alumni'), 'interns'));
 
         // Surat gabungan bertipe, dan peserta bisa punya pengajuan + penerimaan
-        \Illuminate\Support\Facades\Storage::fake('local');
+        Storage::fake('local');
         $this->actingAs($admin)->post(route('dashboard.letters.store'), [
             'letter_number' => 'B-001/BPS/6303/2026',
             'type' => 'PENERIMAAN',
             'institution_id' => $kaspul->internProfile->institution_id,
             'letter_date' => '2026-09-28',
             'intern_ids' => [$kaspul->internProfile->id, $nadia->internProfile->id],
-            'pdf_file' => \Illuminate\Http\UploadedFile::fake()->create('terima.pdf', 10, 'application/pdf'),
+            'pdf_file' => UploadedFile::fake()->create('terima.pdf', 10, 'application/pdf'),
         ])->assertSessionHasNoErrors();
         $this->assertEqualsCanonicalizing(['PENGAJUAN', 'PENERIMAAN'], $kaspul->internProfile->letters()->pluck('type')->all());
-        $accept = \App\Models\InternshipLetter::where('type', 'PENERIMAAN')->latest('id')->firstOrFail();
+        $accept = InternshipLetter::where('type', 'PENERIMAAN')->latest('id')->firstOrFail();
         $fauzil = User::where('email', 'fauzil.adhiem@mhs.ulm.ac.id')->firstOrFail();
         $this->actingAs($nadia)->get(route('dashboard.archives.download', ['type' => 'letter', 'id' => $accept->id]))->assertOk();
         $this->actingAs($fauzil)->get(route('dashboard.archives.download', ['type' => 'letter', 'id' => $accept->id]))->assertForbidden();
@@ -512,9 +529,11 @@ class PrismaDashboardAndRbacTest extends TestCase
         $circleUserPath = 'd="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"';
 
         $roles = [
-            ['email' => 'kepala.banjar@bps.go.id', 'hasAdminMentorMenus' => true, 'isSuperAdmin' => true],
-            ['email' => 'andi.ipds@bps.go.id', 'hasAdminMentorMenus' => true, 'isSuperAdmin' => false],
-            ['email' => 'kaspul.anwar@mhs.ulm.ac.id', 'hasAdminMentorMenus' => false, 'isSuperAdmin' => false],
+            ['email' => 'andi.pratama@bps.go.id', 'hasAdminMentorMenus' => true, 'hasSistemGroup' => true],
+            ['email' => 'ahmad.zaki@bps.go.id', 'hasAdminMentorMenus' => true, 'hasSistemGroup' => true],
+            ['email' => 'siti.rahmawati@bps.go.id', 'hasAdminMentorMenus' => true, 'hasSistemGroup' => true],
+            ['email' => 'rina.wulandari@bps.go.id', 'hasAdminMentorMenus' => true, 'hasSistemGroup' => false],
+            ['email' => 'kaspul.anwar@mhs.ulm.ac.id', 'hasAdminMentorMenus' => false, 'hasSistemGroup' => false],
         ];
 
         foreach ($roles as $case) {
@@ -557,7 +576,7 @@ class PrismaDashboardAndRbacTest extends TestCase
                 $res->assertDontSee($folderUserPath, false);
             }
 
-            if ($case['isSuperAdmin']) {
+            if ($case['hasSistemGroup']) {
                 $res->assertSee('id="navGroup-sistem">Sistem</div>', false);
                 $res->assertSee($shieldKeyholePath, false);
             } else {
@@ -579,7 +598,7 @@ class PrismaDashboardAndRbacTest extends TestCase
             foreach (['overview', 'activities'] as $utamaTab) {
                 $partial = $this->actingAs($user)
                     ->withHeader('X-Prisma-Partial', '1')
-                    ->get('/dashboard?tab=' . $utamaTab);
+                    ->get('/dashboard?tab='.$utamaTab);
 
                 $partial->assertOk()
                     ->assertSee('data-group="Utama"', false)
@@ -590,8 +609,8 @@ class PrismaDashboardAndRbacTest extends TestCase
 
     public function test_super_admin_overview_renders_separate_institution_and_major_charts_below_calendar(): void
     {
-        $admin = User::where('email', 'kepala.banjar@bps.go.id')->firstOrFail();
-        $mentor = User::where('email', 'andi.ipds@bps.go.id')->firstOrFail();
+        $admin = User::where('email', 'ahmad.zaki@bps.go.id')->firstOrFail();
+        $mentor = User::where('email', 'rina.wulandari@bps.go.id')->firstOrFail();
         $intern = User::where('email', 'kaspul.anwar@mhs.ulm.ac.id')->firstOrFail();
 
         $res = $this->actingAs($admin)->get('/dashboard')->assertOk();
@@ -625,13 +644,13 @@ class PrismaDashboardAndRbacTest extends TestCase
 
     public function test_dashboard_action_dropdown_menus_render_across_tabs_and_roles(): void
     {
-        $admin = User::where('email', 'kepala.banjar@bps.go.id')->firstOrFail();
-        $mentor = User::where('email', 'andi.ipds@bps.go.id')->firstOrFail();
+        $admin = User::where('email', 'andi.pratama@bps.go.id')->firstOrFail();
+        $mentor = User::where('email', 'rina.wulandari@bps.go.id')->firstOrFail();
         $intern = User::where('email', 'kaspul.anwar@mhs.ulm.ac.id')->firstOrFail();
 
         // Super Admin: tab pengguna, arsip, proyek, mentor, aspek evaluasi
         foreach (['users', 'archives', 'projects', 'mentors'] as $tab) {
-            $this->actingAs($admin)->get('/dashboard?tab=' . $tab)
+            $this->actingAs($admin)->get('/dashboard?tab='.$tab)
                 ->assertOk()
                 ->assertSee('data-action-menu', false)
                 ->assertSee('data-action-popover', false)
@@ -643,7 +662,7 @@ class PrismaDashboardAndRbacTest extends TestCase
 
         // Pembimbing BPS: tab arsip, proyek, kurikulum
         foreach (['archives', 'projects', 'mentors'] as $tab) {
-            $this->actingAs($mentor)->get('/dashboard?tab=' . $tab)
+            $this->actingAs($mentor)->get('/dashboard?tab='.$tab)
                 ->assertOk()
                 ->assertSee('data-action-menu', false);
         }
@@ -653,7 +672,7 @@ class PrismaDashboardAndRbacTest extends TestCase
 
         // Peserta Magang: tab arsip & proyek akhir
         foreach (['archives', 'projects'] as $tab) {
-            $this->actingAs($intern)->get('/dashboard?tab=' . $tab)
+            $this->actingAs($intern)->get('/dashboard?tab='.$tab)
                 ->assertOk()
                 ->assertSee('data-action-menu', false);
         }
@@ -661,8 +680,8 @@ class PrismaDashboardAndRbacTest extends TestCase
 
     public function test_dashboard_app_shell_partial_navigation_and_fast_due_eval_work_for_all_roles(): void
     {
-        $admin = User::where('email', 'kepala.banjar@bps.go.id')->firstOrFail();
-        $mentor = User::where('email', 'andi.ipds@bps.go.id')->firstOrFail();
+        $admin = User::where('email', 'ahmad.zaki@bps.go.id')->firstOrFail();
+        $mentor = User::where('email', 'andi.pratama@bps.go.id')->firstOrFail();
         $intern = User::where('email', 'kaspul.anwar@mhs.ulm.ac.id')->firstOrFail();
 
         // Full dashboard contains app-shell hooks, progress bar, and skeleton/prefetch engine
@@ -679,11 +698,11 @@ class PrismaDashboardAndRbacTest extends TestCase
         foreach (['overview', 'interns', 'archives', 'projects', 'users', 'mentors', 'reviews', 'settings'] as $tab) {
             $res = $this->actingAs($admin)
                 ->withHeader('X-Prisma-Partial', '1')
-                ->get('/dashboard?tab=' . $tab);
+                ->get('/dashboard?tab='.$tab);
 
             $res->assertOk()
                 ->assertSee('data-prisma-partial="1"', false)
-                ->assertSee('data-tab="' . $tab . '"', false)
+                ->assertSee('data-tab="'.$tab.'"', false)
                 ->assertSee('data-prisma-slot="main"', false)
                 ->assertSee('data-prisma-slot="modals"', false)
                 ->assertDontSee('<!doctype html>', false);
@@ -717,7 +736,7 @@ class PrismaDashboardAndRbacTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/body\.is-login-arrival\s+\.db-main\s*\{[^}]*\bboth\b/i', $css);
         $this->assertStringContainsString('max-height: calc((100dvh - 24px) / var(--db-zoom));', $css);
 
-        $admin = User::where('email', 'kepala.banjar@bps.go.id')->firstOrFail();
+        $admin = User::where('email', 'ahmad.zaki@bps.go.id')->firstOrFail();
         $intern = User::where('email', 'kaspul.anwar@mhs.ulm.ac.id')->firstOrFail();
         $internProfile = $intern->internProfile()->firstOrFail();
 
@@ -733,9 +752,9 @@ class PrismaDashboardAndRbacTest extends TestCase
         for ($i = 1; $i <= 13; $i++) {
             InternProject::create([
                 'intern_id' => $internProfile->id,
-                'title' => 'Proyek Approved #' . $i,
+                'title' => 'Proyek Approved #'.$i,
                 'category' => 'ANALISIS_DATA',
-                'description' => 'Deskripsi proyek disetujui #' . $i,
+                'description' => 'Deskripsi proyek disetujui #'.$i,
                 'status' => 'APPROVED',
                 'updated_at' => now()->addMinutes($i),
             ]);
@@ -753,7 +772,7 @@ class PrismaDashboardAndRbacTest extends TestCase
             ->withHeader('X-Prisma-Partial', '1')
             ->get('/dashboard?tab=projects&filter_status=REVISION')
             ->assertOk()
-            ->assertSee('Semua (' . $totalProjects . ')')
+            ->assertSee('Semua ('.$totalProjects.')')
             ->assertSee($revProject->title)
             ->assertDontSee('Proyek Approved #13')
             ->assertDontSee("addEventListener('DOMContentLoaded'", false);
@@ -775,7 +794,7 @@ class PrismaDashboardAndRbacTest extends TestCase
 
     public function test_per_page_whitelist_grid_view_and_removed_institutions_tab(): void
     {
-        $admin = User::where('email', 'kepala.banjar@bps.go.id')->firstOrFail();
+        $admin = User::where('email', 'ahmad.zaki@bps.go.id')->firstOrFail();
 
         // Tab institutions sudah dihapus dan jatuh kembali ke overview dengan aman
         $this->actingAs($admin)

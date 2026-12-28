@@ -1,7 +1,7 @@
 # Architecture Decision Records (ADR)
 **Nama Sistem:** PRISMA (*Pengelolaan Riwayat, Informasi, dan Sistem Manajemen Magang Adaptif*)  
 **Instansi:** Badan Pusat Statistik (BPS) Kabupaten Banjar  
-**Versi Dokumen:** 1.3 (Living Document — *Penambahan ADR-010: Struktur Monorepo Terisolasi web/, ai-service/, docs/*)  
+**Versi Dokumen:** 1.4 (Living Document — *Penambahan ADR-011: Arsitektur RBAC 5 Peran, Dual-Hat Pembimbing, Master Divisi Dinamis, & Siklus Hidup Akun Production BPS*)  
 
 Dokumen ini mencatat keputusan-keputusan arsitektur dan produk paling krusial (*key decisions*) dalam pengembangan sistem **PRISMA**. Setiap catatan menjelaskan konteks masalah, opsi yang dipertimbangkan, keputusan yang diambil, serta konsekuensinya.
 
@@ -21,6 +21,7 @@ Dokumen ini mencatat keputusan-keputusan arsitektur dan produk paling krusial (*
 | **ADR-008** | Standarisasi Basis Data PostgreSQL + DBeaver (Kesiapan AI/ML & Portabilitas Eloquent ORM) | Accepted | November 2026 |
 | **ADR-009** | Penyederhanaan Pra-Implementasi (*Ponytail Audit*): Filament Dashboard + Blade Landing Page, Blind Review, & Deferral Modul AI | Accepted | November 2026 |
 | **ADR-010** | Struktur Monorepo Terisolasi (`web/`, `ai-service/`, `docs/`) untuk Pemisahan Lingkungan Multi-Bahasa | Accepted | November 2026 |
+| **ADR-011** | Arsitektur RBAC 5 Peran + *Dual-Hat* Pembimbing, Master Divisi Dinamis, & Siklus Hidup Akun Production BPS | Accepted | Desember 2026 |
 
 ---
 
@@ -167,3 +168,24 @@ Dokumen ini mencatat keputusan-keputusan arsitektur dan produk paling krusial (*
   * (+) **Isolasi Lingkungan Docker & CI/CD:** Memudahkan pembuatan `Dockerfile` mandiri di masing-masing subfolder (`./web/Dockerfile` dan `./ai-service/Dockerfile`) yang diorkestrasi oleh satu `docker-compose.yml` di *root*.
   * (+) **Kerapian Repositori & Pemisahan Tanggung Jawab (*Separation of Concerns*):** Folder `docs/` dan folder kode sumber terpisah tegas sehingga tim pengembang maupun agen AI memiliki konteks kerja yang jelas tanpa polusi berkas antar-servis.
   * (-) **Perpindahan Direktori Terminal:** Pengembang perlu melakukan `cd web` saat mengeksekusi perintah `php artisan` atau `composer`, dan `cd ai-service` saat menjalankan `uvicorn`. Hal ini dianggap sebagai *trade-off* minor demi kerapian dan stabilitas arsitektur.
+
+---
+
+### ADR-011: Arsitektur RBAC 5 Peran + *Dual-Hat* Pembimbing, Master Divisi Dinamis, & Siklus Hidup Akun Production BPS
+* **Konteks:** Desain awal 3 peran (`SUPER_ADMIN`, `MENTOR`, `INTERN`) menyatukan tugas Eksekutif Kepala BPS, operasional harian Bagian Administrasi, dan tata kelola sistem TI ke dalam satu peran `SUPER_ADMIN`, sementara melabeli `MENTOR` sebagai "Admin" padahal tanpa kewenangan administratif. Selain itu, realitas BPS Kabupaten menunjukkan: (1) pegawai & Kepala BPS rutin mengalami mutasi/rotasi, (2) staf Bagian Administrasi sering merangkap sebagai pembimbing peserta Magang Mandiri, (3) pengelompokan divisi/fungsi magang perlu fleksibel tanpa mengikat Jabatan Fungsional PNS, dan (4) privasi *Blind Review* (umpan balik tersegel) harus dijaga ketat hanya untuk Kepala BPS.
+* **Keputusan:**
+  1. **5 Peran Akses Berbasis *Separation of Duties* (Laravel Gates & Policies):**
+     * `SUPER_ADMIN` (**Pengelola Sistem / Admin TI — Prakom**): Kelola akun struktural (`KEPALA_BPS`, `ADMIN`, `SUPER_ADMIN`), rotasi jabatan, audit tata kelola, dan *fallback* operasional.
+     * `KEPALA_BPS` (**Kepala BPS — Pimpinan**): Murni *Read-Only Oversight* seluruh data kantor + **pemilik akses eksklusif *Blind Review* tersegel** (`feedback.view-unsealed`).
+     * `ADMIN` (**Admin Administrasi — Bagian Umum**): Operasional penuh pemagangan (peserta, pembimbing, master divisi, kuota kantor, aspek standar global, arsip surat), **tanpa akses** ke *Blind Review* tersegel maupun akun struktural (`KEPALA_BPS`, `SUPER_ADMIN`, `ADMIN` lain).
+     * `MENTOR` (**Pembimbing BPS**): Fokus pembinaan peserta bimbingannya sendiri (logbook, proyek, kurikulum, evaluasi bulanan).
+     * `INTERN` (**Peserta Magang**): Onboarding, absen/logbook, proyek akhir, surat pribadi, umpan balik akhir (otomatis *read-only* saat Alumni).
+  2. **Dukungan *Dual-Hat* (`users.is_mentor_active` + `mentor_profiles`):** `ADMIN` dan `SUPER_ADMIN` dapat aktif merangkap sebagai Pembimbing untuk anak bimbingannya sendiri tanpa perlu 2 akun, disertai filter cakupan *"Semua Kantor"* vs *"Bimbingan Saya"*.
+  3. **Master Divisi / Fungsi Dinamis (`divisions`):** Mengganti enum 6 divisi statis menjadi tabel master yang dapat ditambah, diubah, diarsipkan, atau dihapus aman oleh `ADMIN` dan `SUPER_ADMIN`; Jabatan Fungsional PNS tidak lagi menjadi field wajib.
+  4. **Siklus Hidup Akun & Anti Lock-Out Production:**
+     * *Smart Hard Delete* hanya diizinkan untuk akun salah input dengan 0 login dan 0 aktivitas/relasi data.
+     * Pegawai mutasi/purna tugas/sertijab wajib di-*offboard* (`is_active = false`, simpan `deactivated_at`, `deactivated_by`, `deactivation_reason`, revoke sessions, dan wajib alihkan peserta aktif terlebih dahulu).
+     * Proteksi *Last Super Admin Guard*, tabel permanen `governance_audit_logs`, serta *Break-Glass CLI* `php artisan prisma:grant-superadmin` untuk pemulihan darurat server BPS.
+* **Alasan & Konsekuensi:**
+  * (+) Selaras penuh dengan struktur birokrasi BPS Kabupaten, prinsip keamanan informasi SPBE, dan kesiapan deploy di domain resmi `*.bps.go.id` (termasuk kesiapan integrasi SSO BPS).
+  * (+) Terverifikasi penuh melalui 56 test suite PHPUnit (1.215 assertions), termasuk uji isolasi *Zero-Trust Blind Review*, *read-only* Kepala BPS, *Dual-Hat*, dan *Break-Glass CLI*.

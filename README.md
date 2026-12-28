@@ -50,8 +50,9 @@
 
 1. **Dual Admission Tracks:** Enforces distinct business rules for **Independent Campus/SMK Interns** (final project required) and **MagangHub Kemnaker Interns** (no final project required).
 2. **Protected Document Archives:** Application letters, acceptance letters, and intern CVs are stored in Laravel private storage (`storage/app/private`) and served exclusively through authorized controllers.
-3. **Two-Way Blind Review:** Interns and mentors rate each other on a 1 to 10 scale. Mutual feedback stays locked for both parties until both sides submit, while the Head of BPS (`SUPER_ADMIN`) retains full oversight visibility.
-4. **Official BPS Visual System:** Both the public landing pages and internal multi-role dashboards follow the official BPS color palette (Blue `#005596`, Green `#6CBE45`, Orange `#F7941E`).
+3. **Zero-Trust Blind Review & Two-Way Evaluations:** Mentors submit monthly rubric evaluations for their supervisees, while interns submit end-of-internship feedback for their mentor. Intern-to-mentor feedback remains sealed during the active internship (visible exclusively to **Kepala BPS** for unbiased oversight) and unlocks for the mentor only after completion; `ADMIN` and `SUPER_ADMIN` cannot view other mentors' Blind Reviews.
+4. **5-Role Governance & Account Lifecycle:** Implements strict Separation of Duties (`SUPER_ADMIN`, `KEPALA_BPS`, `ADMIN`, `MENTOR`, `INTERN`), Dual-Hat Mentorship (`is_mentor_active`), dynamic division management, Governance Audit Logs, Offboarding with session revocation, Smart Hard Delete for unused accounts, and a Break-Glass CLI (`php artisan prisma:grant-superadmin`).
+5. **Official BPS Visual System:** Both the public landing pages and internal multi-role dashboards follow the official BPS color palette (Blue `#005596`, Green `#6CBE45`, Orange `#F7941E`).
 
 ---
 
@@ -60,10 +61,12 @@
 | Module / Role | Core Capabilities |
 | :--- | :--- |
 | **Public Pages** | Marketing landing page (`/`), system overview (`/tentang`), feature catalog (`/fitur`), internship guide (`/panduan`), and quick docs (`/docs`). |
-| **Super Admin (Head of BPS)** | Organization-wide summary metrics, user account and active status management, mentor directory and division quota management, master institution and major normalization, letter archive oversight, and full Blind Review visibility. |
-| **Mentor (BPS Supervisor)** | Self-onboarding profile setup, intern verification and assignment, final project review and approval, and Mentor-to-Intern evaluations. |
-| **Intern (Participant)** | Self-onboarding biodata and CV upload, final project submission portfolio (Independent Track), program status and calendar tracking, and Intern-to-Mentor evaluations. |
-| **Security and Privacy** | Session-based authentication, login rate limiting, active user and workflow gate middleware, and controller-level authorization for private PDFs and photos. |
+| **Super Admin (Admin TI / Prakom)** | Structural account governance (`KEPALA_BPS`, `ADMIN`, `SUPER_ADMIN`), role rotation, account lifecycle (Offboarding & Smart Hard Delete), Governance Audit Logs, Break-Glass CLI, operational fallback, and optional Dual-Hat Mentorship (`is_mentor_active`). |
+| **Kepala BPS (Executive Oversight)** | Pure read-only organization-wide oversight (KPI metrics, interns, divisions, mentors, logbooks, projects, letter archives, evaluations) plus **exclusive access to sealed & all Blind Reviews**. Cannot mutate operational data or act as a Dual-Hat mentor. |
+| **Admin Administrasi (Bagian Umum)** | Daily internship operations: intern & mentor onboarding, mentor assignment/reassignment, dynamic division CRUD, global office quota & standard evaluation aspects, office letter archives, `MENTOR`/`INTERN` account lifecycle, and optional Dual-Hat Mentorship. |
+| **Pembimbing (`MENTOR`)** | Scoped strictly to supervised interns: daily logbook verification, final project & milestone reviews, monthly evaluations, and personal curriculum aspects (up to 5). |
+| **Peserta Magang (`INTERN`)** | Self-onboarding biodata and CV upload, daily logbooks, final project & milestones (Independent Track), personal document access, and end-of-internship mentor feedback; automatically transitions to read-only Alumni mode after `end_date`. |
+| **Security, Governance & Privacy** | Session-based auth (`last_login_at` tracking), centralized Gates & Policies (`PrismaAuthorization`, `UserManagementPolicy`), Zero-Trust Blind Review scopes, login rate limiting, active-account session revocation, and controller-level authorization for private PDFs and photos. |
 
 ---
 
@@ -251,21 +254,20 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000).
 
 ## Default Demo Accounts
 
-After setup finishes, sign in at **`/login`** using any of the seeded accounts below. **The default password for all demo accounts is `password`**.
+After setup finishes, sign in at **`/login`** using any of the 5 organic role demo accounts shown on the login screen. **The default password for all demo accounts is `password`**.
 
 | Role | Name | Email | Notes |
 | :--- | :--- | :--- | :--- |
-| **Super Admin** | Dr. Ir. H. Ahmad Zaki, M.Si. | `kepala.banjar@bps.go.id` | Full system and Blind Review access |
-| **Mentor (IPDS)** | Andi Pratama, S.ST., M.Kom. | `andi.ipds@bps.go.id` | IPDS division supervisor |
-| **Mentor (Sosial)** | Hj. Rina Wulandari, S.Si., M.E. | `rina.sosial@bps.go.id` | Social Statistics supervisor |
-| **Mentor (Produksi)** | Budi Santoso, S.ST. | `budi.produksi@bps.go.id` | Production Statistics supervisor |
-| **Intern (Active, Independent)** | M. Kaspul Anwar | `kaspul.anwar@mhs.ulm.ac.id` | Independent Campus Track (with final project) |
-| **Intern (Active, Independent)** | Achmad Fauzil Adhiem | `fauzil.adhiem@mhs.ulm.ac.id` | Demonstrates locked Blind Review state |
-| **Intern (Active, MagangHub)** | Nadia Putri Azzahra | `nadia.putri@mhs.ulm.ac.id` | MagangHub Kemnaker Track (no final project) |
-| **Intern (Completed)** | Muhammad Rizky Pratama | `rizky.pratama@poliban.ac.id` | `COMPLETED` status |
+| **Super Admin (Prakom)** | Andi Pratama, S.ST., M.Kom. | `andi.pratama@bps.go.id` | System governance, account rotation, audit log + Dual-Hat Mentor (IPDS) |
+| **Kepala BPS** | Dr. Ir. H. Ahmad Zaki, M.Si. | `ahmad.zaki@bps.go.id` | Pure Read-Only Oversight + exclusive sealed Blind Review visibility |
+| **Admin Administrasi** | Siti Rahmawati, S.E. | `siti.rahmawati@bps.go.id` | Daily internship operations, dynamic divisions, quota + Dual-Hat Mentor (Umum) |
+| **Pembimbing (`MENTOR`)** | Hj. Rina Wulandari, S.Si., M.E. | `rina.wulandari@bps.go.id` | Pure mentor strictly scoped to supervised interns (Sosial) |
+| **Peserta Magang (`INTERN`)** | M. Kaspul Anwar | `kaspul.anwar@mhs.ulm.ac.id` | Active Independent Track intern (with final project & logbook) |
+
+*(Additional seeded records in `DatabaseSeeder` include extra mentors `budi.santoso@bps.go.id` and `dedi.kurniawan@bps.go.id`, active interns `fauzil.adhiem@mhs.ulm.ac.id` and `nadia.putri@mhs.ulm.ac.id`, and alumni `rizky.pratama@poliban.ac.id` to test Blind Review sealing, mentor isolation, and Alumni read-only mode.)*
 
 > [!WARNING]
-> Demo credentials are strictly for local development. Never use the default `password` in production environments.
+> Demo credentials are strictly for local development (`app()->isLocal()`). Never use the default `password` in production environments. For emergency Super Admin recovery in production, run `php artisan prisma:grant-superadmin <email>` from the server console.
 
 ---
 
@@ -402,9 +404,9 @@ All software engineering and architecture specifications are maintained as *Docs
 
 | No | Document | Description |
 | :-: | :--- | :--- |
-| 1 | [**Product Requirements Document (`prd.md`)**](./docs/prd.md) | Problem context, product goals, 3-role case studies, scope, and feature justifications. |
-| 2 | [**Software Requirements Specification (`srs.md`)**](./docs/srs.md) | Functional requirements (FR), non-functional requirements (NFR), data structures, API contracts, RBAC security, and UAT verification matrix. |
-| 3 | [**Architecture Decision Records (`adr.md`)**](./docs/adr.md) | Key architectural decisions (pivot to PRISMA, hybrid Laravel + FastAPI architecture, PostgreSQL, standalone local dev). |
+| 1 | [**Product Requirements Document (`prd.md`)**](./docs/prd.md) | Problem context, product goals, 5-role governance & Dual-Hat use cases, scope, and feature justifications. |
+| 2 | [**Software Requirements Specification (`srs.md`)**](./docs/srs.md) | Functional requirements (FR), non-functional requirements (NFR), data structures, API contracts, 5-role RBAC & account lifecycle security, and UAT verification matrix. |
+| 3 | [**Architecture Decision Records (`adr.md`)**](./docs/adr.md) | Key architectural decisions (pivot to PRISMA, hybrid Laravel + FastAPI architecture, PostgreSQL, standalone local dev, and ADR-011 5-Role RBAC & Lifecycle). |
 | 4 | [**Brand Guidelines & Design System (`brand_guidelines.md`)**](./docs/brand_guidelines.md) | Official BPS visual identity guide (Blue `#005596`, Green `#6CBE45`, Orange `#F7941E`), typography, logos, and asset structure. |
 | 5 | [**System Analysis & Design (`analysis_design.md`)**](./docs/analysis_design.md) | RBAC access matrix, user flows, two-way Blind Review sequence diagrams, and Entity Relationship Diagram (ERD). |
 | 6 | [**Technical Design Document (`technical_design.md`)**](./docs/technical_design.md) | System architecture, monorepo structure (`web/` and `ai-service/`), Data Science/NLP design, JSON API contracts, and Laravel Policy patterns. |

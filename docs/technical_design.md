@@ -1,9 +1,9 @@
 # Technical Design Document (TDD)
 **Nama Sistem:** PRISMA (*Pengelolaan Riwayat, Informasi, dan Sistem Manajemen Magang Adaptif*)  
 **Instansi:** Badan Pusat Statistik (BPS) Kabupaten Banjar  
-**Versi Dokumen:** 1.2 (Living Document — *Spesifikasi Endpoint Analisis Sentimen & Pembekuan Pipeline AI Non-Sentimen*)  
+**Versi Dokumen:** 2.0 (Living Document — *Arsitektur 5 Peran + Dual-Hat Pembimbing, Master Divisi Dinamis, Kebijakan Siklus Hidup Akun, & Zero-Trust Blind Review*)  
 
-Dokumen ini merinci arsitektur sistem secara teknis, struktur direktori *monorepo*, spesifikasi *pipeline Data Science / AI* di FastAPI, kontrak API (*API Specification*), mekanisme keamanan *Server-Side RBAC (Laravel Policy & Eloquent Scopes)*, serta konfigurasi lingkungan pengembangan lokal (**PHP Standalone + PostgreSQL + DBeaver**) dan *deployment* produksi (**Docker Compose**).
+Dokumen ini merinci arsitektur sistem secara teknis, struktur direktori *monorepo*, spesifikasi *pipeline Data Science / AI* di FastAPI, kontrak API (*API Specification*), mekanisme keamanan *Server-Side RBAC (`PrismaAuthorization`, `UserManagementPolicy`, & Eloquent Scopes)*, serta konfigurasi lingkungan pengembangan lokal (**PHP 8.4+ Standalone + PostgreSQL 16 + DBeaver**) dan *deployment* produksi (**Docker Compose**).
 
 ---
 
@@ -23,7 +23,7 @@ flowchart LR
 
     subgraph ServerHost ["Lingkungan Eksekusi (PHP Standalone Local Dev / Docker Server BPS)"]
         direction TB
-        LaravelApp["PHP Laravel 11/12 Fullstack App\n(Blade + Livewire/Filament + Policy RBAC)\nPort: 80 / 8000"]
+        LaravelApp["PHP Laravel 12 Fullstack App\n(Blade + Tailwind 4 + Alpine.js + RBAC Gates/Policies)\nPort: 80 / 8000"]
         FastAPI["Python FastAPI Service\n(AI / NLP / Resume & Entity Engine)\nPort: 8001 (Internal)"]
         Postgres[("PostgreSQL 16 Database\nPort: 5432 (Internal)")]
         Storage[["Protected Storage Disk:\nstorage/app/private/pdfs\n(Brankas PDF Surat & CV)"]]
@@ -45,11 +45,11 @@ Tabel ini adalah acuan terpusat untuk seluruh teknologi, *framework*, dan *perka
 
 | Layer / Kategori | Teknologi / Library | Fungsi & Peran di PRISMA |
 | :--- | :--- | :--- |
-| **Public SaaS Landing UI** | **PHP 8.2+**, **Laravel 11/12**, **Blade**, **Livewire 3 (`wire:navigate`)**, **Alpine.js** | *Framework* untuk membangun **Public SaaS Landing Page** (*Hero, About, Features, How to Use, FAQ*) sebelum halaman Login. |
-| **Admin & Multi-Role Dashboard UI** | **FilamentPHP v3** | Panel manajemen internal & *Executive Dashboard* untuk 3 *Role* (`SUPER_ADMIN`, `MENTOR`, `INTERN`) — mencakup tabel CRUD, filter, *upload* arsip PDF, form *Blind Review*, dan *Chart Widgets*. |
-| **Styling & Design System** | **Tailwind CSS**, **Vite**, **Lucide Icons (Blade Icons)** | Sistem desain antarmuka modern yang dikustomisasi dengan palet warna resmi BPS (`#005596`, `#6CBE45`, `#F7941E`). |
-| **Data Visualization** | **Filament Chart Widgets** (Chart.js / ApexCharts) | Menampilkan grafik statistik sebaran kampus/jurusan, kuota aktif (irisan tanggal), dan statistik *review* di *Executive Dashboard* Kepala BPS. |
-| **Core Web Backend & Auth** | **Laravel Session Guard (Email Login)**, **Laravel Gates & Policies**, **Bcrypt / Argon2**, **CSRF Middleware** | Menangani operasi CRUD bisnis utama, autentikasi berbasis **Email**, serta *Server-Side RBAC & Blind Review Guard*. |
+| **Public SaaS Landing UI** | **PHP 8.4+**, **Laravel 12**, **Blade**, **Tailwind CSS 4**, **Vite 7** | *Framework* untuk membangun **Public SaaS Landing Page** (`/`, `/tentang`, `/fitur`, `/panduan`) sebelum halaman Login. |
+| **Multi-Role Internal Dashboard UI** | **Laravel Blade + Tailwind CSS 4 + Alpine.js 3** | Panel manajemen internal & *Executive Oversight Dashboard* untuk **5 Peran + Dual-Hat** (`SUPER_ADMIN`, `KEPALA_BPS`, `ADMIN`, `MENTOR`, `INTERN`) — mencakup tabel CRUD, filter, *upload* arsip PDF, *Blind Review*, Master Divisi Dinamis, Manajemen Akun & *Audit Log*. |
+| **Styling & Design System** | **Tailwind CSS 4**, **Vite 7**, **Lucide / SVG Icons** | Sistem desain antarmuka modern yang dikustomisasi dengan palet warna resmi BPS (`#005596`, `#6CBE45`, `#F7941E`). |
+| **Data Visualization** | **Blade + Chart.js / SVG Visuals** | Menampilkan grafik statistik sebaran kampus/jurusan, kuota aktif (irisan tanggal), dan ringkasan evaluasi di *Executive Dashboard*. |
+| **Core Web Backend, Auth, & RBAC** | **Laravel Session Guard (Email + `sso_id` ready)**, **`PrismaAuthorization` (6 Gates)**, **`UserManagementPolicy`**, **GovernanceAuditor**, **Break-Glass CLI** | Menangani operasi CRUD bisnis utama, autentikasi berbasis **Email** (`last_login_at`, *session revocation*), *Server-Side RBAC 5 Peran*, Dual-Hat Mentorship, *Offboarding / Smart Hard Delete*, dan *Zero-Trust Blind Review*. |
 | **Database, ORM, & DBMS** | **PostgreSQL 16**, **Laravel Eloquent ORM & Migrations** (`bigint id`), **DBeaver** | Penyimpanan relasional utama (menggunakan `id()` integer standar, bukan UUID; *Single Source of Truth* untuk master kampus/jurusan), serta **DBeaver** sebagai GUI pengelolaan. |
 | **AI & DS Microservice (Opsional / Deferred)** | **Python 3.11+**, **FastAPI**, **RapidFuzz**, **PyMuPDF**, **Scikit-Learn** | *(Fitur Opsional / Menunggu Persetujuan — TODO Audit #5)* Layanan tambahan untuk analitik/rekomendasi apabila disetujui untuk diimplementasikan pada tahap lanjut. |
 | **Local Dev & Deployment** | **PHP & Composer Standalone** (Local Dev), **Docker & Docker Compose** (Server BPS) | **PHP Standalone (`php artisan serve`)** untuk pengembangan lokal yang ringan tanpa paket server tambahan, dan **Docker Compose** untuk kemudahan *deployment* di server internal BPS. |
@@ -72,37 +72,36 @@ D:\prisma\
 │   ├── implementation_plan.md          # Roadmap Sprint Mingguan s.d. 29 Januari
 │   └── diagrams\                       # (Opsional) Export gambar .png/.svg untuk laporan cetak
 │
-├── web\                                # Aplikasi Utama PHP Laravel 11/12
+├── web\                                # Aplikasi Utama PHP Laravel 12
 │   ├── app\
-│   │   ├── Enums\                      # Enum Role (SuperAdmin, Mentor, Intern) & Status Magang
-│   │   ├── Filament\                   # Panel Dashboard Internal Multi-Role (Resources, Widgets, Pages)
+│   │   ├── Console\Commands\           # Break-Glass CLI (GrantSuperAdminCommand: prisma:grant-superadmin)
 │   │   ├── Http\
-│   │   │   ├── Controllers\            # Controller Landing Page & Unduhan PDF Terproteksi
-│   │   │   └── Middleware\             # RoleMiddleware & Security Headers
-│   │   ├── Livewire\                   # Komponen Interaktif khusus Public SaaS Landing Page
-│   │   ├── Models\                     # Model Eloquent (User, Institution, Major, MentorProfile, InternProfile, InternshipLetter, Review)
-│   │   ├── Policies\                   # Aturan Otorisasi & Blind Review (ReviewPolicy, InternProfilePolicy, LetterPolicy)
-│   │   └── Services\
-│   │       ├── InternshipService.php   # Logika perhitungan kuota irisan tanggal & penyelesaian sesuai jadwal surat
-│   │       └── FastApiAiService.php    # (Opsional / Deferred) HTTP Client menuju Python FastAPI
+│   │   │   ├── Controllers\            # Auth, Dashboard, Account, Division, Intern, Mentor, Logbook, Project, Evaluation, Archive
+│   │   │   └── Middleware\             # EnsureUserIsActive, WorkflowGate, Security Headers
+│   │   ├── Models\                     # User (5 role + Dual-Hat + lifecycle), Division, MentorProfile, InternProfile, DailyLogbook, InternProject, MonthlyEvaluation, MentorFeedback, InternshipLetter, GovernanceAuditLog, ActivityLog
+│   │   ├── Policies\                   # UserManagementPolicy (hirarki kelola akun, rotasi, Smart Hard Delete)
+│   │   ├── Services\                   # GovernanceAuditor, DashboardTodoService, InternshipService, FastApiAiService
+│   │   └── Support\                    # PrismaAuthorization (12 Gates), DashboardNavigation
 │   ├── database\
-│   │   ├── migrations\                 # Skema Tabel PostgreSQL (bigint id(), UNIQUE(intern_id, direction) pada reviews)
-│   │   └── seeders\                    # DatabaseSeeder (Akun Kepala BPS, Mentor, & Master Kampus Kalsel di DB)
+│   │   ├── migrations\                 # Skema PostgreSQL (termasuk divisions, governance_audit_logs, lifecycle columns pada users)
+│   │   └── seeders\                    # DatabaseSeeder (5 akun demo organik per role, master divisi, kampus/jurusan, data uji)
 │   ├── public\
 │   │   └── assets\logos\               # Logo Resmi BPS & PRISMA
 │   ├── resources\
 │   │   ├── views\
-│   │   │   ├── marketing\              # Public SaaS Landing Page (Blade + Livewire: Hero, About, Features, How to Use, FAQ)
-│   │   │   └── components\             # Komponen Blade Reusable bertema Biru/Hijau/Oranye BPS
-│   │   └── css\app.css                 # Konfigurasi Tailwind CSS
+│   │   │   ├── auth\                   # Login (dengan 5 akun uji organik saat APP_ENV=local)
+│   │   │   ├── dashboard\              # Multi-Role Dashboard (Blade + Tailwind 4 + Alpine.js)
+│   │   │   ├── marketing\              # Public SaaS Landing Page (home, tentang, fitur, panduan)
+│   │   │   └── pdf\                    # Template cetak PDF (Logbook Bulanan)
+│   │   └── css\app.css                 # Konfigurasi Tailwind CSS 4
 │   ├── routes\
-│   │   └── web.php                     # Definisi Rute Publik & Rute Unduhan PDF Terproteksi
+│   │   └── web.php                     # Rute Publik, Dashboard, CRUD Terproteksi, & Unduhan PDF Terproteksi
 │   ├── storage\
-│   │   └── app\private\pdfs\           # Brankas Penyimpanan PDF Surat & CV Terproteksi (di-ignore Git)
+│   │   └── app\private\                # Brankas Penyimpanan PDF Surat, CV, & Foto Terproteksi (di-ignore Git)
+│   ├── tests\                          # PHPUnit 11.5 (RoleHierarchyAndLifecycleTest, PrismaDashboardAndRbacTest, InternWorkflowTest, dll.)
 │   ├── .env.example                    # Template konfigurasi DB_CONNECTION=pgsql
 │   ├── composer.json
-│   ├── tailwind.config.js
-│   └── Dockerfile
+│   └── package.json
 │
 ├── ai-service\                         # [OPSIONAL / DEFERRED — TODO Audit #5] Microservice AI (Python FastAPI)
 │   ├── app\
@@ -125,12 +124,12 @@ D:\prisma\
 > [!CAUTION]
 > ### PERINGATAN KERAS UNTUK AI AGENT & DEVELOPER: JANGAN DIEKSEKUSI!
 > Pipeline 4.2 (*Smart Entity Normalization*) dan Pipeline 4.3 (*Resume Screening & Mentor Matching*) **DIBEKUKAN / DILARANG DIKERJAKAN PADA MVP**.
-> Unggah dokumen (surat pengajuan / CV) murni disimpan sebagai arsip PDF di *storage*. Seluruh input profil mahasiswa dan pemilihan kampus/jurusan dilakukan **secara manual** dari tabel master PostgreSQL (`institutions` & `majors`) di FilamentPHP tanpa auto-extract.
+> Unggah dokumen (surat pengajuan / CV) murni disimpan sebagai arsip PDF di *storage*. Seluruh input profil mahasiswa dan pemilihan kampus/jurusan/divisi dilakukan **secara manual** dari tabel master PostgreSQL (`institutions`, `majors`, `divisions`) tanpa auto-extract.
 > 
 > **SATU-SATUNYA pipeline AI/Data Science yang diimplementasikan pada FastAPI adalah Pipeline 4.1: Two-Way Review Sentiment & Keyword Analytics.**
 
 ### 4.1 Pipeline Utama AI (Wajib Dieksekusi): *Two-Way Review Sentiment & Keyword Analytics*
-* **Tujuan:** Memberikan analisis sentimen otomatis dan ringkasan kata kunci kepuasan/keluhan kepada pimpinan BPS (`SUPER_ADMIN`) pada modul evaluasi dua arah.
+* **Tujuan:** Memberikan analisis sentimen otomatis dan ringkasan kata kunci kepuasan/keluhan kepada pimpinan BPS (`KEPALA_BPS`) pada modul evaluasi dua arah.
 * **Tahapan Algoritma:**
   1. Menerima teks komentar ulasan (`comment_text`), nilai rating (`rating_overall`), dan arah ulasan (`direction`).
   2. Melakukan *text cleaning* (pembersihan karakter khusus, tokenisasi, stopword removal Bahasa Indonesia).
@@ -187,78 +186,72 @@ Aplikasi utama Laravel memanggil *microservice* FastAPI menggunakan `Illuminate\
 
 ---
 
-## 6. Implementasi Keamanan Privasi Review Dua Arah (Kode Pola RBAC Laravel)
+## 6. Implementasi Keamanan RBAC 5 Peran & Zero-Trust Blind Review
 
-Untuk menjamin syarat mutlak dari mentor BPS bahwa **Mentor tidak boleh melihat review milik Mentor lain**, sedangkan **Kepala BPS bisa melihat semua**, pemanggilan data *review* di Laravel dikunci menggunakan kombinasi **Eloquent Local Scope (`scopeVisibleTo`)** pada model `Review` dan **`ReviewPolicy`**:
+PRISMA memisahkan otorisasi terpusat ke dalam 3 lapisan di sisi server (`web/app/Support/PrismaAuthorization.php`, `web/app/Policies/UserManagementPolicy.php`, dan Eloquent Scopes pada model):
+
+1. **Capability Gates (`PrismaAuthorization`, 6 Gates aktif):**
+   * `users.manage-leadership` $\rightarrow$ khusus `SUPER_ADMIN` (buat/rotasi akun `KEPALA_BPS`, `ADMIN`, `SUPER_ADMIN`).
+   * `users.manage-operational`, `divisions.manage`, `settings.manage-policy`, `interns.manage`, `mentors.manage` $\rightarrow$ `ADMIN` dan `SUPER_ADMIN` (`KEPALA_BPS` selalu ditolak `403`).
+   * Otorisasi lingkup bimbingan (`canMentor()`, `supervisesIntern()`) dan privasi *Blind Review* (`isKepalaBps()`, `MentorFeedback::scopeAccessibleTo()`) ditegakkan langsung pada model & controller.
+
+2. **Account Lifecycle Policy (`UserManagementPolicy`) & Audit (`GovernanceAuditor`):**
+   * `SUPER_ADMIN` mengelola `KEPALA_BPS`, `ADMIN`, `SUPER_ADMIN`, `MENTOR`, dan `INTERN` (termasuk rotasi jabatan).
+   * `ADMIN` hanya boleh mengelola `MENTOR` dan `INTERN`.
+   * **Last Super Admin Guard:** Mencegah *self-demote*, penonaktifan, atau penghapusan `SUPER_ADMIN` aktif terakhir. Pemulihan darurat dilakukan via `php artisan prisma:grant-superadmin <email>`.
+   * **Smart Hard Delete (`User::canBeHardDeleted()`):** Diizinkan hanya bila `last_login_at === null` dan seluruh relasi data (logbook, proyek, evaluasi, feedback, riwayat bimbingan, surat, log aktivitas/audit) berjumlah `0`. Akun aktif/historis wajib melalui **Offboarding** (`is_active = false`, `deactivated_at`, `deactivated_by`, `deactivation_reason`, + pencabutan sesi).
+
+3. **Zero-Trust Blind Review Scope (`web/app/Models/MentorFeedback.php`):**
 
 ```php
 <?php
-// Pola Keamanan Query di Model Eloquent Laravel (web/app/Models/Review.php)
+// Pola Keamanan Query Aktual pada web/app/Models/MentorFeedback.php
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
-class Review extends Model
+class MentorFeedback extends Model
 {
-    /**
-     * Scope RBAC ketat untuk memfilter visibilitas Review Dua Arah di level Server.
-     */
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
-        // 1. Jika Kepala BPS (SUPER_ADMIN) -> Bisa melihat SEMUA review tanpa filter pembatas
-        if ($user->role === 'SUPER_ADMIN') {
-            return $query->with(['intern.user', 'mentor.user'])->latest();
+        // 1. EKSKLUSIF Kepala BPS -> Melihat SEMUA Blind Review (tersegel maupun terbuka)
+        if ($user->isKepalaBps()) {
+            return $query;
         }
 
-        // 2. Jika Mentor BPS (MENTOR) -> HANYA boleh melihat review yang melibatkan dirinya sendiri
-        if ($user->role === 'MENTOR') {
-            return $query->whereHas('mentor', function (Builder $q) use ($user) {
-                $q->where('user_id', $user->id);
-            })->with(['intern.user'])->latest();
+        // 2. Pembimbing (MENTOR murni atau Dual-Hat ADMIN/SUPER_ADMIN) -> HANYA umpan balik
+        //    terhadap dirinya sendiri (tetap tersegel di layer isUnlockedFor sampai peserta selesai)
+        if ($user->canMentor() && $user->mentorProfile) {
+            return $query->where('mentor_id', $user->mentorProfile->id);
         }
 
-        // 3. Jika Anak Magang (INTERN) -> HANYA boleh melihat review yang melibatkan dirinya sendiri
-        if ($user->role === 'INTERN') {
-            return $query->whereHas('intern', function (Builder $q) use ($user) {
-                $q->where('user_id', $user->id);
-            })->with(['mentor.user'])->latest();
+        // 3. Peserta Magang -> HANYA umpan balik yang ditulisnya sendiri
+        if ($user->isIntern() && $user->internProfile) {
+            return $query->where('intern_id', $user->internProfile->id);
         }
 
-        abort(403, 'Akses tidak sah.');
+        // 4. ADMIN / SUPER_ADMIN non-pembimbing (atau pembimbing lain) -> ZERO ACCESS
+        return $query->whereRaw('1 = 0');
     }
-}
-```
 
-Dan dilengkapi dengan proteksi otorisasi per baris pada `web/app/Policies/ReviewPolicy.php`:
-
-```php
-<?php
-namespace App\Policies;
-
-use App\Models\Review;
-use App\Models\User;
-
-class ReviewPolicy
-{
-    public function view(User $user, Review $review): bool
+    public function isUnlockedFor(User $user): bool
     {
-        if ($user->role === 'SUPER_ADMIN') {
+        if ($user->isKepalaBps()) {
             return true;
         }
 
-        // Blind Review (Airbnb/Upwork style): Review dari lawan bicara hanya terbuka
-        // setelah KEDUA pihak (INTERN & MENTOR) sama-sama sudah mengisi review pada periode tersebut.
-        $bothSubmitted = Review::where('intern_id', $review->intern_id)->count() >= 2;
+        if ($user->isIntern()) {
+            return $this->intern_id === $user->internProfile?->id;
+        }
 
-        return match ($user->role) {
-            'MENTOR' => $review->mentor?->user_id === $user->id
-                && ($review->direction === 'MENTOR_TO_INTERN' || $bothSubmitted),
-            'INTERN' => $review->intern?->user_id === $user->id
-                && ($review->direction === 'INTERN_TO_MENTOR' || $bothSubmitted),
-            default  => false,
-        };
+        if ($user->canMentor() && $this->mentor_id === $user->mentorProfile?->id) {
+            return $this->isUnsealedForMentor(); // Terbuka hanya setelah masa magang selesai
+        }
+
+        return false;
     }
 }
 ```
-Dengan pola ganda (*Query Scope* + *Blind Review Policy* + `UNIQUE(intern_id, direction)`) di atas, mentor tidak bisa mengintip *review* mentor lain, pasangan bimbingan tidak bisa saling menyontek nilai sebelum sama-sama mengisi, dan tombol *submit* yang diklik berkali-kali tidak akan menduplikasi data.
+
+Selain itu, `ActivityLog::scopeVisibleTo()` turut menyaring event `mentor_feedback_submitted` agar tidak bocor ke aliran aktivitas `ADMIN` maupun `SUPER_ADMIN` yang bukan penerima sah.

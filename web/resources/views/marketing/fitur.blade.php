@@ -10,7 +10,7 @@
         <p class="hero__kicker"><span class="tri" aria-hidden="true"><i></i><i></i><i></i></span>Fitur PRISMA</p>
         <h1 id="hero-h">Enam fitur untuk mengelola magang BPS</h1>
         <p class="hero__lead">Dari mencatat peserta sampai membaca hasil evaluasi, setiap fitur menggantikan satu pekerjaan yang dulu dikerjakan di lembar kerja atau obrolan.</p>
-        <div class="btn-row"><a class="btn btn--primary" href="{{ route('login') }}">Masuk</a><a class="btn btn--secondary" href="{{ route('panduan') }}">Baca panduan pemakaian</a></div>
+        <div class="btn-row"><x-marketing.auth-cta /><a class="btn btn--secondary" href="{{ route('panduan') }}">Baca panduan pemakaian</a></div>
       </div>
       <div class="hero__art il-frame il-frame--navy span-6 start-7">@include('marketing.il.app')</div>
     </div></div>
@@ -38,9 +38,9 @@
     <div class="wrap">
       <div class="grid split-fill">
         <div class="span-5 stack-5">
-          <h2 id="kuota-h">Kuota dari irisan tanggal magang</h2>
-          <p>Setiap mentor punya kuota 1 sampai 20 kursi. PRISMA menghitung peserta yang masa magangnya beririsan dengan rentang tanggal yang Anda cek, per fungsi: IPDS, Sosial, Produksi, Distribusi, Neraca, dan Umum.</p>
-          <p>Peserta berstatus menunggu dan aktif ikut dihitung. Peserta selesai atau batal tidak.</p>
+          <h2 id="kuota-h">Kuota dari irisan tanggal &amp; divisi dinamis</h2>
+          <p>Setiap pembimbing memiliki kuota kursi bimbingan, dan penempatan dikelompokkan dalam <strong>Master Divisi Dinamis</strong> yang dapat disesuaikan oleh Admin Administrasi (seperti IPDS, Sosial, Produksi, Distribusi, Neraca, dan Umum).</p>
+          <p>PRISMA menghitung peserta berstatus menunggu dan aktif yang masa magangnya beririsan dengan rentang tanggal yang dicek. Peserta selesai atau batal tidak memakan kuota.</p>
         </div>
         <div class="il-frame il-frame--green span-6 start-7">@include('marketing.il.gantt')</div>
       </div>
@@ -61,9 +61,9 @@
     <div class="wrap">
       <div class="grid split-fill">
         <div class="span-5 stack-5">
-          <h2 id="evaluasi-h">Evaluasi dua arah yang saling terkunci</h2>
-          <p>Mentor menilai disiplin, komunikasi, dan kualitas proyek peserta. Peserta menilai bimbingan, arahan, dan fasilitas dari mentor. Masing-masing memberi skor 1 sampai 5 dan satu ulasan tertulis.</p>
-          <p>Isi ulasan pasangan baru terbuka setelah keduanya mengirim. Mentor tidak bisa melihat ulasan milik mentor lain.</p>
+          <h2 id="evaluasi-h">Evaluasi bulanan &amp; Zero-Trust Blind Review</h2>
+          <p>Pembimbing mengisi evaluasi bulanan berdasarkan 8 aspek standar kantor ditambah hingga 5 aspek kurikulum pribadi. Peserta mengirimkan umpan balik akhir (<em>Blind Review</em>) bagi pembimbingnya.</p>
+          <p>Selama masa magang aktif, umpan balik peserta tersegel dan <strong>hanya dapat dilihat oleh Kepala BPS</strong>. Admin Administrasi dan Super Admin tidak dapat mengintip <em>Blind Review</em> pembimbing lain; umpan balik terbuka untuk pembimbing bersangkutan setelah peserta selesai.</p>
         </div>
         <div class="il-frame il-frame--navy span-6 start-7">@include('marketing.il.review')</div>
       </div>
@@ -73,8 +73,8 @@
   <section class="section" id="dasbor" aria-labelledby="dasbor-h">
     <div class="wrap">
       <div class="section-head section-head--row">
-        <div><h2 id="dasbor-h">Dasbor ringkas untuk Kepala BPS</h2>
-        <p>Jumlah peserta per kampus, kuota kantor, dan sentimen evaluasi yang diturunkan dari rata-rata skor rubrik.</p></div>
+        <div><h2 id="dasbor-h">Dasbor pengawasan murni <em>read-only</em> untuk Kepala BPS</h2>
+        <p>Jumlah peserta per kampus, kuota kantor, sebaran divisi, logbook &amp; proyek lintas unit, serta akses eksklusif seluruh <em>Blind Review</em> tanpa tombol mutasi operasional.</p></div>
       </div>
       <div class="il-frame wide-frame">@include('marketing.il.dash')</div>
     </div>

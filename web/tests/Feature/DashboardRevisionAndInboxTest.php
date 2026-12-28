@@ -25,7 +25,7 @@ class DashboardRevisionAndInboxTest extends TestCase
 
     public function test_async_json_logout_returns_redirect_flashes_toast_and_dashboard_prevents_bfcache(): void
     {
-        $admin = User::where('email', 'kepala.banjar@bps.go.id')->firstOrFail();
+        $admin = User::where('email', 'ahmad.zaki@bps.go.id')->firstOrFail();
 
         $dashResponse = $this->actingAs($admin)->get('/dashboard')->assertOk();
         $this->assertStringContainsString('no-store', (string) $dashResponse->headers->get('Cache-Control'));
@@ -51,11 +51,12 @@ class DashboardRevisionAndInboxTest extends TestCase
 
     public function test_overview_hides_deferred_widgets_for_all_three_roles_and_keeps_quota_in_settings(): void
     {
-        $admin = User::where('email', 'kepala.banjar@bps.go.id')->firstOrFail();
-        $mentor = User::where('email', 'andi.ipds@bps.go.id')->firstOrFail();
+        $admin = User::where('email', 'siti.rahmawati@bps.go.id')->firstOrFail();
+        $kepala = User::where('email', 'ahmad.zaki@bps.go.id')->firstOrFail();
+        $mentor = User::where('email', 'rina.wulandari@bps.go.id')->firstOrFail();
         $intern = User::where('email', 'kaspul.anwar@mhs.ulm.ac.id')->firstOrFail();
 
-        // Super Admin: 4 blok tersembunyi di Ringkasan, kuota tetap dapat diakses via Pengaturan
+        // Admin Administrasi & Kepala BPS: 4 blok tersembunyi di Ringkasan; kuota hanya dapat diatur Admin/Super Admin
         $this->actingAs($admin)->get('/dashboard?tab=overview')
             ->assertOk()
             ->assertDontSee('Distribusi Peserta per Fungsi')
@@ -67,6 +68,10 @@ class DashboardRevisionAndInboxTest extends TestCase
             ->assertOk()
             ->assertSee('Kuota Kapasitas Magang Kantor')
             ->assertSee('id="modalOfficeQuota"', false);
+
+        $this->actingAs($kepala)->get('/dashboard?tab=settings')
+            ->assertOk()
+            ->assertDontSee('id="modalOfficeQuota"', false);
 
         // Pembimbing BPS: Perlu Ditindaklanjuti, Indeks Evaluasi, dan Aktivitas Terbaru tersembunyi
         $this->actingAs($mentor)->get('/dashboard?tab=overview')
@@ -87,8 +92,8 @@ class DashboardRevisionAndInboxTest extends TestCase
 
     public function test_inbox_read_unread_isolation_rbac_and_mark_all_read(): void
     {
-        $admin = User::where('email', 'kepala.banjar@bps.go.id')->firstOrFail();
-        $mentor = User::where('email', 'andi.ipds@bps.go.id')->firstOrFail();
+        $admin = User::where('email', 'ahmad.zaki@bps.go.id')->firstOrFail();
+        $mentor = User::where('email', 'andi.pratama@bps.go.id')->firstOrFail();
         $kaspul = User::where('email', 'kaspul.anwar@mhs.ulm.ac.id')->firstOrFail();
         $nadia = User::where('email', 'nadia.putri@mhs.ulm.ac.id')->firstOrFail();
 
@@ -141,7 +146,7 @@ class DashboardRevisionAndInboxTest extends TestCase
 
     public function test_inbox_deep_link_filters_and_context_banner_work(): void
     {
-        $admin = User::where('email', 'kepala.banjar@bps.go.id')->firstOrFail();
+        $admin = User::where('email', 'siti.rahmawati@bps.go.id')->firstOrFail();
 
         $this->actingAs($admin)
             ->get('/dashboard?tab=interns&filter_group=active&filter_issue=incomplete&from_inbox=incomplete')
@@ -167,7 +172,7 @@ class DashboardRevisionAndInboxTest extends TestCase
         $this->assertSame(96, DashboardController::maxPerPageOptionForTotal(120));
 
         // Buat total tepat 20 peserta (6 dari seeder + 14 tambahan)
-        $admin = User::where('email', 'kepala.banjar@bps.go.id')->firstOrFail();
+        $admin = User::where('email', 'ahmad.zaki@bps.go.id')->firstOrFail();
         $institution = Institution::firstOrFail();
         $major = Major::firstOrFail();
         $existingCount = InternProfile::count();

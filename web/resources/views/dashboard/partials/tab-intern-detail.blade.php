@@ -102,8 +102,8 @@
               <dt>Pembimbing BPS</dt>
               <dd>
                 {{ $di->mentor?->user?->name ?? 'Belum ditetapkan' }}
-                @if ($di->mentor?->bps_division)
-                  <span style="color:var(--u-muted);font-weight:400;">({{ $di->mentor->bps_division }})</span>
+                @if ($di->mentor)
+                  <span style="color:var(--u-muted);font-weight:400;">({{ $di->mentor->division_name }})</span>
                 @endif
               </dd>
             </div>
@@ -191,7 +191,11 @@
             <h2 class="db-card__title">Biodata &amp; Kontak Peserta</h2>
             <div class="db-card__sub">Data diri, domisili, dan kontak darurat</div>
           </div>
-          @if ($canEditIntern)
+          @if ($user->isIntern() && ! $isLockedIntern)
+            <a href="{{ route('dashboard', ['tab' => 'profile']) }}" class="db-btn db-btn--sm">
+              Kelola di Akun Saya
+            </a>
+          @elseif (! $user->isIntern() && $canEditIntern)
             <button type="button" class="db-btn db-btn--sm" onclick="openModal('modalEditInternBiodata')">
               Edit Biodata
             </button>
@@ -324,7 +328,7 @@
                   <div>
                     <div style="font-weight:500;color:var(--p-heading);">{{ $mh->mentor?->user?->name ?? 'Pembimbing' }}</div>
                     <div style="font-size:11.5px;color:var(--u-muted);">
-                      Fungsi {{ $mh->mentor?->bps_division ?? '-' }} · Mulai {{ $mh->assigned_at?->format('d M Y') ?? '-' }}
+                      {{ $mh->mentor?->division_name ?? '-' }} · Mulai {{ $mh->assigned_at?->format('d M Y') ?? '-' }}
                       @if ($mh->unassigned_at)
                         s.d. {{ $mh->unassigned_at->format('d M Y') }}
                       @endif
@@ -340,7 +344,7 @@
         @endif
 
         <!-- Penempatan (khusus Super Admin) -->
-        @if ($user->isSuperAdmin())
+        @if ($user->isOperationalManager())
           <div class="db-card">
             <div class="db-card__head">
               <div>
@@ -359,7 +363,7 @@
                     <option value="">-- Belum Ditetapkan --</option>
                     @foreach ($mentors as $mOption)
                       <option value="{{ $mOption->id }}" @selected($di->mentor_id === $mOption->id)>
-                        Fungsi {{ $mOption->bps_division }} · {{ $mOption->user->name }}
+                        {{ $mOption->division_name }} · {{ $mOption->user->name }}
                       </option>
                     @endforeach
                   </select>
@@ -381,8 +385,8 @@
       </div>
     </div>
 
-    <!-- Modal Edit Biodata -->
-    @if ($canEditIntern)
+    <!-- Modal Edit Biodata (khusus Super Admin & Pembimbing; peserta mengelola di Akun Saya) -->
+    @if (! $user->isIntern() && $canEditIntern)
       <div id="modalEditInternBiodata" class="db-modal" onclick="if(event.target===this)closeModal('modalEditInternBiodata')">
         <div class="db-modal__panel" style="max-width:680px;">
           <div class="db-card__head">
@@ -608,13 +612,12 @@
               <th style="width:140px;">Kehadiran</th>
               <th>Uraian Kegiatan &amp; Luaran</th>
               <th style="width:140px;">Status</th>
-              @if (! empty($isCurrentMentor))
-                <th style="text-align:right;width:135px;">Verifikasi</th>
-              @endif
+              <th style="text-align:right;width:165px;">Aksi</th>
             </tr>
           </thead>
           <tbody>
             @forelse (($detailLogbooks ?? collect()) as $dl)
+              @php $dlPayload = $dl->payload($user); @endphp
               <tr>
                 <td style="font-variant-numeric:tabular-nums;white-space:nowrap;">
                   <div style="font-weight:600;">{{ $dl->log_date->format('d M Y') }}</div>
@@ -627,21 +630,27 @@
                   @endif
                 </td>
                 <td>
-                  <div style="font-weight:600;">{{ $dl->activity_title }}</div>
-                  <div style="font-size:12.5px;color:var(--p-body);margin-top:2px;white-space:pre-line;">{{ $dl->activity_description }}</div>
-                  @if ($dl->output_result)
-                    <div style="font-size:12px;color:var(--u-muted);margin-top:4px;"><strong>Luaran:</strong> {{ $dl->output_result }}</div>
-                  @endif
-                  @if ($dl->mentor_note)
-                    <div style="font-size:12px;color:var(--u-muted);margin-top:4px;"><strong>Catatan pembimbing:</strong> {{ $dl->mentor_note }}</div>
-                  @endif
+                  <button type="button" class="db-log-title-btn" onclick="openLogbookDetailModal({{ Js::from($dlPayload) }})">{{ $dl->activity_title }}</button>
+                  <div class="db-log-clamp">{{ $dl->activity_description }}</div>
+                  <div class="db-log-meta-row">
+                    @if ($dl->output_result)
+                      <span><strong>Luaran:</strong> {{ \Illuminate\Support\Str::limit($dl->output_result, 60) }}</span>
+                    @endif
+                    @if ($dl->photo_path)
+                      <span class="db-log-pill"><x-ui.icon name="image" size="12" /><span>Foto</span></span>
+                    @endif
+                    @if ($dl->mentor_note)
+                      <span class="db-log-pill {{ $dl->approval_status === 'REVISION' ? 'db-log-pill--rev' : '' }}">Ada catatan pembimbing</span>
+                    @endif
+                  </div>
                 </td>
                 <td>
                   <span class="ui-chip {{ $dl->approval_tone }}"><span class="ui-dot"></span>{{ $dl->approval_label }}</span>
                 </td>
-                @if (! empty($isCurrentMentor))
-                  <td style="text-align:right;white-space:nowrap;">
-                    <div style="display:inline-flex;gap:6px;">
+                <td style="text-align:right;white-space:nowrap;">
+                  <div style="display:inline-flex;gap:6px;">
+                    <button type="button" onclick="openLogbookDetailModal({{ Js::from($dlPayload) }})" class="db-btn db-btn--ghost db-btn--sm">Detail</button>
+                    @if (! empty($isCurrentMentor))
                       @if ($dl->approval_status !== 'APPROVED')
                         <form action="{{ route('dashboard.logbooks.review', $dl) }}" method="POST" style="display:inline;">
                           @csrf
@@ -651,14 +660,14 @@
                           <button type="submit" class="db-btn db-btn--primary db-btn--sm">Setujui</button>
                         </form>
                       @endif
-                      <button type="button" onclick="openLogbookReviewModal({{ Js::from($dl->payload($user)) }})" class="db-btn db-btn--sm">Revisi</button>
-                    </div>
-                  </td>
-                @endif
+                      <button type="button" onclick="openLogbookReviewModal({{ Js::from($dlPayload) }})" class="db-btn db-btn--sm">Revisi</button>
+                    @endif
+                  </div>
+                </td>
               </tr>
             @empty
               <tr>
-                <td colspan="{{ ! empty($isCurrentMentor) ? 5 : 4 }}" style="text-align:center;padding:30px;color:var(--u-muted);">
+                <td colspan="5" style="text-align:center;padding:30px;color:var(--u-muted);">
                   Belum ada entri absen &amp; logbook pada bulan {{ $dlMonthLabel }}.
                 </td>
               </tr>

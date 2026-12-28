@@ -16,6 +16,14 @@ class DashboardNavigationTest extends TestCase
         $this->assertSame(['interns', 'mentors', 'logbooks', 'projects', 'reviews', 'archives'], array_column($adminGroups[1]['items'], 'id'));
         $this->assertSame(['users'], array_column($adminGroups[2]['items'], 'id'));
 
+        $kepalaGroups = DashboardNavigation::sidebarGroupsFor('KEPALA_BPS', true);
+        $this->assertSame(['utama', 'magang', 'sistem'], array_column($kepalaGroups, 'key'));
+        $this->assertSame(['users'], array_column($kepalaGroups[2]['items'], 'id'));
+
+        $opsAdminGroups = DashboardNavigation::sidebarGroupsFor('ADMIN', true);
+        $this->assertSame(['utama', 'magang', 'sistem'], array_column($opsAdminGroups, 'key'));
+        $this->assertSame(['users'], array_column($opsAdminGroups[2]['items'], 'id'));
+
         $mentorGroups = DashboardNavigation::sidebarGroupsFor('MENTOR', true);
         $this->assertSame(['utama', 'magang'], array_column($mentorGroups, 'key'));
         $this->assertSame(['interns', 'mentors', 'logbooks', 'projects', 'reviews', 'archives'], array_column($mentorGroups[1]['items'], 'id'));
@@ -55,20 +63,54 @@ class DashboardNavigationTest extends TestCase
 
     public function test_tab_meta_and_active_meta_resolution_use_utama_group(): void
     {
-        $meta = DashboardNavigation::tabMeta('Kaspul Anwar');
+        $meta = DashboardNavigation::tabMeta('Rina Mawaddah', 'SUPER_ADMIN');
 
-        $this->assertSame(['group' => 'Utama', 'title' => 'Ringkasan'], $meta['overview']);
-        $this->assertSame(['group' => 'Utama', 'title' => 'Aktivitas'], $meta['activities']);
-        $this->assertSame(['group' => 'Magang', 'title' => 'Data Mentor'], $meta['mentors']);
-        $this->assertSame(['group' => 'Data Peserta', 'title' => 'Kaspul Anwar'], $meta['intern-detail']);
+        $this->assertSame('Utama', $meta['overview']['group']);
+        $this->assertSame('Ringkasan', $meta['overview']['title']);
+        $this->assertSame([
+            ['label' => 'Utama', 'tab' => null],
+            ['label' => 'Ringkasan', 'tab' => null],
+        ], $meta['overview']['breadcrumbs']);
+
+        $this->assertSame('Utama', $meta['activities']['group']);
+        $this->assertSame('Aktivitas', $meta['activities']['title']);
+        $this->assertSame('Magang', $meta['mentors']['group']);
+        $this->assertSame('Data Mentor', $meta['mentors']['title']);
+
+        $this->assertSame('Magang', $meta['intern-detail']['group']);
+        $this->assertSame('Rina Mawaddah', $meta['intern-detail']['title']);
+        $this->assertSame([
+            ['label' => 'Magang', 'tab' => null],
+            ['label' => 'Data Peserta', 'tab' => 'interns'],
+            ['label' => 'Rina Mawaddah', 'tab' => null],
+        ], $meta['intern-detail']['breadcrumbs']);
+
+        $mentorMeta = DashboardNavigation::tabMeta('Rina Mawaddah', 'MENTOR');
+        $this->assertSame([
+            ['label' => 'Magang', 'tab' => null],
+            ['label' => 'Data Peserta', 'tab' => 'interns'],
+            ['label' => 'Rina Mawaddah', 'tab' => null],
+        ], $mentorMeta['intern-detail']['breadcrumbs']);
+
+        $internMeta = DashboardNavigation::tabMeta('Rina Mawaddah', 'INTERN');
+        $this->assertSame([
+            ['label' => 'Magang', 'tab' => null],
+            ['label' => 'Detail Peserta', 'tab' => null],
+            ['label' => 'Rina Mawaddah', 'tab' => null],
+        ], $internMeta['intern-detail']['breadcrumbs']);
+
         $this->assertArrayNotHasKey('institutions', $meta);
-        $this->assertSame(['group' => 'Sistem', 'title' => 'Pengguna'], $meta['users']);
-        $this->assertSame(['group' => 'Akun', 'title' => 'Akun Saya'], $meta['profile']);
-        $this->assertSame(['group' => 'Akun', 'title' => 'Pengaturan'], $meta['settings']);
+        $this->assertSame('Sistem', $meta['users']['group']);
+        $this->assertSame('Pengguna', $meta['users']['title']);
+        $this->assertSame('Akun', $meta['profile']['group']);
+        $this->assertSame('Akun Saya', $meta['profile']['title']);
+        $this->assertSame('Akun', $meta['settings']['group']);
+        $this->assertSame('Pengaturan', $meta['settings']['title']);
 
         $defaultMeta = DashboardNavigation::tabMeta();
-        $this->assertSame(['group' => 'Data Peserta', 'title' => 'Detail Peserta'], $defaultMeta['intern-detail']);
-        $this->assertSame(['group' => 'Utama', 'title' => 'Ringkasan'], DashboardNavigation::resolveActiveMeta($defaultMeta, 'non-existent'));
+        $this->assertSame('Magang', $defaultMeta['intern-detail']['group']);
+        $this->assertSame('Detail Peserta', $defaultMeta['intern-detail']['title']);
+        $this->assertSame(DashboardNavigation::DEFAULT_TAB_META, DashboardNavigation::resolveActiveMeta($defaultMeta, 'non-existent'));
     }
 
     public function test_command_palette_nav_items_include_utama_metadata_and_role_scope(): void

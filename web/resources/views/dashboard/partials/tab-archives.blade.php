@@ -5,7 +5,7 @@
       'SELESAI' => 'ui-chip--accent',
       'LAINNYA' => '',
   ];
-  $canUploadLetter = $user->isSuperAdmin() || (! $isLockedIntern && $user->internProfile?->institution_id);
+  $canUploadLetter = $user->isOperationalManager() || (! $isLockedIntern && $user->internProfile?->institution_id);
   $ownInternId = $user->isIntern() ? $user->internProfile?->id : null;
   $archiveFilters = $archiveFilters ?? ['type' => '', 'institution' => '', 'year' => '', 'mode' => ''];
   $hasArchiveFilter = (bool) ($archiveFilters['type'] || $archiveFilters['institution'] || $archiveFilters['year'] || ($archiveFilters['mode'] ?? ''));
@@ -19,7 +19,7 @@
 
   $letterRows = $letters->map(function ($letter) use ($typeTones, $user, $ownInternId, $isLockedIntern) {
       $typeLabel = \App\Models\InternshipLetter::TYPES[$letter->type] ?? $letter->type;
-      $canManage = $user->isSuperAdmin()
+      $canManage = $user->isOperationalManager()
           || ($ownInternId && ! $isLockedIntern && (int) $letter->interns_count === 1 && $letter->interns->contains('id', $ownInternId));
       $hasFile = $letter->hasLocalFile();
       $hasDrive = $letter->hasExternalUrl();

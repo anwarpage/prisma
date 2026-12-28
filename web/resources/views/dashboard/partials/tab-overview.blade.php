@@ -80,7 +80,7 @@
           'end' => $i->end_date->toDateString(),
           'state' => $i->start_date->gt($today) ? 'upcoming' : 'active',
           'mentor' => $i->mentor?->user?->name,
-          'division' => $i->mentor?->bps_division,
+          'division' => $i->mentor?->division_name,
           'institution' => $i->institution?->canonical_name ?? 'Institusi belum diisi',
           'major' => $i->major?->canonical_name ?? '-',
           'detail_url' => $staff ? route('dashboard.interns.show', $i) : null,
@@ -90,13 +90,109 @@
   if ($me) {
       $meEvalSum = $evaluationSummaries->get($me->id) ?? \App\Services\EvaluationScheduleService::summaryFor($me);
       $state = fn (bool $done, bool $now) => $done ? 'done' : ($now ? 'current' : 'todo');
+
+      $hasDatesForStep = (bool) ($me->start_date && $me->end_date);
+      $stepTotalDays = $hasDatesForStep ? max(1, $days($me->start_date, $me->end_date) + 1) : 0;
+      $stepDayNo = $hasDatesForStep ? max(0, min($stepTotalDays, $days($me->start_date, $today) + 1)) : 0;
+
+      $profileCompleteStep = $me->submitted_at !== null
+          && (bool) $me->phone
+          && (bool) $me->gender
+          && (bool) $me->address
+          && (bool) $me->emergency_contact_phone;
+
+      $hasCvStep = (bool) $me->cv_file_path;
+      $letterCountStep = $me->letters->count();
+      $docsCompleteStep = $hasCvStep && $letterCountStep > 0;
+      $missingDocs = [];
+      if (! $hasCvStep) {
+          $missingDocs[] = 'CV PDF';
+      }
+      if ($letterCountStep === 0) {
+          $missingDocs[] = 'surat pengajuan/penerimaan';
+      }
+
+      $projectApproved = $me->projects->contains('status', 'APPROVED');
+      $projectRevision = $me->projects->contains('status', 'REVISION');
+      $projectSubmitted = $me->projects->isNotEmpty();
+
+      $evalAllDone = $meEvalSum['total'] > 0
+          && $meEvalSum['completed'] >= $meEvalSum['total']
+          && $me->mentorFeedback !== null;
+
       $steps = array_values(array_filter([
-          ['Akun dibuat', 'Oleh pengelola BPS', 'done'],
-          ['Data & dokumen', 'Biodata, CV, surat', $state((bool) $me->submitted_at, true)],
-          ['Magang aktif', $me->start_date ? $me->start_date->format('d M') . ' – ' . $me->end_date->format('d M Y') : 'Periode berjalan', $state($me->stage === 'alumni', (bool) $me->submitted_at)],
-          $me->has_project ? ['Proyek akhir', $me->projects->contains('status', 'APPROVED') ? 'Disetujui' : ($me->projects->isNotEmpty() ? 'Menunggu review' : 'Belum diisi'), $state($me->projects->contains('status', 'APPROVED'), (bool) $me->submitted_at)] : null,
-          ['Evaluasi', $meEvalSum['completed'] . ' dari ' . $meEvalSum['total'] . ' bln · ' . ($me->mentorFeedback ? 'umpan balik terkirim' : 'menunggu akhir'), $state($meEvalSum['total'] > 0 && $meEvalSum['completed'] >= $meEvalSum['total'] && $me->mentorFeedback !== null, (bool) $me->submitted_at)],
-          ['Alumni', 'Mode arsip', $state($me->stage === 'alumni', false)],
+          [
+              'title' => 'Profil & Biodata Lengkap',
+              'desc' => $profileCompleteStep
+                  ? 'Data diri, alamat domisili, dan kontak darurat sudah tersimpan.'
+                  : 'Lengkapi biodata, nomor WhatsApp, alamat, dan kontak darurat di Akun Saya.',
+              'state' => $state($profileCompleteStep, true),
+              'badge' => $profileCompleteStep ? 'Lengkap' : 'Perlu Dilengkapi',
+              'action' => (! $profileCompleteStep && ! $isLockedIntern && ! $user->needsOnboarding())
+                  ? ['profile', 'Akun Saya', 'Lengkapi Profil']
+                  : null,
+          ],
+          [
+              'title' => 'Dokumen Administrasi Lengkap',
+              'desc' => $docsCompleteStep
+                  ? 'CV PDF dan ' . $letterCountStep . ' arsip surat magang telah terunggah.'
+                  : 'Belum lengkap: unggah ' . implode(' dan ', $missingDocs) . ' untuk kelengkapan administrasi.',
+              'state' => $state($docsCompleteStep, (bool) $me->submitted_at || ! $profileCompleteStep),
+              'badge' => $docsCompleteStep ? 'Lengkap' : 'Belum Lengkap',
+              'action' => (! $docsCompleteStep && ! $isLockedIntern && ! $user->needsOnboarding())
+                  ? (! $hasCvStep ? ['profile', 'Akun Saya', 'Unggah CV'] : ['archives', 'Arsip Surat', 'Buka Arsip'])
+                  : null,
+          ],
+          [
+              'title' => 'Pelaksanaan Magang Aktif',
+              'desc' => $me->stage === 'alumni'
+                  ? 'Masa magang (' . ($me->start_date?->format('d M Y') ?? '-') . ' – ' . ($me->end_date?->format('d M Y') ?? '-') . ') telah selesai dijalani.'
+                  : ($me->submitted_at
+                      ? ($hasDatesForStep ? 'Berjalan hari ke-' . $stepDayNo . ' dari ' . $stepTotalDays . ' hari' : 'Periode berjalan')
+                          . ($me->mentor ? ' bersama pembimbing ' . $me->mentor->user->name . '.' : ' · Menunggu penetapan pembimbing BPS.')
+                      : 'Dimulai setelah formulir pendaftaran dan dokumen awal dilengkapi.'),
+              'state' => $state($me->stage === 'alumni', (bool) $me->submitted_at),
+              'badge' => $me->stage === 'alumni' ? 'Selesai' : ($me->submitted_at ? 'Berjalan' : 'Menunggu'),
+              'action' => ($me->stage === 'active' && $me->submitted_at && ! $isLockedIntern)
+                  ? ['logbooks', 'Logbook', 'Isi Logbook']
+                  : null,
+          ],
+          $me->has_project ? [
+              'title' => 'Proyek Akhir Magang',
+              'desc' => $projectApproved
+                  ? 'Proyek akhir Anda telah ditinjau dan disetujui oleh pembimbing.'
+                  : ($projectRevision
+                      ? 'Pembimbing meminta revisi pada proyek akhir. Segera perbarui sesuai catatan.'
+                      : ($projectSubmitted
+                          ? 'Proyek sudah diajukan dan sedang menunggu peninjauan pembimbing.'
+                          : 'Ajukan judul, milestone, dan laporan proyek akhir selama masa magang.')),
+              'state' => $state($projectApproved, (bool) $me->submitted_at),
+              'badge' => $projectApproved ? 'Disetujui' : ($projectRevision ? 'Perlu Revisi' : ($projectSubmitted ? 'Menunggu Review' : 'Belum Diajukan')),
+              'action' => (! $projectApproved && $me->submitted_at && ! $isLockedIntern)
+                  ? ['projects', 'Proyek Akhir', $projectRevision ? 'Revisi Proyek' : ($projectSubmitted ? 'Lihat Proyek' : 'Tambah Proyek')]
+                  : null,
+          ] : null,
+          [
+              'title' => 'Evaluasi & Umpan Balik',
+              'desc' => $meEvalSum['completed'] . ' dari ' . $meEvalSum['total'] . ' evaluasi bulanan tercatat · '
+                  . ($me->mentorFeedback
+                      ? 'Umpan balik pembimbing sudah dikirim.'
+                      : 'Umpan balik akhir dibuka menjelang magang berakhir.'),
+              'state' => $state($evalAllDone, (bool) $me->submitted_at),
+              'badge' => $evalAllDone ? 'Selesai' : ($meEvalSum['completed'] > 0 ? 'Berjalan' : 'Menunggu'),
+              'action' => ($me->submitted_at && ! $evalAllDone)
+                  ? ['reviews', 'Evaluasi', 'Buka Evaluasi']
+                  : null,
+          ],
+          [
+              'title' => 'Magang Selesai (Alumni)',
+              'desc' => $me->stage === 'alumni'
+                  ? 'Periode magang berakhir. Akun berada di mode arsip (baca-saja) untuk mengunduh logbook dan dokumen.'
+                  : 'Otomatis aktif setelah ' . ($me->end_date?->format('d M Y') ?? 'periode selesai') . '. Seluruh riwayat tetap dapat diakses dan diunduh.',
+              'state' => $state($me->stage === 'alumni', false),
+              'badge' => $me->stage === 'alumni' ? 'Mode Arsip' : 'Mendatang',
+              'action' => null,
+          ],
       ]));
   }
 
@@ -121,7 +217,7 @@
   $kampusPct = round(($kampusCount / $trackTotal) * 100);
   $kemnakerPct = $summaryInterns->count() ? 100 - $kampusPct : 0;
 
-  $distributionChartData = $user->isSuperAdmin()
+  $distributionChartData = $user->canViewAllOfficeData()
       ? [
           'today' => $today->toDateString(),
           'interns' => $summaryInterns->map(fn ($i) => [
@@ -155,7 +251,7 @@
     </div>
   </header>
 
-  @if ($user->isSuperAdmin())
+  @if ($user->canViewAllOfficeData())
     @include('dashboard.partials.overview-admin')
   @elseif ($user->isMentor())
     @include('dashboard.partials.overview-mentor')

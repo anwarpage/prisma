@@ -33,7 +33,7 @@
   <section data-tab-panel="activities">
     @include('dashboard.partials.tab-activities')
   </section>
-@elseif ($activeTab === 'interns' && ($user->isSuperAdmin() || $user->isMentor()))
+@elseif ($activeTab === 'interns' && $user->isStaff())
   <section data-tab-panel="interns">
     @include('dashboard.partials.tab-interns')
   </section>
@@ -45,7 +45,7 @@
   <section data-tab-panel="intern-detail">
     @include('dashboard.partials.tab-intern-detail')
   </section>
-@elseif ($activeTab === 'mentors' && ($user->isSuperAdmin() || $user->isMentor()))
+@elseif ($activeTab === 'mentors' && $user->isStaff())
   <section data-tab-panel="mentors">
     @include('dashboard.partials.tab-mentors')
   </section>
@@ -69,7 +69,7 @@
   <section data-tab-panel="settings">
     @include('dashboard.partials.tab-settings')
   </section>
-@elseif ($activeTab === 'users' && $user->isSuperAdmin())
+@elseif ($activeTab === 'users' && $user->canViewAllOfficeData())
   <section data-tab-panel="users">
     @include('dashboard.partials.tab-users')
   </section>

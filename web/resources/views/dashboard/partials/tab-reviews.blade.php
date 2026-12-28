@@ -11,10 +11,19 @@
   <div class="db-page-head">
     <h1>Evaluasi Magang</h1>
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-      @if ($user->isSuperAdmin())
+      @if ($user->isKepalaBps())
         <nav aria-label="Tampilan evaluasi" class="db-seg-nav">
           <a href="{{ route('dashboard', ['tab' => 'reviews', 'view' => 'evaluations']) }}" class="{{ $reviewView === 'evaluations' ? 'is-active' : '' }}">Evaluasi Bulanan</a>
           <a href="{{ route('dashboard', ['tab' => 'reviews', 'view' => 'feedbacks']) }}" class="{{ $reviewView === 'feedbacks' ? 'is-active' : '' }}">Umpan Balik Pembimbing ({{ $visibleMentorFeedbacks->count() }})</a>
+        </nav>
+      @elseif ($user->isOperationalManager())
+        <nav aria-label="Tampilan evaluasi" class="db-seg-nav">
+          <a href="{{ route('dashboard', ['tab' => 'reviews', 'view' => 'evaluations']) }}" class="{{ $reviewView === 'evaluations' ? 'is-active' : '' }}">Evaluasi Bulanan</a>
+          @if ($user->canMentor())
+            <a href="{{ route('dashboard', ['tab' => 'reviews', 'view' => 'queue']) }}" class="{{ $reviewView === 'queue' ? 'is-active' : '' }}">Perlu Dinilai ({{ $mentorDueQueue->count() }})</a>
+            <a href="{{ route('dashboard', ['tab' => 'reviews', 'view' => 'curriculum']) }}" class="{{ $reviewView === 'curriculum' ? 'is-active' : '' }}">Kurikulum Saya ({{ $activeCurriculumCount }}/{{ EvaluationAspect::MAX_MENTOR_CURRICULUM }})</a>
+            <a href="{{ route('dashboard', ['tab' => 'reviews', 'view' => 'feedbacks']) }}" class="{{ $reviewView === 'feedbacks' ? 'is-active' : '' }}">Umpan Balik Saya ({{ $visibleMentorFeedbacks->count() }})</a>
+          @endif
           <a href="{{ route('dashboard', ['tab' => 'reviews', 'view' => 'aspects']) }}" class="{{ $reviewView === 'aspects' ? 'is-active' : '' }}">Aspek Standar ({{ $globalAspects->where('is_active', true)->count() }})</a>
         </nav>
       @elseif ($user->isMentor())
@@ -46,12 +55,12 @@
   {{-- ===================================================================== --}}
   {{-- SUPER ADMIN: KELOLA ASPEK PENILAIAN STANDAR (DEFAULT 8 ASPEK)         --}}
   {{-- ===================================================================== --}}
-  @if ($user->isSuperAdmin() && $reviewView === 'aspects')
+  @if ($user->isOperationalManager() && $reviewView === 'aspects')
     <div class="db-grid-split">
       <div class="db-card">
         <div class="db-card__head">
           <div>
-            <h2 class="db-card__title">Aspek Penilaian Standar (Super Admin)</h2>
+            <h2 class="db-card__title">Aspek Penilaian Standar (Global)</h2>
             <div class="db-card__sub">Aspek aktif otomatis muncul di setiap formulir Evaluasi Bulanan seluruh pembimbing. Perubahan tidak mengubah histori nilai lama.</div>
           </div>
           <span class="ui-chip ui-chip--accent">{{ $globalAspects->where('is_active', true)->count() }} aktif</span>
@@ -128,6 +137,7 @@
         <div class="db-card__body">
           <form action="{{ route('dashboard.evaluation-aspects.store') }}" method="POST" style="display:grid;gap:12px;">
             @csrf
+            <input type="hidden" name="scope" value="GLOBAL">
             <div class="db-field">
               <label class="db-label">Nama Aspek Penilaian</label>
               <input type="text" name="name" required minlength="3" maxlength="160" placeholder="Contoh: Etika kerja & kepatuhan SOP" class="db-input">
@@ -145,13 +155,13 @@
   {{-- ===================================================================== --}}
   {{-- MENTOR: KELOLA CAPAIAN KURIKULUM (MAKSIMAL 5 AKTIF PER MENTOR)        --}}
   {{-- ===================================================================== --}}
-  @elseif ($user->isMentor() && $reviewView === 'curriculum')
+  @elseif ($user->canMentor() && $reviewView === 'curriculum')
     <div class="db-grid-split">
       <div class="db-card">
         <div class="db-card__head">
           <div>
             <h2 class="db-card__title">Capaian Kurikulum Pembimbing</h2>
-            <div class="db-card__sub">Berlaku untuk seluruh peserta bimbingan Fungsi {{ $user->mentorProfile?->bps_division ?? 'BPS' }}. Maksimal {{ EvaluationAspect::MAX_MENTOR_CURRICULUM }} aspek aktif.</div>
+            <div class="db-card__sub">Berlaku untuk seluruh peserta bimbingan {{ $user->mentorProfile?->division_name ?? 'Anda' }}. Maksimal {{ EvaluationAspect::MAX_MENTOR_CURRICULUM }} aspek aktif.</div>
           </div>
           <span class="ui-chip {{ $activeCurriculumCount >= EvaluationAspect::MAX_MENTOR_CURRICULUM ? 'ui-chip--orange' : 'ui-chip--accent' }}">
             {{ $activeCurriculumCount }} / {{ EvaluationAspect::MAX_MENTOR_CURRICULUM }} aktif
@@ -238,6 +248,7 @@
           @else
             <form action="{{ route('dashboard.evaluation-aspects.store') }}" method="POST" style="display:grid;gap:12px;">
               @csrf
+              <input type="hidden" name="scope" value="CURRICULUM">
               <div class="db-field">
                 <label class="db-label">Nama Capaian Kurikulum</label>
                 <input type="text" name="name" required minlength="3" maxlength="160" placeholder="Contoh: Pelayanan Administrasi" class="db-input">
@@ -256,7 +267,7 @@
   {{-- ===================================================================== --}}
   {{-- MENTOR: ANTREAN EVALUASI BULANAN YANG PERLU DINILAI                   --}}
   {{-- ===================================================================== --}}
-  @elseif ($user->isMentor() && $reviewView === 'queue')
+  @elseif ($user->canMentor() && $reviewView === 'queue')
     <div style="display:grid;gap:18px;">
       <div class="db-card">
         <div class="db-card__head">
@@ -346,7 +357,7 @@
               </tr>
             </thead>
             <tbody>
-              @forelse ($summaryInterns as $si)
+              @forelse ($mySupervisedInterns as $si)
                 @php
                   $sum = $evaluationSummaries->get($si->id);
                   $avg = $sum['avg'] ?? null;
@@ -389,7 +400,7 @@
   {{-- ===================================================================== --}}
   {{-- SUPER ADMIN & MENTOR: FEED RIWAYAT EVALUASI BULANAN                   --}}
   {{-- ===================================================================== --}}
-  @elseif (($user->isSuperAdmin() && $reviewView === 'evaluations') || ($user->isMentor() && $reviewView === 'history'))
+  @elseif (($user->canViewAllOfficeData() && $reviewView === 'evaluations') || ($user->isMentor() && $reviewView === 'history'))
     <div style="display:grid;gap:12px;">
       @forelse ($visibleMonthlyEvaluations as $ev)
         <div class="db-card" data-searchable-row="{{ $ev->intern?->user?->name }} {{ $ev->mentor?->user?->name }}">
@@ -400,7 +411,7 @@
                 {{ $ev->intern?->user?->name }}
               </a>
               <span style="font-size:12.5px;color:var(--u-muted);">
-                · Dinilai {{ $ev->mentor?->user?->name }} (Fungsi {{ $ev->mentor?->bps_division ?? '-' }})
+                · Dinilai {{ $ev->mentor?->user?->name }} ({{ $ev->mentor?->division_name ?? '-' }})
               </span>
             </div>
 
@@ -443,7 +454,7 @@
   {{-- ===================================================================== --}}
   {{-- SUPER ADMIN & MENTOR: UMPAN BALIK AKHIR PEMBIMBING (INTERN -> MENTOR) --}}
   {{-- ===================================================================== --}}
-  @elseif (($user->isSuperAdmin() || $user->isMentor()) && $reviewView === 'feedbacks')
+  @elseif (($user->isKepalaBps() || $user->canMentor()) && $reviewView === 'feedbacks')
     <div style="display:grid;gap:12px;">
       @forelse ($visibleMentorFeedbacks as $fb)
         @php $unlocked = $fb->isUnlockedFor($user); @endphp
@@ -456,7 +467,7 @@
               </a>
               <span style="font-size:12.5px;color:var(--u-muted);display:inline-flex;align-items:center;gap:5px;">
                 <x-ui.icon name="arrow-right" size="12" />
-                <span>{{ $fb->mentor?->user?->name }} (Fungsi {{ $fb->mentor?->bps_division ?? '-' }})</span>
+                <span>{{ $fb->mentor?->user?->name }} ({{ $fb->mentor?->division_name ?? '-' }})</span>
               </span>
             </div>
 
@@ -621,7 +632,7 @@
             @csrf
             <div class="db-field">
               <label class="db-label">Pembimbing yang Dinilai</label>
-              <input type="text" disabled value="{{ $meIntern?->mentor?->user?->name ?? '-' }} (Fungsi {{ $meIntern?->mentor?->bps_division ?? '-' }})" class="db-input" style="background:var(--u-fill);">
+              <input type="text" disabled value="{{ $meIntern?->mentor?->user?->name ?? '-' }} ({{ $meIntern?->mentor?->division_name ?? '-' }})" class="db-input" style="background:var(--u-fill);">
             </div>
 
             <div class="db-eval-table-wrap">

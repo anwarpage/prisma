@@ -23,13 +23,26 @@
 <link rel="stylesheet" href="{{ asset('assets/ui/cards.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/motion/motion.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/layout/layout.css') }}">
-<link rel="stylesheet" href="{{ asset('css/marketing.css') }}">
+<link rel="stylesheet" href="{{ asset('css/marketing.css') }}?v={{ filemtime(public_path('css/marketing.css')) }}">
 <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
 @stack('head')
 </head>
 <body>
 @php
   $menu = ['tentang' => 'Tentang', 'fitur' => 'Fitur', 'panduan' => 'Panduan'];
+  $authUser = auth()->user();
+  $isActiveAuth = $authUser && (bool) $authUser->is_active;
+  $authRoleLabels = \App\Models\User::ROLE_LABELS;
+  $authRoleLabel = $isActiveAuth ? ($authRoleLabels[$authUser->role] ?? $authUser->role) : null;
+  $authInitials = $isActiveAuth
+      ? collect(explode(' ', trim($authUser->name)))->filter()->map(fn ($w) => mb_substr($w, 0, 1))->take(2)->implode('')
+      : '';
+  $authPhoto = null;
+  if ($isActiveAuth) {
+      $authPhoto = ($authUser->isIntern() && $authUser->internProfile)
+          ? $authUser->internProfile->photo_url
+          : $authUser->photo_url;
+  }
 @endphp
 
 <header class="nav nav--centre">
@@ -45,7 +58,50 @@
       @endforeach
     </nav>
     <div class="nav__actions">
-      <a class="btn btn--primary" href="{{ route('login') }}">Masuk</a>
+      @if ($isActiveAuth)
+        <a class="btn btn--primary nav-dash-btn" href="{{ route('dashboard') }}">
+          <span>Dashboard</span>
+          <x-ui.icon name="arrow-right" size="15" />
+        </a>
+        <div class="nav-acct" id="navAcctWrap">
+          <button
+            type="button"
+            class="nav-acct__btn"
+            id="navAcctBtn"
+            aria-expanded="false"
+            aria-haspopup="menu"
+            aria-controls="navAcctMenu"
+            title="{{ $authUser->name }} · {{ $authRoleLabel }}"
+          >
+            @if ($authPhoto)
+              <img class="nav-acct__photo" src="{{ $authPhoto }}" alt="{{ $authUser->name }}" width="34" height="34">
+            @else
+              <span class="nav-acct__avatar" aria-hidden="true">{{ $authInitials }}</span>
+            @endif
+          </button>
+          <div class="nav-acct__menu" id="navAcctMenu" role="menu" hidden>
+            <div class="nav-acct__head">
+              <strong class="nav-acct__name">{{ $authUser->name }}</strong>
+              <span class="nav-acct__role">{{ $authRoleLabel }}</span>
+              <span class="nav-acct__email">{{ $authUser->email }}</span>
+            </div>
+            <div class="nav-acct__sep" role="separator"></div>
+            <a class="nav-acct__item" role="menuitem" href="{{ route('dashboard') }}">
+              <x-ui.icon name="layout-grid" size="15" />
+              <span>Buka Dashboard</span>
+            </a>
+            <form method="POST" action="{{ route('logout') }}">
+              @csrf
+              <button type="submit" class="nav-acct__item nav-acct__item--danger" role="menuitem">
+                <x-ui.icon name="log-out" size="15" />
+                <span>Keluar</span>
+              </button>
+            </form>
+          </div>
+        </div>
+      @else
+        <a class="btn btn--primary" href="{{ route('login') }}">Masuk</a>
+      @endif
     </div>
     <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
       <x-ui.icon name="menu" size="18" />
@@ -62,8 +118,13 @@
     <div class="foot-top">
       <h2 id="close-h">@yield('close', 'Kelola magang BPS Banjar di PRISMA')</h2>
       <div class="foot-top__side">
-        <p>Masuk dengan akun yang dibuatkan mentor atau pengelola magang BPS Kabupaten Banjar.</p>
-        <a class="btn btn--primary" href="{{ route('login') }}">Masuk</a>
+        @if ($isActiveAuth)
+          <p>Anda masuk sebagai <b>{{ $authUser->name }}</b> ({{ $authRoleLabel }}). Lanjutkan pekerjaan Anda di panel PRISMA.</p>
+          <a class="btn btn--primary" href="{{ route('dashboard') }}">Buka Dashboard</a>
+        @else
+          <p>Masuk dengan akun yang dibuatkan mentor atau pengelola magang BPS Kabupaten Banjar.</p>
+          <a class="btn btn--primary" href="{{ route('login') }}">Masuk</a>
+        @endif
       </div>
     </div>
 
@@ -110,6 +171,33 @@
 <script type="module" src="{{ asset('assets/system.js') }}"></script>
 <script type="module" src="{{ asset('assets/motion/motion.js') }}"></script>
 <script type="module" src="{{ asset('assets/layout/layout.js') }}"></script>
+@if ($isActiveAuth)
+<script>
+(() => {
+  const wrap = document.getElementById('navAcctWrap');
+  const btn = document.getElementById('navAcctBtn');
+  const menu = document.getElementById('navAcctMenu');
+  if (!wrap || !btn || !menu) return;
+  const setOpen = (open) => {
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    menu.hidden = !open;
+  };
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setOpen(menu.hidden);
+  });
+  document.addEventListener('click', (e) => {
+    if (!menu.hidden && !wrap.contains(e.target)) setOpen(false);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !menu.hidden) {
+      setOpen(false);
+      btn.focus();
+    }
+  });
+})();
+</script>
+@endif
 @stack('scripts')
 </body>
 </html>

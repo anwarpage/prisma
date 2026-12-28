@@ -5,13 +5,23 @@ namespace App\Support;
 final class DashboardNavigation
 {
     /** @var list<string> */
-    public const ALL_ROLES = ['SUPER_ADMIN', 'MENTOR', 'INTERN'];
+    public const ALL_ROLES = ['SUPER_ADMIN', 'KEPALA_BPS', 'ADMIN', 'MENTOR', 'INTERN'];
 
     /** @var list<string> */
-    public const STAFF_ROLES = ['SUPER_ADMIN', 'MENTOR'];
+    public const STAFF_ROLES = ['SUPER_ADMIN', 'KEPALA_BPS', 'ADMIN', 'MENTOR'];
 
-    /** @var array{group: string, title: string} */
-    public const DEFAULT_TAB_META = ['group' => 'Utama', 'title' => 'Ringkasan'];
+    /** @var list<string> */
+    public const DIRECTORY_ROLES = ['SUPER_ADMIN', 'KEPALA_BPS', 'ADMIN'];
+
+    /** @var array{group: string, title: string, breadcrumbs: list<array{label: string, tab: ?string}>} */
+    public const DEFAULT_TAB_META = [
+        'group' => 'Utama',
+        'title' => 'Ringkasan',
+        'breadcrumbs' => [
+            ['label' => 'Utama', 'tab' => null],
+            ['label' => 'Ringkasan', 'tab' => null],
+        ],
+    ];
 
     /**
      * Definisi terpusat seluruh grup dan item navigasi sidebar dashboard.
@@ -46,7 +56,7 @@ final class DashboardNavigation
             'key' => 'sistem',
             'group' => 'Sistem',
             'items' => [
-                ['id' => 'users', 'label' => 'Pengguna', 'icon' => 'shield-keyhole', 'roles' => ['SUPER_ADMIN']],
+                ['id' => 'users', 'label' => 'Pengguna', 'icon' => 'shield-keyhole', 'roles' => self::DIRECTORY_ROLES],
             ],
         ],
     ];
@@ -138,24 +148,40 @@ final class DashboardNavigation
     }
 
     /**
-     * Peta metadata breadcrumb topbar (`group` dan `title`) untuk setiap tab dashboard.
+     * Peta metadata breadcrumb topbar (`group`, `title`, `breadcrumbs`) untuk setiap tab dashboard.
      *
-     * @return array<string, array{group: string, title: string}>
+     * @return array<string, array{group: string, title: string, breadcrumbs: list<array{label: string, tab: ?string}>}>
      */
-    public static function tabMeta(?string $detailInternName = null): array
+    public static function tabMeta(?string $detailInternName = null, string $role = 'SUPER_ADMIN'): array
     {
+        $normalizedRole = self::normalizeRole($role);
+        $canAccessInternsList = in_array($normalizedRole, self::STAFF_ROLES, true);
+
         $meta = [];
         foreach (self::SIDEBAR_GROUPS as $group) {
             foreach ($group['items'] as $item) {
                 $meta[$item['id']] = [
                     'group' => $group['group'],
                     'title' => $item['label'],
+                    'breadcrumbs' => [
+                        ['label' => $group['group'], 'tab' => null],
+                        ['label' => $item['label'], 'tab' => null],
+                    ],
                 ];
 
                 if ($item['id'] === 'interns') {
+                    $detailTitle = $detailInternName ?: 'Detail Peserta';
                     $meta['intern-detail'] = [
-                        'group' => $item['label'],
-                        'title' => $detailInternName ?: 'Detail Peserta',
+                        'group' => $group['group'],
+                        'title' => $detailTitle,
+                        'breadcrumbs' => [
+                            ['label' => $group['group'], 'tab' => null],
+                            [
+                                'label' => $canAccessInternsList ? $item['label'] : 'Detail Peserta',
+                                'tab' => $canAccessInternsList ? $item['id'] : null,
+                            ],
+                            ['label' => $detailTitle, 'tab' => null],
+                        ],
                     ];
                 }
             }
@@ -165,6 +191,10 @@ final class DashboardNavigation
             $meta[$extraTab['id']] = [
                 'group' => $extraTab['group'],
                 'title' => $extraTab['label'],
+                'breadcrumbs' => [
+                    ['label' => $extraTab['group'], 'tab' => null],
+                    ['label' => $extraTab['label'], 'tab' => null],
+                ],
             ];
         }
 
@@ -174,8 +204,8 @@ final class DashboardNavigation
     /**
      * Resolusi metadata topbar untuk tab yang sedang aktif.
      *
-     * @param  array<string, array{group: string, title: string}>  $tabMeta
-     * @return array{group: string, title: string}
+     * @param  array<string, array{group: string, title: string, breadcrumbs: list<array{label: string, tab: ?string}>}>  $tabMeta
+     * @return array{group: string, title: string, breadcrumbs: list<array{label: string, tab: ?string}>}
      */
     public static function resolveActiveMeta(array $tabMeta, string $activeTab): array
     {

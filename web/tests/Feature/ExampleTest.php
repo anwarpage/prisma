@@ -33,7 +33,7 @@ class ExampleTest extends TestCase
 
         $this->get('/admin/login')->assertNotFound();
 
-        $this->post('/login', ['email' => 'kepala.banjar@bps.go.id', 'password' => 'password'])
+        $this->post('/login', ['email' => 'ahmad.zaki@bps.go.id', 'password' => 'password'])
             ->assertRedirect('/dashboard');
 
         $this->get('/dashboard')
@@ -45,7 +45,7 @@ class ExampleTest extends TestCase
         $this->seed(DatabaseSeeder::class);
 
         $this->postJson('/login', [
-            'email' => 'kepala.banjar@bps.go.id',
+            'email' => 'ahmad.zaki@bps.go.id',
             'password' => 'salah-sandi',
         ])
             ->assertStatus(422)
@@ -54,7 +54,7 @@ class ExampleTest extends TestCase
         $this->assertGuest();
 
         $response = $this->postJson('/login', [
-            'email' => 'kepala.banjar@bps.go.id',
+            'email' => 'ahmad.zaki@bps.go.id',
             'password' => 'password',
         ]);
 

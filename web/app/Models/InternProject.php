@@ -131,15 +131,13 @@ class InternProject extends Model
     public function payload(User $viewer): array
     {
         $intern = $this->intern;
-        $canManage = $viewer->isSuperAdmin()
+        $canManage = $viewer->isOperationalManager()
             || ($viewer->isIntern()
                 && $viewer->internProfile?->id === $this->intern_id
                 && $intern?->has_project
                 && $intern?->status === 'ACTIVE'
                 && ! $intern?->is_locked);
-        $canReview = $viewer->isMentor()
-            && $viewer->mentorProfile
-            && $intern?->mentor_id === $viewer->mentorProfile->id;
+        $canReview = $viewer->supervisesIntern($intern);
 
         $milestones = $this->relationLoaded('milestones')
             ? $this->milestones->map(fn (ProjectMilestone $m) => $m->toPayload())->values()->all()
@@ -154,7 +152,7 @@ class InternProject extends Model
             'intern_name' => $intern?->user?->name ?? '-',
             'institution' => $intern?->institution?->canonical_name ?? '-',
             'mentor_name' => $intern?->mentor?->user?->name ?? 'Belum ditetapkan',
-            'division' => $intern?->mentor?->bps_division ?? '-',
+            'division' => $intern?->mentor?->division_name ?? '-',
             'title' => $this->title,
             'category' => $this->category,
             'category_label' => $this->category_label,

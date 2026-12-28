@@ -1,27 +1,28 @@
 # System Analysis & Design Document
 **Nama Sistem:** PRISMA (*Pengelolaan Riwayat, Informasi, dan Sistem Manajemen Magang Adaptif*)  
 **Instansi:** Badan Pusat Statistik (BPS) Kabupaten Banjar  
-**Versi Dokumen:** 1.2 (Living Document — *Penyesuaian Flowchart Entri Berkas Manual & Pembekuan AI Non-Sentimen*)  
+**Versi Dokumen:** 2.0 (Living Document — *Pembaruan Matriks RBAC 5 Peran + Dual-Hat Pembimbing, Master Divisi Dinamis, & Kebijakan Siklus Hidup Akun Production BPS*)  
 
 Dokumen ini menjabarkan pemodelan analisis sistem, alur kerja pengguna (*User Flow*), matriks kontrol akses, diagram alur proses bisnis (*Activity/Sequence Flow*), serta rancangan basis data (*Entity Relationship Diagram / ERD*) menggunakan standar *Diagram-as-Code* (Mermaid) yang otomatis ter-render di GitHub dan editor Markdown.
 
 ---
 
-## 1. Analisis Aktor & Matriks Hak Akses (RBAC Matrix)
+## 1. Analisis Aktor & Matriks Hak Akses (RBAC Matrix — 5 Peran + Dual-Hat)
 
-Sistem PRISMA memiliki 3 aktor utama dengan batasan visibilitas data yang dirancang khusus untuk lingkungan birokrasi BPS Kabupaten Banjar:
+Sistem PRISMA menerapkan **5 peran akses berbasis *Separation of Duties*** melalui Laravel Gates & Policies (`PrismaAuthorization` & `UserManagementPolicy`) ditambah dukungan **Rangkap Pembimbing (*Dual-Hat*)** bagi `ADMIN` dan `SUPER_ADMIN`:
 
-| Modul / Fitur | `INTERN` (Anak Magang) | `MENTOR` (Admin / Pembimbing BPS) | `SUPER_ADMIN` (Kepala BPS) |
-| :--- | :---: | :---: | :---: |
-| **Login & Profil Pribadi** | ✅ (Miliknya sendiri) | ✅ (Miliknya sendiri) | ✅ (Semua akun) |
-| **Input & Edit Data Peserta Magang (Manual)** | ✏️ (Melengkapi profil & projek sendiri) | ✅ (CRUD penuh semua peserta; Input Manual) | 👁️ (View / Oversight) |
-| **Unggah & Arsip Dokumen (Surat & CV)** | 👁️ (Unduh surat miliknya) | ✅ (Unggah & Kelola Arsip Berkas; Input Data Manual) | 👁️ (Lihat & Unduh semua berkas) |
-| **AI Normalisasi & Resume Screening** | ❌ | 🚫 *(DIBEKUKAN / JANGAN DIEKSEKUSI)* | 🚫 *(DIBEKUKAN / JANGAN DIEKSEKUSI)* |
-| **Memberi Review ke Anak Magang** | ❌ | ✅ (**Hanya anak bimbingannya sendiri, maks 1x**) | ❌ |
-| **Memberi Review ke Mentor** | ✅ (**Hanya ke mentornya sendiri, maks 1x**) | ❌ | ❌ |
-| **Melihat Hasil Review Dua Arah (Blind Review)** | 🔒 **Hanya pasangan dirinya $\leftrightarrow$ mentornya, DAN baru terbuka setelah KEDUA PIHAK selesai mengisi** | 🔒 **Hanya pasangan dirinya $\leftrightarrow$ anak bimbingannya (terbuka setelah kedua pihak mengisi; Mentor lain terblokir)** | 🔓 **Bisa melihat SEMUA review kapan saja tanpa terkunci Blind Review** |
-| **AI Sentiment Analytics Review (FastAPI)** | ❌ (Hanya kirim teks ulasan) | 📊 (Otomatis teranalisis) | 📊 (Lihat grafik & ringkasan sentimen ulasan) |
-| **Executive Analytics & Dashboard** | ❌ | 📊 (Statistik Kuota Irisan Tanggal & Kampus) | ✅ (Full Executive Dashboard di Filament) |
+| Modul / Fitur | `SUPER_ADMIN` (Admin TI / Prakom) | `KEPALA_BPS` (Pimpinan) | `ADMIN` (Bagian Umum) | `MENTOR` (Pembimbing) | `INTERN` (Peserta) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Profil Pribadi & Preferensi** | ✅ | ✅ | ✅ | ✅ | 🔹 *(terkunci saat Alumni)* |
+| **Kelola Akun `KEPALA_BPS`, `ADMIN`, `SUPER_ADMIN` & Rotasi** | ✅ *(+ Last Guard & CLI)* | ❌ | ❌ | ❌ | ❌ |
+| **Kelola Akun `MENTOR` & `INTERN` (Reset, Nonaktif, Hapus Kosong)** | ✅ *(fallback)* | 👁️ *(read-only)* | ✅ | ❌ | ❌ |
+| **Master Divisi Dinamis, Kuota Kantor & Aspek Standar** | ✅ *(fallback)* | 👁️ | ✅ | 👁️ | ❌ |
+| **Kelola Peserta & Penempatan Mentor** | ✅ *(fallback)* | 👁️ | ✅ | 👁️🔹 *(bimbingan sendiri)* | 👁️🔹 |
+| **Verifikasi Logbook, Review Proyek, Evaluasi Bulanan & Kurikulum** | 🤝 *(jika Dual-Hat)* | 👁️ *(read-only)* | 🤝 *(jika Dual-Hat)* | 🔹 *(bimbingan sendiri)* | 👁️🔹 *(isi logbook/proyek sendiri)* |
+| **Arsip Surat & Dokumen Kantor** | ✅ *(fallback)* | 👁️ *(preview/unduh)* | ✅ | 👁️🔹 | 🔹 *(surat pribadi aktif)* |
+| **Blind Review / Umpan Balik Mentor (Tersegel)** | ❌ *(Zero-Trust)* | **🔓 EKSKLUSIF** | ❌ *(Zero-Trust)* | ❌ | 👁️🔹 *(ulasan sendiri)* |
+| **Umpan Balik Mentor (Terbuka / Alumni)** | 🤝 *(hanya utk dirinya)* | **🔓 Semua Mentor** | 🤝 *(hanya utk dirinya)* | 👁️🔹 *(hanya utk dirinya)* | 👁️🔹 |
+| **Audit Log Tata Kelola Akun & Divisi** | ✅ | 👁️ | ❌ | ❌ | ❌ |
 
 ---
 
@@ -32,7 +33,7 @@ Sistem PRISMA memiliki 3 aktor utama dengan batasan visibilitas data yang diranc
 > [!CAUTION]
 > ### PERINGATAN KERAS UNTUK AI AGENT & DEVELOPER: JANGAN DIEKSEKUSI!
 > **Fitur ekstraksi otomatis dokumen PDF (auto-fill), AI Smart Entity Normalization, dan AI Resume Screening / Mentor Matching DIBEKUKAN / DILARANG DIKERJAKAN pada fase MVP.**
-> Unggah dokumen (surat pengantar / CV) murni berfungsi sebagai **penyimpanan arsip berkas**. Seluruh data pendaftaran (biodata peserta, pemilihan nama universitas & jurusan dari master data, tanggal pelaksanaan, serta penugasan mentor pembimbing) diinput secara **100% MANUAL** oleh Admin/Mentor via formulir Filament.
+> Unggah dokumen (surat pengantar / CV) murni berfungsi sebagai **penyimpanan arsip berkas**. Seluruh data pendaftaran (biodata peserta, pemilihan nama universitas & jurusan dari master data, divisi penempatan, tanggal pelaksanaan, serta penugasan mentor pembimbing) diinput secara **100% MANUAL** oleh `ADMIN` (Bagian Umum) atau `SUPER_ADMIN` (*fallback*) via formulir PRISMA.
 >
 > **Satu-satunya fitur AI/ML yang dieksekusi adalah Analisis Sentimen Ulasan Dua Arah (lihat Bagian 2.2).**
 
@@ -47,188 +48,231 @@ flowchart TD
     CheckQuota --> QuotaAvail{"Kapasitas Tersedia?"}
     QuotaAvail -->|"Tidak"| Reject["Tolak / Tawarkan Periode Bulan Lain"]
     QuotaAvail -->|"Ya"| ManualReviewMandiri["Admin Review Berkas Surat Pengajuan secara Manual"]
-    ManualReviewMandiri --> FormEntry["Admin Buka Form Entri Peserta di Filament"]
+    ManualReviewMandiri --> FormEntry["Admin Buka Form Entri Peserta di PRISMA"]
 
     %% Jalur Maganghub Kemnaker
-    Track -->|"2. Jalur Maganghub Kemnaker"| ManualScreen["Admin/Mentor Seleksi CV & Wawancara secara Manual"]
+    Track -->|"2. Jalur Maganghub Kemnaker"| ManualScreen["Admin/Pembimbing Seleksi CV & Wawancara secara Manual"]
     ManualScreen --> PassCheck{"Lulus Seleksi?"}
     PassCheck -->|"Tidak"| RejectKemnaker["Tidak Diterima di Batch Ini"]
     PassCheck -->|"Ya"| FormEntry
 
     %% Entri Manual & Penugasan Mentor (Tanpa Ekstraksi/AI Auto-fill)
     FormEntry --> UploadDocs["Admin Unggah Berkas PDF (Surat Pengajuan / CV) sebagai Arsip"]
-    UploadDocs --> FillBiodata["Admin Input Biodata Manual & Pilih Kampus/Jurusan dari Master Dropdown"]
-    FillBiodata --> AssignMentorManual["Admin Tetapkan Mentor Pembimbing secara Manual & Buat Akun Peserta"]
+    UploadDocs --> FillBiodata["Admin Input Biodata Manual & Pilih Kampus/Jurusan/Divisi dari Master Dropdown"]
+    FillBiodata --> AssignMentorManual["Admin Tetapkan Pembimbing (MENTOR / Dual-Hat) secara Manual & Buat Akun Peserta"]
     AssignMentorManual --> Active(["Status Peserta: ACTIVE (Masa Magang Berjalan)"])
 ```
 
 ---
 
-### 2.2 Alur Evaluasi Dua Arah Berprivasi (*Two-Way Review Sequence*)
-Diagram urutan (*Sequence Diagram*) ini menunjukkan bagaimana sistem melindungi privasi evaluasi antar-mentor sekaligus membuka visibilitas penuh kepada Kepala BPS:
+### 2.2 Alur Evaluasi & Zero-Trust Blind Review (*Sequence Diagram*)
+Diagram urutan (*Sequence Diagram*) ini menunjukkan bagaimana sistem melindungi kerahasiaan *Blind Review* dari pembimbing lain maupun `ADMIN`/`SUPER_ADMIN` sekaligus memberikan akses pantau eksklusif kepada `KEPALA_BPS`:
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Intern as Anak Magang (INTERN)
-    actor MentorA as Mentor A (Pembimbingnya)
-    actor MentorB as Mentor B (Mentor Lain)
-    actor Kepala as Kepala BPS (SUPER_ADMIN)
-    participant Web as Laravel Server (Auth & Policy Guard)
-    participant AI as FastAPI (Sentiment Engine)
+    actor Intern as Peserta Magang (INTERN)
+    actor MentorA as Pembimbing A (MENTOR / Dual-Hat)
+    actor Admin as Admin / Super Admin Lain
+    actor Kepala as Kepala BPS (KEPALA_BPS)
+    participant Web as Laravel Server (PrismaAuthorization & Scopes)
     participant DB as PostgreSQL (via Eloquent ORM)
 
-    Note over Intern, MentorA: Akhir Masa Magang (Pengisian Projek & Evaluasi)
-    Intern->>Web: Unggah Link/Laporan Proyek Akhir Magang
-    Web->>DB: Update project_title & project_url
+    Note over Intern, MentorA: Masa Magang Aktif (Evaluasi Bulanan & Blind Review Tersegel)
+    MentorA->>Web: Isi Evaluasi Bulanan untuk Peserta Bimbingannya
+    Web->>DB: Simpan MonthlyEvaluation (mentor_id: MentorA)
 
-    Intern->>Web: Kirim Review & Rating untuk Mentor A
-    Web->>AI: POST /api/v1/analyze-review (Klasifikasi Sentimen Ulasan)
-    AI-->>Web: Return { sentiment: "POSITIVE", keywords: [...] }
-    Web->>DB: Simpan Review (reviewer: INTERN, mentor_id: MentorA)
+    Intern->>Web: Kirim Umpan Balik Pembimbing (MentorFeedback)
+    Web->>DB: Simpan MentorFeedback (status peserta: ACTIVE -> Tersegel)
 
-    MentorA->>Web: Kirim Review & Rubrik Nilai untuk Anak Magang
-    Web->>DB: Simpan Review (reviewer: MENTOR, intern_id: Intern)
+    Note over Intern, DB: Pengecekan Privasi Zero-Trust di Server
+    MentorA->>Web: Cek Umpan Balik selama Peserta Masih Aktif
+    Web-->>MentorA: Tersegel (isUnlockedFor = false)
 
-    Note over Intern, DB: Pengecekan Privasi Silang (Strict Server-Side RBAC)
-    MentorA->>Web: Request Lihat Review Bimbingannya
-    Web->>DB: SELECT * FROM reviews WHERE mentor_id = MentorA.id
-    DB-->>MentorA: Tampilkan Review (Intern <-> Mentor A)
+    Admin->>Web: Coba Akses Blind Review milik Mentor A (Detail / Tab / ActivityLog)
+    Web-->>Admin: Diblokir Total (scopeVisibleTo -> kosong / hidden)
 
-    MentorB->>Web: Coba Akses Review milik Mentor A
-    Web-->>MentorB: 403 Forbidden / Filter Query Kosong (Ditolak Server!)
+    Kepala->>Web: Buka Monitoring Blind Review (Read-Only)
+    Web->>DB: SELECT * FROM mentor_feedbacks (Eksklusif KEPALA_BPS)
+    DB-->>Kepala: Tampilkan Seluruh Blind Review (Tersegel & Terbuka)
 
-    Kepala->>Web: Buka Executive Monitoring Review
-    Web->>DB: SELECT * FROM reviews (Tanpa Filter Pembatas Mentor)
-    DB-->>Kepala: Tampilkan Seluruh Review (Mentor A, Mentor B, dst) + Grafik Sentimen
+    Note over Intern, MentorA: Setelah Masa Magang Selesai (Alumni / Unsealed)
+    MentorA->>Web: Baca Umpan Balik Peserta Alumni
+    Web-->>MentorA: Terbuka Khusus untuk Mentor A (Admin/Mentor lain tetap diblokir)
 ```
 
 ---
 
-## 3. Entity Relationship Diagram (ERD)
+## 3. Entity Relationship Diagram (ERD — Skema Aktual v2.0)
 
-> [!WARNING]
-> **CATATAN PENGINGAT (TODO — Bug Audit #7: Desain Ulang ERD Manual):**  
-> Skema ERD di bawah ini adalah draf referensi yang **masih menunggu perancangan ulang manual oleh MKA** sebelum eksekusi migrasi penuh (khususnya terkait pemisahan atau penyatuan atribut proyek akhir `projects` vs `intern_profiles`).  
-> Namun, beberapa ketetapan arsitektur hasil audit **wajib diterapkan** saat membuat ERD/migrasi nanti:
-> 1. **Primary Key (`id`):** Gunakan **`bigint` auto-increment biasa (`id()` bawaan Laravel)** di seluruh tabel, **bukan UUID**, agar ringan dan mudah diinspeksi di DBeaver.
-> 2. **Autentikasi Login:** Cukup menggunakan **`email`** dan `password` pada tabel `users`.
-> 3. **1 Akun = 1 Periode Magang:** Relasi `users` ke `intern_profiles` adalah `1-to-1` (`UNIQUE(user_id)`).
-> 4. **Anti Double-Submit Review:** Tabel `reviews` **wajib** memiliki *composite unique constraint* **`UNIQUE(intern_id, direction)`** agar 1 anak magang dan 1 mentor hanya bisa mengirim masing-masing 1 penilaian per periode magang.
-> 5. **Single Source of Truth Kampus/Jurusan:** Master data `institutions` dan `majors` hanya disimpan di PostgreSQL (tidak menggunakan file `master_entities.json` terpisah).
-
-Berikut adalah rancangan skema relasional basis data PostgreSQL untuk PRISMA:
+Skema relasional PostgreSQL PRISMA v2.0 menerapkan kunci utama `bigint id()` auto-increment, autentikasi berbasis email (`sso_id` ready), 5 peran + Dual-Hat (`is_mentor_active`), Master Divisi Dinamis (`divisions`), kolom siklus hidup akun (`last_login_at`, `deactivated_at`, `deactivated_by`, `deactivation_reason`), dan `governance_audit_logs`:
 
 ```mermaid
 erDiagram
-    USERS ||--o| MENTOR_PROFILES : "has (if role=MENTOR)"
+    USERS ||--o| MENTOR_PROFILES : "has (MENTOR or Dual-Hat ADMIN/SUPER_ADMIN)"
     USERS ||--o| INTERN_PROFILES : "has (1 account = 1 internship period)"
+    USERS ||--o{ GOVERNANCE_AUDIT_LOGS : "performs / subject of"
+    DIVISIONS ||--o{ MENTOR_PROFILES : "groups"
     INSTITUTIONS ||--o{ INTERN_PROFILES : "originates from"
     INSTITUTIONS ||--o{ INTERNSHIP_LETTERS : "sends"
     MAJORS ||--o{ INTERN_PROFILES : "studies in"
     INTERNSHIP_LETTERS ||--o{ INTERN_PROFILES : "covers (1 letter to N interns)"
     MENTOR_PROFILES ||--o{ INTERN_PROFILES : "supervises"
-    INTERN_PROFILES ||--o{ REVIEWS : "involved in"
-    MENTOR_PROFILES ||--o{ REVIEWS : "involved in"
+    INTERN_PROFILES ||--o{ DAILY_LOGBOOKS : "writes"
+    INTERN_PROFILES ||--o{ INTERN_PROJECTS : "submits"
+    INTERN_PROFILES ||--o{ MONTHLY_EVALUATIONS : "evaluated in"
+    MENTOR_PROFILES ||--o{ MONTHLY_EVALUATIONS : "evaluates"
+    INTERN_PROFILES ||--o| MENTOR_FEEDBACKS : "submits Blind Review"
+    MENTOR_PROFILES ||--o{ MENTOR_FEEDBACKS : "receives Blind Review"
 
     USERS {
-        bigint id PK "Auto-increment id()"
+        bigint id PK
         string name
-        string email UK "Kredensial utama login"
+        string email UK "Kredensial organik login"
+        string sso_id UK "Nullable (siap BPS SSO)"
         string password
-        enum role "SUPER_ADMIN | MENTOR | INTERN"
+        string role "SUPER_ADMIN | KEPALA_BPS | ADMIN | MENTOR | INTERN"
         boolean is_active
+        boolean is_mentor_active "Flag Dual-Hat untuk ADMIN & SUPER_ADMIN"
+        timestamp last_login_at "Guard Smart Hard Delete"
+        timestamp deactivated_at
+        bigint deactivated_by FK
+        text deactivation_reason
         timestamp created_at
     }
 
-    INSTITUTIONS {
+    DIVISIONS {
         bigint id PK
-        string canonical_name UK "Contoh: Universitas Lambung Mangkurat"
-        jsonb aliases "Opsional untuk pencarian/alias"
-        enum type "UNIVERSITAS | POLITEKNIK | SMK | SEKOLAH_TINGGI"
+        string code UK "Contoh: IPDS, UMUM, SOSIAL"
+        string name "Nama divisi dinamis"
+        text description
+        boolean is_active
+        int sort_order
     }
 
-    MAJORS {
+    GOVERNANCE_AUDIT_LOGS {
         bigint id PK
-        string canonical_name UK "Contoh: Teknik Informatika"
-        jsonb aliases "Opsional untuk pencarian/alias"
-        string category "IT | STATISTIKA | EKONOMI | SOSIAL | ADMINISTRASI"
+        bigint actor_id FK
+        string action "create_staff | change_role | toggle_mentor | deactivate | delete | division_*"
+        string target_type
+        bigint target_id
+        string target_label
+        text reason
+        jsonb metadata
+        timestamp created_at
     }
 
     MENTOR_PROFILES {
         bigint id PK
         bigint user_id FK, UK
         string nip UK
-        string bps_division "IPDS | SOSIAL | PRODUKSI | DISTRIBUSI | NERACA | UMUM"
+        bigint division_id FK "Relasi ke Master Divisi Dinamis"
+        string bps_division "Snapshot nama divisi (max 120)"
         int max_quota "Kapasitas bimbingan maksimal"
-        jsonb expertise_tags "Contoh: ['Python', 'Web', 'Statistika Sosial']"
+        jsonb expertise_tags
+    }
+
+    INSTITUTIONS {
+        bigint id PK
+        string canonical_name UK
+        jsonb aliases
+        string type
+    }
+
+    MAJORS {
+        bigint id PK
+        string canonical_name UK
+        jsonb aliases
+        string category
     }
 
     INTERNSHIP_LETTERS {
         bigint id PK
-        string letter_number "Nomor surat pengantar kampus"
+        string letter_number
         bigint institution_id FK
         date letter_date
-        string file_path "Path PDF surat di storage terproteksi"
+        string file_path "storage/app/private"
         string notes
-        timestamp uploaded_at
     }
 
     INTERN_PROFILES {
         bigint id PK
-        bigint user_id FK, UK "1 akun untuk 1 periode magang"
+        bigint user_id FK, UK
         string nim_nisn
         bigint institution_id FK
         bigint major_id FK
-        bigint letter_id FK "Acuan jadwal/administrasi surat pengajuan"
+        bigint letter_id FK
         bigint mentor_id FK
-        enum admission_track "KAMPUS_MANDIRI | MAGANGHUB_KEMNAKER"
+        string admission_track "KAMPUS_MANDIRI | MAGANGHUB_KEMNAKER"
         date start_date
-        date end_date "Penentu status COMPLETED sesuai jadwal"
-        int duration_days
+        date end_date
         string cv_file_path
-        float ai_match_score "Nullable (Fitur Opsional)"
-        string project_title "TODO Bug #7: Konfirmasi saat desain ERD manual"
-        text project_description
-        string project_url_or_file
-        enum status "PENDING | ACTIVE | COMPLETED | CANCELLED"
+        string status "PENDING | ACTIVE | COMPLETED | CANCELLED"
     }
 
-    REVIEWS {
+    DAILY_LOGBOOKS {
         bigint id PK
-        bigint intern_id FK "UNIQUE(intern_id, direction)"
+        bigint intern_id FK
+        date log_date
+        string activity_title
+        string status "PENDING | APPROVED | REVISION"
+    }
+
+    INTERN_PROJECTS {
+        bigint id PK
+        bigint intern_id FK
+        string title
+        string status
+    }
+
+    MONTHLY_EVALUATIONS {
+        bigint id PK
+        bigint intern_id FK
         bigint mentor_id FK
-        enum direction "MENTOR_TO_INTERN | INTERN_TO_MENTOR (Composite UK)"
-        int rating_overall "Skala 1 - 5"
-        jsonb rubric_scores "Skor detail: disiplin, komunikasi, hasil kerja/bimbingan"
+        int month_number
+        jsonb scores
         text comment_text
-        enum ai_sentiment "Nullable (Fitur Opsional)"
-        jsonb ai_keywords "Nullable (Fitur Opsional)"
+    }
+
+    MENTOR_FEEDBACKS {
+        bigint id PK
+        bigint intern_id FK, UK
+        bigint mentor_id FK
+        int rating_overall
+        jsonb rubric_scores
+        text comment_text
         timestamp created_at
     }
 ```
 
 ---
 
-## 4. Struktur Navigasi & Wireframe Konseptual (Sitemap per Role)
+## 4. Struktur Navigasi & Sitemap per Role (5 Peran + Dual-Hat)
 
-Untuk memastikan antarmuka (UI) tetap ringkas dan tidak membingungkan pengguna, menu navigasi *Sidebar* beradaptasi secara otomatis berdasarkan role yang sedang login:
+Menu navigasi *Sidebar* (`web/app/Support/DashboardNavigation.php`) beradaptasi secara otomatis berdasarkan peran dan status Dual-Hat pengguna yang sedang login:
 
-### 4.1 Tampilan `SUPER_ADMIN` (Kepala BPS)
-1. **Dashboard Eksekutif:** Kartu KPI (Total Magang Aktif, Sisa Kuota Kantor, Total Kampus Mitra, Rata-rata Rating Evaluasi) + Grafik Sebaran per Universitas & Jurusan.
-2. **Monitoring Evaluasi 2 Arah (God-View):** Tabel seluruh *review* antara semua Mentor dan Anak Magang, dilengkapi filter sentimen (`Positif`, `Netral`, `Negatif`) dan pencarian per nama mentor.
-3. **Direktori Peserta & Arsip Proyek:** Daftar riwayat seluruh anak magang lintas tahun beserta tautan proyek dan arsip suratnya.
-4. **Manajemen Mentor & Kuota:** Pengaturan daftar pegawai pembimbing (Mentor) dan kapasitas kuota per fungsi.
+### 4.1 `SUPER_ADMIN` (Pengelola Sistem / Admin TI — Prakom)
+1. **Ringkasan** (dengan toggle `Semua Kantor` / `Bimbingan Saya` bila Dual-Hat aktif).
+2. **Manajemen Akun & Audit Log:** Sub-tab `Akun Pengguna` (tambah `KEPALA_BPS`/`ADMIN`/`SUPER_ADMIN`, rotasi jabatan, banner masa transisi Kepala BPS, toggle Dual-Hat, *Offboarding*, *Smart Hard Delete*) & `Audit Log Tata Kelola`.
+3. **Fallback Operasional:** Peserta Magang, Pembimbing & Divisi Dinamis, Logbook, Proyek Akhir, Arsip Surat, Evaluasi Bulanan *(tanpa Blind Review milik pembimbing lain)*, dan Pengaturan Kantor.
 
-### 4.2 Tampilan `MENTOR` (Admin / Pembimbing BPS)
-1. **Ringkasan & Kapasitas Kuota:** Statistik singkat jumlah anak bimbingan aktif dan sisa kuota kantor.
-2. **Manajemen Peserta Magang:**
-   * Tombol `+ Tambah Peserta (Jalur Kampus / Maganghub)` dengan form entri manual (pilihan master kampus & jurusan).
-   * Filter & *Group By* Universitas, Jurusan, Status, dan Tahun.
-3. **Brankas Arsip Dokumen (Surat & CV):** Daftar seluruh file PDF Surat Pengajuan dan CV pelamar yang tersimpan aman sebagai arsip.
-4. **Evaluasi Anak Bimbingan Saya (Privat):** Daftar anak magang yang dibimbing langsung oleh mentor tersebut untuk diberi nilai dan melihat *feedback* balik dari mereka (dengan klasifikasi sentimen otomatis).
+### 4.2 `KEPALA_BPS` (Kepala BPS — Pimpinan *Read-Only Oversight*)
+1. **Ringkasan Eksekutif (Read-Only):** KPI peserta aktif, sisa kuota kantor, sebaran kampus/jurusan, dan ringkasan kualitas pembimbingan.
+2. **Pemantauan Operasional (Read-Only):** Peserta Magang, Pembimbing & Divisi, Logbook, Proyek Akhir, Arsip Surat (preview/unduh), dan Evaluasi Bulanan (tanpa tombol mutasi).
+3. **Blind Review Eksklusif:** Panel pantau seluruh umpan balik peserta $\rightarrow$ pembimbing (tersegel maupun terbuka).
+4. **Pengawasan Akun & Audit Log (Read-Only):** Daftar akun dan jejak `governance_audit_logs`.
 
-### 4.3 Tampilan `INTERN` (Anak Magang)
-1. **Profil & Status Magang Saya:** Informasi periode magang, sisa hari magang, nama mentor pembimbing, dan unduhan surat resmi.
-2. **Dokumentasi Proyek Magang:** Formulir untuk mengisi judul proyek akhir, deskripsi manfaat bagi BPS, dan mengunggah file laporan/tautan aplikasi.
-3. **Evaluasi Dua Arah:** Formulir penilaian & kesan-pesan untuk Mentor pembimbing, serta panel untuk membaca *review*/nilai dari Mentor.
+### 4.3 `ADMIN` (Admin Administrasi — Bagian Umum)
+1. **Ringkasan** (dengan toggle `Semua Kantor` / `Bimbingan Saya` bila Dual-Hat aktif).
+2. **Operasional Magang:** Peserta Magang (pendaftaran, penetapan/pemindahan pembimbing), Pembimbing & **Master Divisi Dinamis**, Arsip Surat & Dokumen, Pengaturan Kuota Kantor Global & 8 Aspek Penilaian Standar.
+3. **Kelola Akun (`MENTOR` & `INTERN`):** Reset sandi, *Offboarding* (setelah bimbingan dipindahkan), dan *Smart Hard Delete* akun kosong.
+4. **Mode Dual-Hat (Opsional):** Jika `is_mentor_active = true`, dapat memverifikasi logbook, meninjau proyek, dan mengisi evaluasi bulanan untuk peserta bimbingannya sendiri. *(Tetap diblokir dari Blind Review milik pembimbing lain).*
+
+### 4.4 `MENTOR` (Pembimbing BPS)
+1. **Ringkasan Bimbingan:** Fokus pada peserta bimbingan sendiri, antrean logbook, dan progres proyek.
+2. **Operasional Bimbingan Terisolasi:** Peserta Bimbingan Saya, Verifikasi Logbook, Review Proyek & Milestone, Evaluasi Bulanan + Aspek Kurikulum Pribadi (maks. 5), serta Umpan Balik Peserta terhadap dirinya (terbuka setelah peserta selesai).
+
+### 4.5 `INTERN` (Peserta Magang)
+1. **Profil & Progres Magang Saya:** Periode, sisa hari, nama pembimbing, dan unduhan surat resmi (beralih ke mode **Alumni Read-Only** setelah `end_date`).
+2. **Logbook Harian & Proyek Akhir:** Pengisian kegiatan harian, judul/tautan proyek akhir, serta *milestone* (khusus Jalur Mandiri).
+3. **Umpan Balik Pembimbing (*Blind Review*):** Pengisian penilaian jujur untuk pembimbing; tersegel selama masa magang aktif dan hanya terbaca oleh `KEPALA_BPS` sampai peserta selesai.

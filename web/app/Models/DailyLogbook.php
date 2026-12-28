@@ -30,6 +30,7 @@ class DailyLogbook extends Model
         'activity_title',
         'activity_description',
         'output_result',
+        'photo_path',
         'approval_status',
         'mentor_note',
         'reviewed_by',
@@ -84,9 +85,45 @@ class DailyLogbook extends Model
         };
     }
 
+    public function getPhotoUrlAttribute(): ?string
+    {
+        if (! $this->photo_path) {
+            return null;
+        }
+        if (str_starts_with($this->photo_path, 'private/logbooks/')) {
+            return route('dashboard.photos.show', ['type' => 'logbook', 'id' => $this->id]);
+        }
+
+        return str_starts_with($this->photo_path, 'http') || str_starts_with($this->photo_path, 'data:')
+            ? $this->photo_path
+            : asset($this->photo_path);
+    }
+
+    public function getWorkDurationLabelAttribute(): ?string
+    {
+        if (! $this->check_in_time || ! $this->check_out_time) {
+            return null;
+        }
+        if (! preg_match('/^(\d{2}):(\d{2})$/', $this->check_in_time, $in) || ! preg_match('/^(\d{2}):(\d{2})$/', $this->check_out_time, $out)) {
+            return null;
+        }
+        $mins = (((int) $out[1] * 60) + (int) $out[2]) - (((int) $in[1] * 60) + (int) $in[2]);
+        if ($mins <= 0) {
+            return null;
+        }
+        $hours = intdiv($mins, 60);
+        $rem = $mins % 60;
+
+        if ($hours > 0 && $rem > 0) {
+            return $hours.' jam '.$rem.' menit';
+        }
+
+        return $hours > 0 ? $hours.' jam' : $rem.' menit';
+    }
+
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
-        if ($user->isSuperAdmin()) {
+        if ($user->canViewAllOfficeData()) {
             return $query;
         }
 
@@ -116,30 +153,37 @@ class DailyLogbook extends Model
             && ! $viewer->isLockedIntern();
 
         $canEdit = $isOwnIntern && $this->approval_status !== 'APPROVED';
-        $canReview = $viewer->isMentor()
-            && $viewer->mentorProfile
-            && $intern?->mentor_id === $viewer->mentorProfile->id;
+        $canReview = $viewer->supervisesIntern($intern);
 
         return [
             'id' => $this->id,
             'intern_id' => $this->intern_id,
             'intern_name' => $intern?->user?->name ?? '-',
+            'institution_name' => $intern?->institution?->canonical_name ?? '-',
+            'division' => $intern?->mentor?->division_name,
             'log_date' => $this->log_date?->toDateString(),
-            'log_date_label' => $this->log_date?->locale('id')->translatedFormat('l, d M Y') ?? '-',
+            'log_date_label' => $this->log_date?->locale('id')->translatedFormat('l, d F Y') ?? '-',
+            'log_month' => $this->log_date?->format('Y-m'),
             'attendance_status' => $this->attendance_status,
             'attendance_label' => $this->attendance_label,
             'attendance_tone' => $this->attendance_tone,
             'check_in_time' => $this->check_in_time,
             'check_out_time' => $this->check_out_time,
+            'work_duration' => $this->work_duration_label,
             'activity_title' => $this->activity_title,
             'activity_description' => $this->activity_description,
             'output_result' => $this->output_result,
+            'photo_url' => $this->photo_url,
+            'has_photo' => (bool) $this->photo_path,
             'approval_status' => $this->approval_status,
             'approval_label' => $this->approval_label,
             'approval_tone' => $this->approval_tone,
+            'is_revision' => $this->approval_status === 'REVISION',
             'mentor_note' => $this->mentor_note,
             'reviewer_name' => $this->reviewer?->name,
-            'reviewed_at_label' => $this->reviewed_at?->format('d M Y H:i'),
+            'reviewed_at_label' => $this->reviewed_at?->locale('id')->translatedFormat('d M Y, H:i'),
+            'created_at_label' => $this->created_at?->locale('id')->translatedFormat('d M Y, H:i'),
+            'updated_at_label' => $this->updated_at?->locale('id')->translatedFormat('d M Y, H:i'),
             'can_edit' => $canEdit,
             'can_review' => $canReview,
             'update_url' => route('dashboard.logbooks.update', $this),

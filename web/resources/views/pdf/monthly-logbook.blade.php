@@ -171,7 +171,7 @@
       <td class="meta-label">NIM / NISN</td>
       <td class="meta-val">{{ $intern->nim_nisn ?: '-' }}</td>
       <td class="meta-label">Fungsi / Tim Kerja</td>
-      <td class="meta-val">{{ $intern->mentor?->bps_division ? 'Fungsi ' . $intern->mentor->bps_division : '-' }}</td>
+      <td class="meta-val">{{ $intern->mentor ? $intern->mentor->division_name : '-' }}</td>
     </tr>
     <tr>
       <td class="meta-label">Institusi / Jurusan</td>
@@ -185,7 +185,9 @@
     <tr>
       <td><span class="sum-label">Total Catatan</span><span class="sum-val">{{ $summary['total'] }} hari</span></td>
       <td><span class="sum-label">Hadir</span><span class="sum-val">{{ $summary['hadir'] }}</span></td>
-      <td><span class="sum-label">Dinas Luar / WFH</span><span class="sum-val">{{ $summary['dinas_luar'] }}</span></td>
+      @if (($summary['dinas_luar'] ?? 0) > 0)
+        <td><span class="sum-label">Dinas Luar / WFH</span><span class="sum-val">{{ $summary['dinas_luar'] }}</span></td>
+      @endif
       <td><span class="sum-label">Izin / Sakit</span><span class="sum-val">{{ $summary['izin'] + $summary['sakit'] }}</span></td>
       <td><span class="sum-label">Disetujui Pembimbing</span><span class="sum-val">{{ $summary['approved'] }} / {{ $summary['total'] }}</span></td>
     </tr>
@@ -233,6 +235,9 @@
             <div style="margin-top:2px;">{{ $entry->activity_description }}</div>
             @if ($entry->output_result)
               <div class="muted" style="margin-top:3px;"><strong>Luaran:</strong> {{ $entry->output_result }}</div>
+            @endif
+            @if ($entry->photo_path)
+              <div class="muted" style="margin-top:2px;"><em>Lampiran: Foto dokumentasi tersimpan di PRISMA</em></div>
             @endif
           </td>
           <td>

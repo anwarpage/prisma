@@ -3,12 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Models\AppSetting;
+use App\Models\Division;
+use App\Models\MentorProfile;
 use App\Models\User;
+use App\Services\GovernanceAuditor;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -26,9 +30,12 @@ class AccountController extends Controller
             'photo_file' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,avif', 'max:2048'],
         ];
         if ($user->isIntern() && $user->internProfile) {
-            $rules += InternController::biodataRules();
-        } elseif ($user->mentorProfile) {
+            $rules += InternController::biodataRules() + [
+                'cv_file' => ['nullable', 'file', 'mimes:pdf', 'max:5120'],
+            ];
+        } elseif ($user->canMentor()) {
             $rules += [
+                'division_id' => ['nullable', 'integer', Rule::exists('divisions', 'id')->where('is_active', true)],
                 'position' => ['nullable', 'string', 'max:120'],
                 'last_education' => ['nullable', 'string', 'max:150'],
                 'expertise_raw' => ['nullable', 'string', 'max:255'],
@@ -37,19 +44,30 @@ class AccountController extends Controller
 
         $data = $request->validate($rules);
         $oldPhoto = ($user->isIntern() && $user->internProfile) ? $user->internProfile->photo_path : $user->photo_path;
+        $oldCv = ($user->isIntern() && $user->internProfile) ? $user->internProfile->cv_file_path : null;
         $photo = $request->hasFile('photo_file')
             ? ['photo_path' => $request->file('photo_file')->store('private/photos', 'local')]
             : [];
+        $cv = ($user->isIntern() && $user->internProfile && $request->hasFile('cv_file'))
+            ? ['cv_file_path' => $request->file('cv_file')->store('private/pdfs', 'local')]
+            : [];
 
         try {
-            DB::transaction(function () use ($user, $data, $photo) {
+            DB::transaction(function () use ($user, $data, $photo, $cv) {
                 if ($user->isIntern() && $user->internProfile) {
                     $user->update(['name' => $data['name']]);
-                    $user->internProfile->update(Arr::only($data, InternController::BIODATA_FIELDS) + $photo);
+                    $user->internProfile->update(Arr::only($data, InternController::BIODATA_FIELDS) + $photo + $cv);
                 } else {
                     $user->update(Arr::only($data, ['name', 'phone']) + $photo);
-                    if ($user->mentorProfile) {
+                    if ($user->canMentor()) {
                         $mentorUpdates = Arr::only($data, ['position', 'last_education']);
+                        if (! empty($data['division_id'])) {
+                            $div = Division::find((int) $data['division_id']);
+                            if ($div) {
+                                $mentorUpdates['division_id'] = $div->id;
+                                $mentorUpdates['bps_division'] = $div->name;
+                            }
+                        }
                         if (array_key_exists('expertise_raw', $data)) {
                             $tags = array_values(array_filter(array_map('trim', explode(',', (string) ($data['expertise_raw'] ?? '')))));
                             $mentorUpdates['expertise_tags'] = $tags ?: null;
@@ -62,11 +80,17 @@ class AccountController extends Controller
             if (isset($photo['photo_path'])) {
                 Storage::disk('local')->delete($photo['photo_path']);
             }
+            if (isset($cv['cv_file_path'])) {
+                Storage::disk('local')->delete($cv['cv_file_path']);
+            }
             throw $e;
         }
 
         if ($photo !== [] && $oldPhoto && str_starts_with($oldPhoto, 'private/photos/') && $oldPhoto !== $photo['photo_path']) {
             Storage::disk('local')->delete($oldPhoto);
+        }
+        if ($cv !== [] && $oldCv && str_starts_with($oldCv, 'private/pdfs/') && $oldCv !== $cv['cv_file_path']) {
+            Storage::disk('local')->delete($oldCv);
         }
 
         return redirect()->route('dashboard', ['tab' => 'profile'])
@@ -108,7 +132,7 @@ class AccountController extends Controller
 
     public function updateOfficeQuota(Request $request): RedirectResponse
     {
-        abort_unless(Auth::user()->isSuperAdmin(), 403);
+        Gate::authorize('settings.manage-policy');
 
         $data = $request->validate([
             'office_quota' => ['required', 'integer', 'min:1', 'max:500'],
@@ -117,7 +141,7 @@ class AccountController extends Controller
         AppSetting::setOfficeQuota((int) $data['office_quota']);
 
         return redirect()->route('dashboard', ['tab' => $request->input('redirect_tab', 'overview')])
-            ->with('status', 'Kuota kantor BPS diperbarui menjadi ' . $data['office_quota'] . ' kursi.');
+            ->with('status', 'Kuota kantor BPS diperbarui menjadi '.$data['office_quota'].' kursi.');
     }
 
     public function updateSettings(Request $request)
@@ -137,61 +161,310 @@ class AccountController extends Controller
             ->with('status', 'Pengaturan tampilan disimpan untuk akun Anda.');
     }
 
-    /** Manajemen pengguna oleh Super Admin: ubah peran, aktif/nonaktif, reset kata sandi. */
+    /** Pembuatan akun struktural / pengelola (KEPALA_BPS, ADMIN, SUPER_ADMIN) — khusus SUPER_ADMIN. */
+    public function storeStaffAccount(Request $request): RedirectResponse
+    {
+        Gate::authorize('users.manage-leadership');
+
+        if (is_string($request->input('email'))) {
+            $request->merge(['email' => strtolower(trim($request->input('email')))]);
+        }
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:150'],
+            'email' => ['required', 'email', 'unique:users,email'],
+            'role' => ['required', Rule::in(User::LEADERSHIP_ROLES)],
+            'is_mentor_active' => ['nullable', 'boolean'],
+            'division_id' => ['nullable', 'integer', Rule::exists('divisions', 'id')->where('is_active', true)],
+        ]);
+
+        $dualHat = $data['role'] !== User::ROLE_KEPALA_BPS && (bool) ($data['is_mentor_active'] ?? false);
+        $defaultPassword = User::DEFAULT_PASSWORD;
+        $division = ! empty($data['division_id']) ? Division::find((int) $data['division_id']) : null;
+
+        /** @var User $created */
+        $created = DB::transaction(function () use ($data, $dualHat, $defaultPassword, $division): User {
+            $newUser = User::create([
+                'name' => trim($data['name']),
+                'email' => $data['email'],
+                'password' => $defaultPassword,
+                'role' => $data['role'],
+                'is_active' => true,
+                'is_mentor_active' => $dualHat,
+                'must_change_password' => true,
+            ]);
+
+            if ($dualHat) {
+                MentorProfile::create([
+                    'user_id' => $newUser->id,
+                    'division_id' => $division?->id,
+                    'bps_division' => $division?->name,
+                ]);
+            }
+
+            return $newUser;
+        });
+
+        GovernanceAuditor::record(
+            action: 'account_created',
+            target: $created,
+            metadata: [
+                'role' => $created->role,
+                'is_mentor_active' => $created->is_mentor_active,
+                'division_id' => $division?->id,
+            ]
+        );
+
+        return redirect()->route('dashboard', ['tab' => 'users'])
+            ->with('status', 'Akun '.$created->shortRoleLabel().' "'.$created->name.'" berhasil dibuat. Pengguna wajib mengganti sandi saat masuk pertama.')
+            ->with('credential', ['name' => $created->name, 'email' => $created->email, 'password' => $defaultPassword]);
+    }
+
+    /** Manajemen pengguna: ubah peran, toggle dual-hat pembimbing, aktif/nonaktif, reset sandi, hapus akun kosong. */
     public function updateAccount(Request $request, User $account): RedirectResponse
     {
         /** @var User $user */
         $user = Auth::user();
-        abort_unless($user->isSuperAdmin(), 403);
+        Gate::authorize('users.manage-operational');
 
         $data = $request->validate([
-            'action' => ['required', 'in:promote,demote,activate,deactivate,reset_password'],
+            'action' => ['required', 'in:change_role,promote,demote,toggle_mentor,activate,deactivate,reset_password,delete'],
+            'role' => ['nullable', Rule::in(User::STAFF_ROLES)],
+            'deactivation_reason' => ['nullable', 'string', 'max:255'],
         ]);
 
         $back = redirect()->route('dashboard', ['tab' => 'users']);
-        if ($account->is($user)) {
-            return $back->withErrors(['account' => 'Anda tidak dapat mengubah peran atau status akun Anda sendiri. Gunakan menu Akun Saya untuk mengganti kata sandi.']);
+        $action = $data['action'];
+
+        // Alias kompatibilitas untuk aksi promote/demote lama
+        if ($action === 'promote') {
+            $action = 'change_role';
+            $data['role'] = $data['role'] ?? User::ROLE_SUPER_ADMIN;
+        } elseif ($action === 'demote') {
+            $action = 'change_role';
+            $data['role'] = $data['role'] ?? User::ROLE_MENTOR;
         }
 
-        switch ($data['action']) {
-            case 'promote':
-            case 'demote':
-                if (! $account->mentorProfile || $account->isIntern()) {
-                    return $back->withErrors(['account' => 'Hanya akun pembimbing BPS yang dapat dijadikan Super Admin atau dikembalikan menjadi pembimbing.']);
+        switch ($action) {
+            case 'change_role':
+                $newRole = (string) ($data['role'] ?? '');
+                $auth = Gate::inspect('changeRole', [$account, $newRole]);
+                if ($auth->denied()) {
+                    if (! $user->isSuperAdmin()) {
+                        abort(403, $auth->message());
+                    }
+
+                    return $back->withErrors(['account' => $auth->message()]);
                 }
-                if ($data['action'] === 'promote' && $account->mentorProfile->interns()->activeNow()->exists()) {
-                    return $back->withErrors(['account' => 'Pindahkan dulu peserta bimbingan aktif milik ' . $account->name . ' ke pembimbing lain sebelum menjadikannya Super Admin.']);
+
+                $oldRole = $account->role;
+                $guardError = DB::transaction(function () use ($account, $oldRole, $newRole): ?string {
+                    if ($account->isSuperAdmin() && $newRole !== User::ROLE_SUPER_ADMIN && $this->isLockedLastActiveSuperAdmin($account)) {
+                        return 'Super Admin aktif terakhir tidak dapat diturunkan perannya. Angkat Super Admin pengganti terlebih dahulu.';
+                    }
+
+                    $updates = ['role' => $newRole];
+                    if ($newRole === User::ROLE_MENTOR) {
+                        $updates['is_mentor_active'] = true;
+                        $account->mentorProfile()->firstOrCreate(['user_id' => $account->id]);
+                    } elseif ($newRole === User::ROLE_KEPALA_BPS) {
+                        $updates['is_mentor_active'] = false;
+                    }
+                    $account->update($updates);
+
+                    GovernanceAuditor::record(
+                        action: 'role_changed',
+                        target: $account->fresh(),
+                        metadata: ['from_role' => $oldRole, 'to_role' => $newRole]
+                    );
+
+                    return null;
+                });
+
+                if ($guardError !== null) {
+                    return $back->withErrors(['account' => $guardError]);
                 }
-                $account->update(['role' => $data['action'] === 'promote' ? 'SUPER_ADMIN' : 'MENTOR']);
-                $message = $data['action'] === 'promote'
-                    ? $account->name . ' sekarang menjadi Super Admin.'
-                    : $account->name . ' dikembalikan menjadi Pembimbing.';
+
+                $message = 'Peran '.$account->name.' diperbarui menjadi '.(User::ROLE_LABELS[$newRole] ?? $newRole).'.';
+                break;
+
+            case 'toggle_mentor':
+                $auth = Gate::inspect('toggleMentor', $account);
+                if ($auth->denied()) {
+                    if (! $user->isSuperAdmin()) {
+                        abort(403, $auth->message());
+                    }
+
+                    return $back->withErrors(['account' => $auth->message()]);
+                }
+
+                $nextMentorState = ! (bool) $account->is_mentor_active;
+                DB::transaction(function () use ($account, $nextMentorState) {
+                    $account->update(['is_mentor_active' => $nextMentorState]);
+                    if ($nextMentorState) {
+                        $account->mentorProfile()->firstOrCreate(['user_id' => $account->id]);
+                    }
+
+                    GovernanceAuditor::record(
+                        action: 'dual_hat_toggled',
+                        target: $account->fresh(),
+                        metadata: ['is_mentor_active' => $nextMentorState]
+                    );
+                });
+
+                $message = $nextMentorState
+                    ? $account->name.' kini aktif merangkap sebagai Pembimbing.'
+                    : 'Status rangkap Pembimbing untuk '.$account->name.' dinonaktifkan.';
                 break;
 
             case 'reset_password':
+                $auth = Gate::inspect('manageTarget', $account);
+                if ($auth->denied()) {
+                    if (! $user->is($account)) {
+                        abort(403, $auth->message());
+                    }
+
+                    return $back->withErrors(['account' => $auth->message()]);
+                }
+
                 $defaultPassword = User::DEFAULT_PASSWORD;
                 $account->update(['password' => $defaultPassword, 'must_change_password' => true]);
                 $this->revokeOtherSessions($account->id);
-                $message = 'Kata sandi ' . $account->name . ' direset ke sandi default dan wajib diganti saat masuk berikutnya.';
+                GovernanceAuditor::record(action: 'password_reset', target: $account);
+                $message = 'Kata sandi '.$account->name.' direset ke sandi default dan wajib diganti saat masuk berikutnya.';
                 $back->with('credential', ['name' => $account->name, 'email' => $account->email, 'password' => $defaultPassword]);
                 break;
 
-            default:
-                $activate = $data['action'] === 'activate';
-                $account->update(['is_active' => $activate]);
-                if (! $activate) {
-                    $this->revokeOtherSessions($account->id);
+            case 'deactivate':
+                $auth = Gate::inspect('deactivate', $account);
+                if ($auth->denied()) {
+                    if ($user->isAdmin() && ! in_array($account->role, [User::ROLE_MENTOR, User::ROLE_INTERN], true)) {
+                        abort(403, $auth->message());
+                    }
+
+                    return $back->withErrors(['account' => $auth->message()]);
                 }
-                $message = 'Akun ' . $account->name . ($activate ? ' diaktifkan kembali.' : ' dinonaktifkan dan tidak dapat masuk.');
+
+                $reason = trim((string) ($data['deactivation_reason'] ?? '')) ?: 'Dinonaktifkan oleh '.$user->shortRoleLabel();
+                $guardError = DB::transaction(function () use ($account, $user, $reason): ?string {
+                    if ($account->isSuperAdmin() && $this->isLockedLastActiveSuperAdmin($account)) {
+                        return 'Super Admin aktif terakhir tidak dapat dinonaktifkan. Daftarkan atau angkat Super Admin pengganti terlebih dahulu.';
+                    }
+
+                    $account->update([
+                        'is_active' => false,
+                        'deactivated_at' => now(),
+                        'deactivated_by' => $user->id,
+                        'deactivation_reason' => $reason,
+                    ]);
+                    $this->revokeOtherSessions($account->id);
+                    GovernanceAuditor::record(
+                        action: 'account_deactivated',
+                        target: $account,
+                        reason: $reason,
+                        metadata: ['role' => $account->role]
+                    );
+
+                    return null;
+                });
+
+                if ($guardError !== null) {
+                    return $back->withErrors(['account' => $guardError]);
+                }
+
+                $message = 'Akun '.$account->name.' dinonaktifkan ('.$reason.') dan seluruh sesinya diputus.';
+                break;
+
+            case 'activate':
+                $auth = Gate::inspect('manageTarget', $account);
+                if ($auth->denied()) {
+                    if ($user->isAdmin() && ! in_array($account->role, [User::ROLE_MENTOR, User::ROLE_INTERN], true)) {
+                        abort(403, $auth->message());
+                    }
+
+                    return $back->withErrors(['account' => $auth->message()]);
+                }
+
+                $account->update([
+                    'is_active' => true,
+                    'deactivated_at' => null,
+                    'deactivated_by' => null,
+                    'deactivation_reason' => null,
+                ]);
+                GovernanceAuditor::record(action: 'account_reactivated', target: $account);
+                $message = 'Akun '.$account->name.' diaktifkan kembali.';
+                break;
+
+            case 'delete':
+                $auth = Gate::inspect('hardDelete', $account);
+                if ($auth->denied()) {
+                    if ($user->isAdmin() && ! in_array($account->role, [User::ROLE_MENTOR, User::ROLE_INTERN], true)) {
+                        abort(403, $auth->message());
+                    }
+
+                    return $back->withErrors(['account' => $auth->message()]);
+                }
+
+                $deletedName = $account->name;
+                $photoPaths = array_filter([
+                    $account->photo_path,
+                    $account->internProfile?->photo_path,
+                ]);
+                $cvPath = $account->internProfile?->cv_file_path;
+                $deleteReason = trim((string) ($data['deactivation_reason'] ?? '')) ?: 'Hapus akun belum terpakai / salah input';
+
+                $guardError = DB::transaction(function () use ($account, $deleteReason): ?string {
+                    if ($account->isSuperAdmin() && $this->isLockedLastActiveSuperAdmin($account)) {
+                        return 'Super Admin aktif terakhir tidak dapat dihapus.';
+                    }
+
+                    // Catat snapshot sebelum hapus permanen dalam transaksi yang sama agar tidak ada audit palsu bila delete gagal
+                    GovernanceAuditor::record(
+                        action: 'account_deleted',
+                        target: $account,
+                        reason: $deleteReason,
+                        metadata: ['role' => $account->role]
+                    );
+
+                    $account->delete();
+
+                    return null;
+                });
+
+                if ($guardError !== null) {
+                    return $back->withErrors(['account' => $guardError]);
+                }
+
+                foreach ($photoPaths as $p) {
+                    if (str_starts_with($p, 'private/photos/') && Storage::disk('local')->exists($p)) {
+                        Storage::disk('local')->delete($p);
+                    }
+                }
+                if ($cvPath && str_starts_with($cvPath, 'private/pdfs/') && Storage::disk('local')->exists($cvPath)) {
+                    Storage::disk('local')->delete($cvPath);
+                }
+
+                $message = 'Akun "'.$deletedName.'" berhasil dihapus permanen dan dicatat di Audit Tata Kelola.';
+                break;
         }
 
         Log::info('prisma.account.updated', [
             'actor_id' => $user->id,
             'target_id' => $account->id,
-            'action' => $data['action'],
+            'action' => $action,
         ]);
 
         return $back->with('status', $message);
+    }
+
+    /** Kunci baris Super Admin aktif di dalam transaksi untuk mencegah race condition rotasi simultan. */
+    private function isLockedLastActiveSuperAdmin(User $account): bool
+    {
+        return User::where('role', User::ROLE_SUPER_ADMIN)
+            ->where('is_active', true)
+            ->lockForUpdate()
+            ->whereKeyNot($account->id)
+            ->doesntExist();
     }
 
     private function revokeOtherSessions(int $userId, ?string $exceptSessionId = null): void

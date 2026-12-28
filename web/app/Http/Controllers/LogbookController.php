@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 class LogbookController extends Controller
@@ -28,12 +29,19 @@ class LogbookController extends Controller
         abort_unless($intern->is_current && ! $intern->is_locked, 403, 'Pengisian logbook hanya dibuka selama masa magang aktif.');
 
         $data = $this->validateLogbook($request, $intern);
+        $isWorking = in_array($data['attendance_status'], ['HADIR', 'DINAS_LUAR'], true);
+        $checkIn = $isWorking ? ($data['check_in_time'] ?? null) : null;
+        $checkOut = $isWorking ? ($data['check_out_time'] ?? null) : null;
 
         $dateFormatted = Carbon::parse($data['log_date'])->format('d M Y');
         $monthParam = Carbon::parse($data['log_date'])->format('Y-m');
+        $uploadedPhoto = $request->hasFile('photo_file')
+            ? $request->file('photo_file')->store('private/logbooks', 'local')
+            : null;
+        $oldPhotoToDelete = null;
 
         try {
-            $result = DB::transaction(function () use ($intern, $data, $user, $dateFormatted, $monthParam): string {
+            $result = DB::transaction(function () use ($intern, $data, $user, $dateFormatted, $monthParam, $checkIn, $checkOut, $uploadedPhoto, $request, &$oldPhotoToDelete): string {
                 $existing = DailyLogbook::where('intern_id', $intern->id)
                     ->whereDate('log_date', $data['log_date'])
                     ->lockForUpdate()
@@ -44,13 +52,23 @@ class LogbookController extends Controller
                         return 'approved';
                     }
 
+                    $nextPhotoPath = $existing->photo_path;
+                    if ($uploadedPhoto !== null) {
+                        $oldPhotoToDelete = $existing->photo_path;
+                        $nextPhotoPath = $uploadedPhoto;
+                    } elseif ($request->boolean('remove_photo') && $existing->photo_path) {
+                        $oldPhotoToDelete = $existing->photo_path;
+                        $nextPhotoPath = null;
+                    }
+
                     $existing->update([
                         'attendance_status' => $data['attendance_status'],
-                        'check_in_time' => $data['check_in_time'] ?? null,
-                        'check_out_time' => $data['check_out_time'] ?? null,
+                        'check_in_time' => $checkIn,
+                        'check_out_time' => $checkOut,
                         'activity_title' => trim($data['activity_title']),
                         'activity_description' => trim($data['activity_description']),
-                        'output_result' => ! empty($data['output_result']) ? trim($data['output_result']) : null,
+                        'output_result' => trim($data['output_result']),
+                        'photo_path' => $nextPhotoPath,
                         'approval_status' => 'PENDING',
                         'reviewed_by' => null,
                         'reviewed_at' => null,
@@ -59,8 +77,8 @@ class LogbookController extends Controller
                     ActivityLogger::record(
                         category: 'LOGBOOK',
                         action: 'logbook_updated',
-                        title: $user->name . ' memperbarui logbook ' . $dateFormatted,
-                        description: DailyLogbook::ATTENDANCE_STATUSES[$data['attendance_status']] . ' · ' . trim($data['activity_title']),
+                        title: $user->name.' memperbarui logbook '.$dateFormatted,
+                        description: DailyLogbook::ATTENDANCE_STATUSES[$data['attendance_status']].' · '.trim($data['activity_title']),
                         internId: $intern->id,
                         mentorId: $intern->mentor_id,
                         targetTab: 'logbooks',
@@ -74,18 +92,19 @@ class LogbookController extends Controller
                     'intern_id' => $intern->id,
                     'log_date' => $data['log_date'],
                     'attendance_status' => $data['attendance_status'],
-                    'check_in_time' => $data['check_in_time'] ?? null,
-                    'check_out_time' => $data['check_out_time'] ?? null,
+                    'check_in_time' => $checkIn,
+                    'check_out_time' => $checkOut,
                     'activity_title' => trim($data['activity_title']),
                     'activity_description' => trim($data['activity_description']),
-                    'output_result' => ! empty($data['output_result']) ? trim($data['output_result']) : null,
+                    'output_result' => trim($data['output_result']),
+                    'photo_path' => $uploadedPhoto,
                     'approval_status' => 'PENDING',
                 ]);
 
                 ActivityLogger::record(
                     category: 'LOGBOOK',
                     action: 'logbook_created',
-                    title: $user->name . ' mencatat absen (' . DailyLogbook::ATTENDANCE_STATUSES[$data['attendance_status']] . ') & logbook ' . $dateFormatted,
+                    title: $user->name.' mencatat absen ('.DailyLogbook::ATTENDANCE_STATUSES[$data['attendance_status']].') & logbook '.$dateFormatted,
                     description: trim($data['activity_title']),
                     internId: $intern->id,
                     mentorId: $intern->mentor_id,
@@ -96,21 +115,38 @@ class LogbookController extends Controller
                 return 'created';
             });
         } catch (UniqueConstraintViolationException) {
+            if ($uploadedPhoto !== null) {
+                Storage::disk('local')->delete($uploadedPhoto);
+            }
+
             return back()->withErrors([
-                'log_date' => 'Logbook tanggal ' . $dateFormatted . ' baru saja tersimpan. Muat ulang halaman untuk memperbaruinya.',
+                'log_date' => 'Logbook tanggal '.$dateFormatted.' baru saja tersimpan. Muat ulang halaman untuk memperbaruinya.',
             ])->withInput();
+        } catch (\Throwable $e) {
+            if ($uploadedPhoto !== null) {
+                Storage::disk('local')->delete($uploadedPhoto);
+            }
+            throw $e;
         }
 
         if ($result === 'approved') {
+            if ($uploadedPhoto !== null) {
+                Storage::disk('local')->delete($uploadedPhoto);
+            }
+
             return back()->withErrors([
-                'log_date' => 'Logbook tanggal ' . $dateFormatted . ' sudah disetujui pembimbing dan tidak dapat diubah.',
+                'log_date' => 'Logbook tanggal '.$dateFormatted.' sudah disetujui pembimbing dan tidak dapat diubah.',
             ])->withInput();
+        }
+
+        if ($oldPhotoToDelete && str_starts_with($oldPhotoToDelete, 'private/logbooks/') && $oldPhotoToDelete !== $uploadedPhoto) {
+            Storage::disk('local')->delete($oldPhotoToDelete);
         }
 
         return redirect()->route('dashboard', ['tab' => 'logbooks', 'month' => $monthParam])
             ->with('status', $result === 'updated'
-                ? 'Absen & logbook tanggal ' . $dateFormatted . ' berhasil diperbarui.'
-                : 'Absen & logbook harian tanggal ' . $dateFormatted . ' berhasil disimpan.');
+                ? 'Absen & logbook tanggal '.$dateFormatted.' berhasil diperbarui.'
+                : 'Absen & logbook harian tanggal '.$dateFormatted.' berhasil disimpan.');
     }
 
     public function update(Request $request, DailyLogbook $logbook): RedirectResponse
@@ -131,23 +167,49 @@ class LogbookController extends Controller
         );
 
         $data = $this->validateLogbook($request, $intern, ignoreDateRule: true);
+        $isWorking = in_array($data['attendance_status'], ['HADIR', 'DINAS_LUAR'], true);
+        $checkIn = $isWorking ? ($data['check_in_time'] ?? null) : null;
+        $checkOut = $isWorking ? ($data['check_out_time'] ?? null) : null;
+        $wasRevision = $logbook->approval_status === 'REVISION';
 
-        $logbook->update([
-            'attendance_status' => $data['attendance_status'],
-            'check_in_time' => $data['check_in_time'] ?? null,
-            'check_out_time' => $data['check_out_time'] ?? null,
-            'activity_title' => trim($data['activity_title']),
-            'activity_description' => trim($data['activity_description']),
-            'output_result' => ! empty($data['output_result']) ? trim($data['output_result']) : null,
-            'approval_status' => 'PENDING',
-            'reviewed_by' => null,
-            'reviewed_at' => null,
-        ]);
+        $oldPhoto = $logbook->photo_path;
+        $uploadedPhoto = $request->hasFile('photo_file')
+            ? $request->file('photo_file')->store('private/logbooks', 'local')
+            : null;
+        $removePhoto = $request->boolean('remove_photo') && $uploadedPhoto === null;
+
+        $nextPhotoPath = $uploadedPhoto !== null
+            ? $uploadedPhoto
+            : ($removePhoto ? null : $oldPhoto);
+
+        try {
+            $logbook->update([
+                'attendance_status' => $data['attendance_status'],
+                'check_in_time' => $checkIn,
+                'check_out_time' => $checkOut,
+                'activity_title' => trim($data['activity_title']),
+                'activity_description' => trim($data['activity_description']),
+                'output_result' => trim($data['output_result']),
+                'photo_path' => $nextPhotoPath,
+                'approval_status' => 'PENDING',
+                'reviewed_by' => null,
+                'reviewed_at' => null,
+            ]);
+        } catch (\Throwable $e) {
+            if ($uploadedPhoto !== null) {
+                Storage::disk('local')->delete($uploadedPhoto);
+            }
+            throw $e;
+        }
+
+        if ($oldPhoto && str_starts_with($oldPhoto, 'private/logbooks/') && $oldPhoto !== $nextPhotoPath) {
+            Storage::disk('local')->delete($oldPhoto);
+        }
 
         ActivityLogger::record(
             category: 'LOGBOOK',
-            action: 'logbook_updated',
-            title: $user->name . ' memperbarui logbook ' . $logbook->log_date->format('d M Y'),
+            action: $wasRevision ? 'logbook_revised' : 'logbook_updated',
+            title: $user->name.($wasRevision ? ' mengirim ulang revisi logbook ' : ' memperbarui logbook ').$logbook->log_date->format('d M Y'),
             description: trim($data['activity_title']),
             internId: $intern->id,
             mentorId: $intern->mentor_id,
@@ -156,7 +218,7 @@ class LogbookController extends Controller
         );
 
         return redirect()->route('dashboard', ['tab' => 'logbooks', 'month' => $logbook->log_date->format('Y-m')])
-            ->with('status', 'Logbook tanggal ' . $logbook->log_date->format('d M Y') . ' berhasil diperbarui dan diajukan ulang ke pembimbing.');
+            ->with('status', ($wasRevision ? 'Revisi logbook tanggal ' : 'Logbook tanggal ').$logbook->log_date->format('d M Y').' berhasil dikirim ulang ke pembimbing.');
     }
 
     public function destroy(DailyLogbook $logbook): RedirectResponse
@@ -166,7 +228,7 @@ class LogbookController extends Controller
         $intern = $user->isIntern() ? $user->internProfile : null;
 
         abort_unless(
-            $user->isSuperAdmin()
+            $user->isOperationalManager()
             || ($intern && $logbook->intern_id === $intern->id && $intern->is_current && ! $intern->is_locked && $logbook->approval_status !== 'APPROVED'),
             403,
             'Logbook yang sudah disetujui atau milik peserta lain tidak dapat dihapus.'
@@ -174,10 +236,15 @@ class LogbookController extends Controller
 
         $month = $logbook->log_date->format('Y-m');
         $dateLabel = $logbook->log_date->format('d M Y');
+        $oldPhoto = $logbook->photo_path;
         $logbook->delete();
 
+        if ($oldPhoto && str_starts_with($oldPhoto, 'private/logbooks/')) {
+            Storage::disk('local')->delete($oldPhoto);
+        }
+
         return redirect()->route('dashboard', ['tab' => 'logbooks', 'month' => $month])
-            ->with('status', 'Entri logbook tanggal ' . $dateLabel . ' berhasil dihapus.');
+            ->with('status', 'Entri logbook tanggal '.$dateLabel.' berhasil dihapus.');
     }
 
     public function review(Request $request, DailyLogbook $logbook): RedirectResponse
@@ -187,7 +254,7 @@ class LogbookController extends Controller
         $logbook->loadMissing('intern.user');
 
         abort_unless(
-            $user->isMentor() && $user->mentorProfile && $logbook->intern?->mentor_id === $user->mentorProfile->id,
+            $user->supervisesIntern($logbook->intern),
             403,
             'Hanya pembimbing aktif peserta ini yang dapat memverifikasi logbook.'
         );
@@ -215,7 +282,7 @@ class LogbookController extends Controller
         ActivityLogger::record(
             category: 'LOGBOOK',
             action: $data['approval_status'] === 'APPROVED' ? 'logbook_approved' : 'logbook_revision',
-            title: $user->name . ' ' . $verb . ' logbook ' . ($logbook->intern?->user?->name ?? 'peserta') . ' (' . $logbook->log_date->format('d M Y') . ')',
+            title: $user->name.' '.$verb.' logbook '.($logbook->intern?->user?->name ?? 'peserta').' ('.$logbook->log_date->format('d M Y').')',
             description: $logbook->mentor_note,
             internId: $logbook->intern_id,
             mentorId: $user->mentorProfile->id,
@@ -229,18 +296,18 @@ class LogbookController extends Controller
         }
         if ($request->input('redirect_to') === 'intern-detail') {
             return redirect()->route('dashboard.interns.show', ['intern' => $logbook->intern_id, 'section' => 'logbooks', 'month' => $logbook->log_date->format('Y-m')])
-                ->with('status', 'Logbook tanggal ' . $logbook->log_date->format('d M Y') . ' berhasil ' . ($data['approval_status'] === 'APPROVED' ? 'disetujui.' : 'dikembalikan untuk revisi.'));
+                ->with('status', 'Logbook tanggal '.$logbook->log_date->format('d M Y').' berhasil '.($data['approval_status'] === 'APPROVED' ? 'disetujui.' : 'dikembalikan untuk revisi.'));
         }
 
         return redirect()->route('dashboard', $redirectParams)
-            ->with('status', 'Logbook ' . ($logbook->intern?->user?->name ?? '') . ' tanggal ' . $logbook->log_date->format('d M Y') . ' berhasil ' . ($data['approval_status'] === 'APPROVED' ? 'disetujui.' : 'dikembalikan untuk revisi.'));
+            ->with('status', 'Logbook '.($logbook->intern?->user?->name ?? '').' tanggal '.$logbook->log_date->format('d M Y').' berhasil '.($data['approval_status'] === 'APPROVED' ? 'disetujui.' : 'dikembalikan untuk revisi.'));
     }
 
     public function bulkApprove(Request $request): RedirectResponse
     {
         /** @var User $user */
         $user = Auth::user();
-        abort_unless($user->isMentor() && $user->mentorProfile, 403, 'Hanya pembimbing BPS yang dapat menyetujui logbook massal.');
+        abort_unless($user->canMentor() && $user->mentorProfile, 403, 'Hanya pembimbing BPS yang dapat menyetujui logbook massal.');
 
         $data = $request->validate([
             'month' => ['required', 'regex:/^\d{4}-\d{2}$/'],
@@ -275,7 +342,7 @@ class LogbookController extends Controller
             ActivityLogger::record(
                 category: 'LOGBOOK',
                 action: 'logbook_bulk_approved',
-                title: $user->name . ' menyetujui ' . $count . ' logbook bulan ' . Carbon::create($year, $month, 1)->locale('id')->translatedFormat('F Y'),
+                title: $user->name.' menyetujui '.$count.' logbook bulan '.Carbon::create($year, $month, 1)->locale('id')->translatedFormat('F Y'),
                 internId: ! empty($data['intern_id']) ? (int) $data['intern_id'] : null,
                 mentorId: $mentorId,
                 targetTab: 'logbooks',
@@ -289,7 +356,7 @@ class LogbookController extends Controller
         }
 
         return redirect()->route('dashboard', $redirectParams)
-            ->with('status', $count > 0 ? $count . ' logbook menunggu verifikasi berhasil disetujui.' : 'Tidak ada logbook berstatus menunggu verifikasi pada periode tersebut.');
+            ->with('status', $count > 0 ? $count.' logbook menunggu verifikasi berhasil disetujui.' : 'Tidak ada logbook berstatus menunggu verifikasi pada periode tersebut.');
     }
 
     public function exportPdf(Request $request): Response
@@ -353,7 +420,11 @@ class LogbookController extends Controller
         ])->setPaper('a4', 'portrait');
 
         $safeName = preg_replace('/[^A-Za-z0-9\-]/', '_', $intern->user?->name ?? 'Peserta');
-        $filename = 'Logbook-' . $safeName . '-' . $monthParam . '.pdf';
+        $filename = 'Logbook-'.$safeName.'-'.$monthParam.'.pdf';
+
+        if ($request->boolean('inline')) {
+            return $pdf->stream($filename);
+        }
 
         return $pdf->download($filename);
     }
@@ -372,10 +443,10 @@ class LogbookController extends Controller
                     }
                     $d = Carbon::parse($value)->startOfDay();
                     if ($intern->start_date && $d->lt($intern->start_date->copy()->startOfDay())) {
-                        $fail('Tanggal logbook tidak boleh sebelum tanggal mulai magang (' . $intern->start_date->format('d M Y') . ').');
+                        $fail('Tanggal logbook tidak boleh sebelum tanggal mulai magang ('.$intern->start_date->format('d M Y').').');
                     }
                     if ($intern->end_date && $d->gt($intern->end_date->copy()->startOfDay())) {
-                        $fail('Tanggal logbook tidak boleh melewati tanggal selesai magang (' . $intern->end_date->format('d M Y') . ').');
+                        $fail('Tanggal logbook tidak boleh melewati tanggal selesai magang ('.$intern->end_date->format('d M Y').').');
                     }
                 },
             ];
@@ -387,18 +458,34 @@ class LogbookController extends Controller
             'log_date' => $dateRules,
             'attendance_status' => ['required', Rule::in(array_keys(DailyLogbook::ATTENDANCE_STATUSES))],
             'check_in_time' => [$needsTime ? 'required' : 'nullable', 'nullable', 'date_format:H:i'],
-            'check_out_time' => ['nullable', 'date_format:H:i', $request->filled('check_in_time') ? 'after:check_in_time' : 'nullable'],
+            'check_out_time' => [
+                $needsTime ? 'required' : 'nullable',
+                'nullable',
+                'date_format:H:i',
+                $needsTime && $request->filled('check_in_time') ? 'after:check_in_time' : 'nullable',
+            ],
             'activity_title' => ['required', 'string', 'min:3', 'max:180'],
             'activity_description' => ['required', 'string', 'min:10', 'max:2000'],
-            'output_result' => ['nullable', 'string', 'max:255'],
+            'output_result' => ['required', 'string', 'min:3', 'max:255'],
+            'photo_file' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
+            'remove_photo' => ['nullable', 'boolean'],
         ], [
+            'log_date.required' => 'Tanggal absen & logbook wajib diisi.',
             'log_date.before_or_equal' => 'Tanggal absen & logbook tidak boleh di masa depan.',
-            'check_in_time.required' => 'Jam masuk wajib diisi untuk kehadiran Hadir atau Dinas Luar.',
+            'check_in_time.required' => 'Jam masuk wajib diisi.',
             'check_in_time.date_format' => 'Format jam masuk harus valid (HH:MM, 00:00–23:59).',
+            'check_out_time.required' => 'Jam pulang wajib diisi.',
             'check_out_time.date_format' => 'Format jam pulang harus valid (HH:MM, 00:00–23:59).',
             'check_out_time.after' => 'Jam pulang harus lebih akhir daripada jam masuk.',
+            'activity_title.required' => 'Ringkasan kegiatan / alasan wajib diisi.',
             'activity_title.min' => 'Ringkasan aktivitas minimal 3 karakter.',
+            'activity_description.required' => 'Uraian kegiatan / penjelasan wajib diisi.',
             'activity_description.min' => 'Uraian kegiatan / keterangan minimal 10 karakter.',
+            'output_result.required' => 'Luaran / hasil kerja wajib diisi.',
+            'output_result.min' => 'Luaran / hasil kerja minimal 3 karakter.',
+            'photo_file.image' => 'Lampiran foto dokumentasi harus berupa file gambar (JPG, PNG, atau WebP).',
+            'photo_file.mimes' => 'Format foto dokumentasi yang didukung: JPG, JPEG, PNG, atau WebP.',
+            'photo_file.max' => 'Ukuran foto dokumentasi maksimal 3 MB.',
         ]);
     }
 }

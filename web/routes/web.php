@@ -5,6 +5,7 @@ use App\Http\Controllers\ActivityController;
 use App\Http\Controllers\ArchiveController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DivisionController;
 use App\Http\Controllers\EvaluationController;
 use App\Http\Controllers\InternController;
 use App\Http\Controllers\LogbookController;
@@ -54,9 +55,16 @@ Route::middleware(['auth', 'active', 'workflow'])->group(function () {
 
     Route::post('/dashboard/mentors', [MentorController::class, 'storeMentor'])->name('dashboard.mentors.store');
     Route::post('/dashboard/mentor-onboarding', [MentorController::class, 'submitMentorOnboarding'])->name('dashboard.mentor.onboarding');
+    Route::patch('/dashboard/mentors/{mentor}/division', [MentorController::class, 'updateDivision'])->name('dashboard.mentors.division');
     Route::post('/dashboard/mentors/assign', [MentorController::class, 'assignInternsToMentor'])->name('dashboard.mentors.assign');
     Route::patch('/dashboard/mentors/interns/{intern}/unassign', [MentorController::class, 'unassignInternFromMentor'])->name('dashboard.mentors.unassign');
     Route::delete('/dashboard/mentors/{mentor}', [MentorController::class, 'destroyMentor'])->name('dashboard.mentors.destroy');
+
+    // Master Divisi / Fungsi Dinamis
+    Route::post('/dashboard/divisions', [DivisionController::class, 'store'])->name('dashboard.divisions.store');
+    Route::patch('/dashboard/divisions/{division}', [DivisionController::class, 'update'])->name('dashboard.divisions.update');
+    Route::patch('/dashboard/divisions/{division}/toggle', [DivisionController::class, 'toggleActive'])->name('dashboard.divisions.toggle');
+    Route::delete('/dashboard/divisions/{division}', [DivisionController::class, 'destroy'])->name('dashboard.divisions.destroy');
 
     Route::post('/dashboard/letters', [ArchiveController::class, 'storeLetter'])->name('dashboard.letters.store');
     Route::patch('/dashboard/letters/{letter}', [ArchiveController::class, 'updateLetter'])->name('dashboard.letters.update');
@@ -74,5 +82,6 @@ Route::middleware(['auth', 'active', 'workflow'])->group(function () {
     Route::post('/dashboard/profile/credentials', [AccountController::class, 'updateCredentials'])->name('dashboard.credentials.update');
     Route::post('/dashboard/settings', [AccountController::class, 'updateSettings'])->name('dashboard.settings.update');
     Route::patch('/dashboard/office-quota', [AccountController::class, 'updateOfficeQuota'])->name('dashboard.office-quota.update');
+    Route::post('/dashboard/accounts', [AccountController::class, 'storeStaffAccount'])->name('dashboard.accounts.store');
     Route::patch('/dashboard/accounts/{account}', [AccountController::class, 'updateAccount'])->name('dashboard.accounts.update');
 });

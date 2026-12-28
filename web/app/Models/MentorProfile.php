@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -11,6 +12,7 @@ class MentorProfile extends Model
     protected $fillable = [
         'user_id',
         'nip',
+        'division_id',
         'bps_division',
         'position',
         'last_education',
@@ -29,6 +31,11 @@ class MentorProfile extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function division(): BelongsTo
+    {
+        return $this->belongsTo(Division::class, 'division_id');
     }
 
     public function interns(): HasMany
@@ -59,13 +66,27 @@ class MentorProfile extends Model
             ->orderBy('id');
     }
 
-    /** Validasi bahwa mentor_id merujuk ke akun pembimbing aktif (bukan Super Admin promosi atau nonaktif). */
+    public function scopeEligibleMentors(Builder $query): Builder
+    {
+        return $query->whereHas('user', fn (Builder $q) => $q
+            ->where('is_active', true)
+            ->where(fn (Builder $rq) => $rq
+                ->where('role', User::ROLE_MENTOR)
+                ->orWhere(fn (Builder $dh) => $dh
+                    ->whereIn('role', [User::ROLE_ADMIN, User::ROLE_SUPER_ADMIN])
+                    ->where('is_mentor_active', true))));
+    }
+
+    public function getDivisionNameAttribute(): string
+    {
+        return $this->division?->name ?? ($this->bps_division ?: 'Belum ditetapkan');
+    }
+
+    /** Validasi bahwa mentor_id merujuk ke pembimbing aktif (MENTOR murni atau Dual-Hat ADMIN/SUPER_ADMIN). */
     public static function activeMentorRule(): \Closure
     {
         return function (string $attribute, mixed $value, \Closure $fail): void {
-            $ok = self::whereKey($value)
-                ->whereHas('user', fn ($q) => $q->where('role', 'MENTOR')->where('is_active', true))
-                ->exists();
+            $ok = self::whereKey($value)->eligibleMentors()->exists();
             if (! $ok) {
                 $fail('Pembimbing yang dipilih tidak aktif atau tidak berstatus pembimbing.');
             }
@@ -81,10 +102,13 @@ class MentorProfile extends Model
             'phone' => $this->user->phone,
             'photo_url' => $this->user->photo_url,
             'nip' => $this->nip,
-            'division' => $this->bps_division,
+            'division_id' => $this->division_id,
+            'division' => $this->division_name,
             'position' => $this->position,
             'last_education' => $this->last_education,
             'expertise_tags' => $this->expertise_tags ?? [],
+            'role_label' => $this->user->shortRoleLabel(),
+            'is_dual_hat' => $this->user->isDualHatMentor(),
         ];
     }
 }

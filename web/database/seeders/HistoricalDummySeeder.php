@@ -165,6 +165,7 @@ class HistoricalDummySeeder extends Seeder
     private function randInt(int $min, int $max): int
     {
         $this->rngState = ($this->rngState * 1103515245 + 12345) & 0x7FFFFFFF;
+
         return $min + ($this->rngState % ($max - $min + 1));
     }
 
@@ -180,7 +181,7 @@ class HistoricalDummySeeder extends Seeder
         }
 
         // 0. Pastikan data dasar (Super Admin, 6 Pembimbing BPS, 6 Peserta Dasar) sudah ada
-        if (User::where('email', 'kepala.banjar@bps.go.id')->doesntExist()) {
+        if (User::where('email', 'ahmad.zaki@bps.go.id')->doesntExist()) {
             $this->call(DatabaseSeeder::class);
         }
 
@@ -191,13 +192,14 @@ class HistoricalDummySeeder extends Seeder
             $safeSub = preg_replace('/[^\x20-\x7E]/', '', $subtitle);
             $stream = "BT /F1 16 Tf 56 720 Td ({$safeTitle}) Tj /F1 11 Tf 0 -26 Td ({$safeSub}) Tj 0 -22 Td (Badan Pusat Statistik Kabupaten Banjar - Arsip PRISMA) Tj ET";
             $len = strlen($stream);
+
             return "%PDF-1.4\n"
-                . "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
-                . "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
-                . "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>\nendobj\n"
-                . "4 0 obj\n<< /Length {$len} >>\nstream\n{$stream}\nendstream\nendobj\n"
-                . "5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n"
-                . "trailer\n<< /Root 1 0 R /Size 6 >>\n%%EOF";
+                ."1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+                ."2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+                ."3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>\nendobj\n"
+                ."4 0 obj\n<< /Length {$len} >>\nstream\n{$stream}\nendstream\nendobj\n"
+                ."5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n"
+                ."trailer\n<< /Root 1 0 R /Size 6 >>\n%%EOF";
         };
         for ($yr = 2016; $yr <= 2026; $yr++) {
             Storage::disk('local')->put(
@@ -411,7 +413,7 @@ class HistoricalDummySeeder extends Seeder
 
                     $parentPrefix = ($i % 2 === 0) ? 'H. ' : 'Hj. ';
                     $parentRel = ($i % 2 === 0) ? '(Ayah)' : '(Ibu)';
-                    $parentName = $parentPrefix . $this->pick($i % 2 === 0 ? self::MALE_LAST : self::FEMALE_LAST) . ' ' . $parentRel;
+                    $parentName = $parentPrefix.$this->pick($i % 2 === 0 ? self::MALE_LAST : self::FEMALE_LAST).' '.$parentRel;
 
                     $submittedAt = $startDate->copy()->subDays($this->randInt(1, 5))->setTime($this->randInt(8, 15), $this->randInt(0, 59));
                     $completedAt = $endDate->copy()->setTime($this->randInt(10, 16), $this->randInt(0, 59));
@@ -474,7 +476,7 @@ class HistoricalDummySeeder extends Seeder
                         $projStatus = 'APPROVED';
                         $reviewedBy = $mentor->user_id;
                         $reviewedAt = $projectApprovedAt;
-                        $reviewerNote = 'Proyek akhir sesuai kebutuhan fungsi ' . $division . ' BPS Kabupaten Banjar dan dokumentasi lengkap.';
+                        $reviewerNote = 'Proyek akhir sesuai kebutuhan fungsi '.$division.' BPS Kabupaten Banjar dan dokumentasi lengkap.';
 
                         if ($status === 'ACTIVE') {
                             // Variasi status proyek peserta aktif: sebagian SUBMITTED, sebagian REVISION, sebagian APPROVED
@@ -519,7 +521,7 @@ class HistoricalDummySeeder extends Seeder
             }
 
             $this->command?->info("HistoricalDummySeeder selesai: +{$totalInserted} peserta historis unik (2016–2026).");
-            $this->command?->info('Total Peserta di DB: ' . InternProfile::count() . ' | Aktif hari ini: ' . InternProfile::activeNow()->count() . ' | Alumni: ' . (InternProfile::count() - InternProfile::activeNow()->count()));
+            $this->command?->info('Total Peserta di DB: '.InternProfile::count().' | Aktif hari ini: '.InternProfile::activeNow()->count().' | Alumni: '.(InternProfile::count() - InternProfile::activeNow()->count()));
         });
     }
 
@@ -674,20 +676,22 @@ class HistoricalDummySeeder extends Seeder
             $key = mb_strtolower($full);
             if (! isset($this->usedNames[$key])) {
                 $this->usedNames[$key] = true;
+
                 return $full;
             }
         }
 
         // Fallback tidak mungkin tercapai dengan 55x50x55 kombinasi
-        $fallback = ($gender === 'L' ? 'Ahmad Peserta ' : 'Siti Peserta ') . count($this->usedNames);
+        $fallback = ($gender === 'L' ? 'Ahmad Peserta ' : 'Siti Peserta ').count($this->usedNames);
         $this->usedNames[mb_strtolower($fallback)] = true;
+
         return $fallback;
     }
 
     private function generateUniqueEmail(string $name, int $year, string $domain): string
     {
         $parts = array_values(array_filter(explode(' ', Str::lower(preg_replace('/[^a-zA-Z\s]/', '', $name)))));
-        $base = count($parts) >= 2 ? ($parts[0] . '.' . $parts[count($parts) - 1]) : ($parts[0] ?? 'peserta');
+        $base = count($parts) >= 2 ? ($parts[0].'.'.$parts[count($parts) - 1]) : ($parts[0] ?? 'peserta');
         $yr = substr((string) $year, -2);
         $candidate = "{$base}.{$yr}@{$domain}";
         $suffix = 2;
@@ -696,6 +700,7 @@ class HistoricalDummySeeder extends Seeder
             $suffix++;
         }
         $this->usedEmails[$candidate] = true;
+
         return $candidate;
     }
 
@@ -711,11 +716,13 @@ class HistoricalDummySeeder extends Seeder
             };
             if (! isset($this->usedNims[$nim])) {
                 $this->usedNims[$nim] = true;
+
                 return $nim;
             }
         }
-        $nim = $code . $year . count($this->usedNims);
+        $nim = $code.$year.count($this->usedNims);
         $this->usedNims[$nim] = true;
+
         return $nim;
     }
 
@@ -726,10 +733,12 @@ class HistoricalDummySeeder extends Seeder
             $phone = sprintf('%s-%04d-%04d', $this->pick($prefixes), $this->randInt(1000, 9999), $this->randInt(1000, 9999));
             if (! isset($this->usedPhones[$phone])) {
                 $this->usedPhones[$phone] = true;
+
                 return $phone;
             }
         }
-        return '0812-5100-' . sprintf('%04d', count($this->usedPhones));
+
+        return '0812-5100-'.sprintf('%04d', count($this->usedPhones));
     }
 
     private function formatLetterNumber(int $year, int $seq, string $code, string $track, Carbon $date, ?string $programTag = null): string
@@ -740,8 +749,10 @@ class HistoricalDummySeeder extends Seeder
             if ($programTag && str_starts_with($programTag, 'MSIB-')) {
                 return sprintf('MSIB-KEMENDIKBUD/6303/%s/%s/%d/%03d', substr($programTag, 5), $rm, $year, $seq * 13 + 100);
             }
+
             return sprintf('MH-KEMNAKER/6303/%s/%d/%03d', $rm, $year, $seq * 11 + 100);
         }
+
         return sprintf('B/%03d/%s/PKL/%s/%d', 100 + $seq * 17, $code, $rm, $year);
     }
 
@@ -757,6 +768,7 @@ class HistoricalDummySeeder extends Seeder
 
         $intersect = array_values(array_intersect($preferred, $allowedDivisions));
         $pool = ! empty($intersect) ? $intersect : array_values($allowedDivisions);
+
         return $pool[$index % count($pool)];
     }
 
@@ -813,7 +825,7 @@ class HistoricalDummySeeder extends Seeder
         $set = $templates[$division] ?? $templates['UMUM'];
         [$category, $baseTitle, $stack] = $set[$seq % count($set)];
         $suffix = $isCensus ? '' : " (#{$seq})";
-        $title = $baseTitle . $suffix;
+        $title = $baseTitle.$suffix;
 
         return [
             'title' => $title,
@@ -850,15 +862,15 @@ class HistoricalDummySeeder extends Seeder
         $m2iComments = [
             'SB' => [
                 "Peserta disiplin, cepat memahami alur pengolahan data Fungsi {$division}, dan proaktif menyelesaikan target bulanan.",
-                "Ketelitian verifikasi data sangat baik, mampu bekerja sama dalam tim serta menyajikan laporan secara rapi.",
-                "Inisiatif tinggi, komunikasi sopan, dan kontribusinya sangat membantu percepatan rekapitulasi kegiatan kantor.",
+                'Ketelitian verifikasi data sangat baik, mampu bekerja sama dalam tim serta menyajikan laporan secara rapi.',
+                'Inisiatif tinggi, komunikasi sopan, dan kontribusinya sangat membantu percepatan rekapitulasi kegiatan kantor.',
             ],
             'B' => [
                 "Menunjukkan etos kerja baik dan responsif menerima catatan perbaikan dari pembimbing di Fungsi {$division}.",
                 "Kooperatif dalam menjalankan tugas harian Fungsi {$division}, progres bulanan berjalan sesuai jadwal.",
             ],
             'C' => [
-                "Kehadiran dan sikap cukup baik, namun ketelitian pengecekan ulang tabel dan ketepatan waktu perlu ditingkatkan.",
+                'Kehadiran dan sikap cukup baik, namun ketelitian pengecekan ulang tabel dan ketepatan waktu perlu ditingkatkan.',
             ],
         ];
 
@@ -922,13 +934,13 @@ class HistoricalDummySeeder extends Seeder
             $i2mComments = [
                 'SB' => [
                     "Pembimbing di Fungsi {$division} sangat komunikatif, alur pekerjaan BPS dijelaskan runtut dari awal hingga akhir periode.",
-                    "Suasana kerja di BPS Kabupaten Banjar kondusif, pembimbing rutin memberi masukan teknis dan ruang eksplorasi data.",
+                    'Suasana kerja di BPS Kabupaten Banjar kondusif, pembimbing rutin memberi masukan teknis dan ruang eksplorasi data.',
                 ],
                 'B' => [
                     "Bimbingan materi statistik di Fungsi {$division} berjalan baik, arahan tugas jelas dan membantu pemahaman kerja lapangan.",
                 ],
                 'C' => [
-                    "Secara umum pengalaman magang bermanfaat, namun jadwal konsultasi kadang padat saat periode survei lapangan.",
+                    'Secara umum pengalaman magang bermanfaat, namun jadwal konsultasi kadang padat saat periode survei lapangan.',
                 ],
             ];
 

@@ -1,4 +1,4 @@
-@if ($user->isSuperAdmin() && in_array($activeTab, ['interns', 'users'], true))
+@if ($user->isOperationalManager() && in_array($activeTab, ['interns', 'users'], true))
 <!-- MODAL: DAFTARKAN PESERTA (langsung Aktif; pembimbing opsional, bisa diatur manual nanti) -->
 <div id="modalAddIntern" class="db-modal" onclick="if(event.target===this)closeModal('modalAddIntern')">
   <div class="db-modal__panel">
@@ -37,7 +37,7 @@
         <select id="addInternMentor" name="mentor_id" class="db-select">
           <option value="">-- Tentukan nanti --</option>
           @foreach ($mentors as $m)
-            <option value="{{ $m->id }}">Fungsi {{ $m->bps_division }} — {{ $m->user->name }} ({{ $m->active_interns_count }} aktif)</option>
+            <option value="{{ $m->id }}">{{ $m->division_name }} — {{ $m->user->name }} ({{ $m->active_interns_count }} aktif)</option>
           @endforeach
         </select>
       </div>
@@ -51,7 +51,7 @@
 </div>
 @endif
 
-@if ($user->isSuperAdmin() && in_array($activeTab, ['overview', 'settings'], true))
+@if ($user->isOperationalManager() && in_array($activeTab, ['overview', 'settings'], true))
 <!-- MODAL: ATUR KUOTA KANTOR GLOBAL -->
 <div id="modalOfficeQuota" class="db-modal" onclick="if(event.target===this)closeModal('modalOfficeQuota')">
   <div class="db-modal__panel" style="max-width:420px;">
@@ -83,7 +83,7 @@
 </div>
 @endif
 
-@if (($user->isSuperAdmin() || $user->isIntern()) && $activeTab === 'archives')
+@if (($user->isOperationalManager() || ($user->isIntern() && ! $isLockedIntern)) && $activeTab === 'archives')
 <!-- MODAL: UNGGAH / EDIT ARSIP SURAT HYBRID (PDF / GOOGLE DRIVE / KEDUANYA) -->
 <div id="modalAddLetter" class="db-modal" onclick="if(event.target===this)closeModal('modalAddLetter')">
   <div class="db-modal__panel">
@@ -120,7 +120,7 @@
         </select>
       </div>
 
-      @if ($user->isSuperAdmin())
+      @if ($user->isOperationalManager())
       <div class="db-field">
         <label class="db-label" for="letterInstInput">Institusi Peserta</label>
         <select id="letterInstInput" name="institution_id" required class="db-select">
@@ -136,7 +136,7 @@
         <input id="letterNotesInput" type="text" name="notes" maxlength="500" placeholder="Contoh: Surat pengantar kolektif mahasiswa..." class="db-input">
       </div>
 
-      @if ($user->isSuperAdmin())
+      @if ($user->isOperationalManager())
       <fieldset class="db-field" style="border:0;padding:0;margin:0;">
         <legend class="db-label" style="margin-bottom:5px;">Peserta yang Tercantum di Surat (bisa lebih dari satu)</legend>
         <input type="search" id="letterInternSearch" oninput="filterLetterInterns(this.value)" placeholder="Cari nama peserta atau institusi..." class="db-input" style="margin-bottom:6px;height:32px;font-size:12.5px;">
@@ -192,26 +192,32 @@
 @endif
 
 @if ($activeTab === 'logbooks' && $user->isIntern() && ! $isLockedIntern)
-<!-- MODAL: CATAT / EDIT ABSEN & LOGBOOK HARIAN -->
-<div id="modalLogbookForm" class="db-modal" onclick="if(event.target===this)closeModal('modalLogbookForm')">
-  <div class="db-modal__panel">
+<!-- MODAL: CATAT / EDIT / REVISI ABSEN & LOGBOOK HARIAN -->
+<div id="modalLogbookForm" class="db-modal" role="dialog" aria-modal="true" aria-labelledby="logbookModalTitle" onclick="if(event.target===this)closeModal('modalLogbookForm')">
+  <div class="db-modal__panel" style="max-width:620px;">
     <div class="db-card__head">
       <div>
         <h3 class="db-card__title" id="logbookModalTitle">Catat Absen &amp; Logbook Harian</h3>
-        <div class="db-card__sub" id="logbookModalSub">Isi kehadiran dan uraian pekerjaan Anda hari ini untuk diverifikasi pembimbing.</div>
+        <div class="db-card__sub" id="logbookModalSub">Semua kolom isian wajib dilengkapi. Foto dokumentasi bersifat opsional.</div>
       </div>
       <button type="button" class="db-icon-btn" onclick="closeModal('modalLogbookForm')" aria-label="Tutup">
         <x-ui.icon name="x" size="16" />
       </button>
     </div>
 
-    <form id="logbookForm" action="{{ route('dashboard.logbooks.store') }}" method="POST" class="db-card__body" style="display:grid;gap:14px;">
+    <form id="logbookForm" action="{{ route('dashboard.logbooks.store') }}" method="POST" enctype="multipart/form-data" onsubmit="return validateLogbookFormSubmit()" class="db-card__body" style="display:grid;gap:14px;max-height:78vh;overflow-y:auto;">
       @csrf
       <input type="hidden" name="_method" id="logbookFormMethod" value="PATCH" disabled>
 
+      <!-- Kotak Catatan Revisi dari Pembimbing (muncul otomatis saat mode Revisi) -->
+      <div id="logFormRevisionBanner" class="db-log-rev-box" style="display:none;">
+        <div class="db-log-rev-box__title">Catatan Revisi dari Pembimbing</div>
+        <div id="logFormRevisionNote" style="white-space:pre-line;"></div>
+      </div>
+
       <div class="db-grid-2">
         <div class="db-field">
-          <label class="db-label" for="logDateInput">Tanggal</label>
+          <label class="db-label" for="logDateInput">Tanggal <span class="db-req-star" aria-hidden="true">*</span></label>
           <input
             id="logDateInput"
             type="date"
@@ -224,7 +230,7 @@
           >
         </div>
         <div class="db-field">
-          <label class="db-label" for="logAttendanceInput">Status Kehadiran</label>
+          <label class="db-label" for="logAttendanceInput">Status Kehadiran <span class="db-req-star" aria-hidden="true">*</span></label>
           <select id="logAttendanceInput" name="attendance_status" required onchange="syncLogbookAttendanceFields()" class="db-select">
             @foreach (\App\Models\DailyLogbook::ATTENDANCE_STATUSES as $attKey => $attLabel)
               <option value="{{ $attKey }}">{{ $attLabel }}</option>
@@ -235,31 +241,60 @@
 
       <div class="db-grid-2" id="logTimeRow">
         <div class="db-field">
-          <label class="db-label" for="logCheckInInput">Jam Masuk</label>
-          <input id="logCheckInInput" type="time" name="check_in_time" value="08:00" class="db-input">
+          <label class="db-label" for="logCheckInInput">Jam Masuk <span class="db-req-star" aria-hidden="true">*</span></label>
+          <input id="logCheckInInput" type="time" name="check_in_time" required value="08:00" class="db-input">
         </div>
         <div class="db-field">
-          <label class="db-label" for="logCheckOutInput">Jam Pulang (Opsional)</label>
-          <input id="logCheckOutInput" type="time" name="check_out_time" value="16:00" class="db-input">
+          <label class="db-label" for="logCheckOutInput">Jam Pulang <span class="db-req-star" aria-hidden="true">*</span></label>
+          <input id="logCheckOutInput" type="time" name="check_out_time" required value="16:00" class="db-input">
         </div>
       </div>
 
       <div class="db-field">
-        <label class="db-label" for="logTitleInput" id="logTitleLabel">Ringkasan Kegiatan Utama</label>
+        <label class="db-label" for="logTitleInput"><span id="logTitleLabel">Ringkasan Kegiatan Utama</span> <span class="db-req-star" aria-hidden="true">*</span></label>
         <input id="logTitleInput" type="text" name="activity_title" required minlength="3" maxlength="180" placeholder="Contoh: Pengolahan data kuesioner Susenas Blok IV" class="db-input">
       </div>
 
       <div class="db-field">
-        <label class="db-label" for="logDescInput" id="logDescLabel">Uraian Kegiatan Harian</label>
-        <textarea id="logDescInput" name="activity_description" rows="4" required minlength="10" maxlength="2000" placeholder="Jelaskan pekerjaan yang dikerjakan, metode/alat yang dipakai, dan kendala jika ada..." class="db-textarea"></textarea>
+        <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;">
+          <label class="db-label" for="logDescInput" style="margin:0;"><span id="logDescLabel">Uraian Kegiatan Harian</span> <span class="db-req-star" aria-hidden="true">*</span></label>
+          <span id="logDescCounter" style="font-size:11px;color:var(--u-muted);font-variant-numeric:tabular-nums;">0 / min. 10 karakter</span>
+        </div>
+        <textarea id="logDescInput" name="activity_description" rows="4" required minlength="10" maxlength="2000" oninput="updateLogbookDescCounter()" placeholder="Jelaskan pekerjaan yang dikerjakan, metode/alat yang dipakai, dan kendala jika ada..." class="db-textarea"></textarea>
       </div>
 
       <div class="db-field" id="logOutputWrap">
-        <label class="db-label" for="logOutputInput">Luaran / Hasil Kerja (Opsional)</label>
-        <input id="logOutputInput" type="text" name="output_result" maxlength="255" placeholder="Contoh: 35 dokumen terverifikasi / 1 modul laporan selesai" class="db-input">
+        <label class="db-label" for="logOutputInput"><span id="logOutputLabel">Luaran / Hasil Kerja</span> <span class="db-req-star" aria-hidden="true">*</span></label>
+        <input id="logOutputInput" type="text" name="output_result" required minlength="3" maxlength="255" placeholder="Contoh: 35 dokumen terverifikasi / 1 modul laporan selesai" class="db-input">
       </div>
 
-      <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:6px;">
+      <div class="db-field">
+        <label class="db-label" for="logPhotoInput">Foto Dokumentasi Kegiatan (Opsional · JPG/PNG/WebP, maks. 3MB)</label>
+        <input id="logPhotoInput" type="file" name="photo_file" accept="image/jpeg,image/png,image/webp" onchange="previewLogbookPhoto(this)" class="db-input" style="padding-top:5px;font-size:12px;">
+
+        <div id="logPhotoNewPreviewWrap" class="db-log-photo-preview" style="display:none;margin-top:8px;">
+          <img id="logPhotoNewPreviewImg" src="" alt="Pratinjau foto dokumentasi" onclick="openPhotoLightbox(this.src, 'Pratinjau Foto Dokumentasi')">
+          <div style="min-width:0;flex:1;">
+            <div id="logPhotoNewName" style="font-size:12.5px;font-weight:600;color:var(--p-heading);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+            <div style="font-size:11.5px;color:var(--u-muted);">Siap diunggah bersama logbook</div>
+          </div>
+          <button type="button" class="db-btn db-btn--ghost db-btn--sm" onclick="clearLogbookNewPhoto()">Batal</button>
+        </div>
+
+        <div id="logPhotoExistingWrap" class="db-log-photo-preview" style="display:none;margin-top:8px;">
+          <img id="logPhotoExistingImg" src="" alt="Foto dokumentasi tersimpan" onclick="openPhotoLightbox(this.src, 'Foto Dokumentasi Logbook')">
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:12.5px;font-weight:600;color:var(--p-heading);">Foto dokumentasi tersimpan</div>
+            <div style="font-size:11.5px;color:var(--u-muted);">Pilih file baru di atas jika ingin mengganti foto.</div>
+          </div>
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;color:var(--db-danger);flex-shrink:0;">
+            <input type="checkbox" name="remove_photo" id="logRemovePhoto" value="1">
+            <span>Hapus foto</span>
+          </label>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:8px;border-top:1px solid var(--u-line-soft);">
         <button type="button" class="db-btn" onclick="closeModal('modalLogbookForm')">Batal</button>
         <button type="submit" class="db-btn db-btn--primary" id="logbookSubmitBtn">Simpan Absen &amp; Logbook</button>
       </div>
@@ -268,7 +303,161 @@
 </div>
 @endif
 
-@if (in_array($activeTab, ['logbooks', 'intern-detail'], true) && $user->isMentor())
+@if (in_array($activeTab, ['logbooks', 'intern-detail'], true))
+<!-- MODAL: DETAIL ABSEN & LOGBOOK HARIAN (Tersedia untuk semua peran termasuk Alumni/Mode Arsip) -->
+<div id="modalLogbookDetail" class="db-modal" role="dialog" aria-modal="true" aria-labelledby="logDetTitle" onclick="if(event.target===this)closeModal('modalLogbookDetail')">
+  <div class="db-modal__panel" style="max-width:640px;">
+    <div class="db-card__head">
+      <div style="min-width:0;">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:4px;">
+          <span id="logDetAttendance" class="ui-chip">Hadir</span>
+          <span id="logDetApproval" class="ui-chip">Menunggu Verifikasi</span>
+        </div>
+        <h3 class="db-card__title" id="logDetTitle">Detail Logbook</h3>
+        <div class="db-card__sub" id="logDetMeta"></div>
+      </div>
+      <button type="button" class="db-icon-btn" onclick="closeModal('modalLogbookDetail')" aria-label="Tutup">
+        <x-ui.icon name="x" size="16" />
+      </button>
+    </div>
+
+    <div class="db-card__body" style="display:grid;gap:16px;max-height:76vh;overflow-y:auto;">
+      <!-- Box Catatan Revisi / Verifikasi Pembimbing -->
+      <div id="logDetReviewBox" style="display:none;padding:12px 14px;border-radius:10px;border:1px solid var(--u-line);background:var(--u-fill);font-size:13px;line-height:1.55;">
+        <div id="logDetReviewHead" style="font-weight:700;margin-bottom:4px;">Catatan Pembimbing</div>
+        <div id="logDetReviewNote" style="white-space:pre-line;"></div>
+      </div>
+
+      <!-- Ringkasan Meta Waktu & Peserta -->
+      <dl class="db-profile-readonly" style="margin:0;">
+        <div>
+          <dt>Tanggal</dt>
+          <dd id="logDetDate" style="font-variant-numeric:tabular-nums;">-</dd>
+        </div>
+        <div>
+          <dt>Jam Kerja</dt>
+          <dd id="logDetTime" style="font-family:var(--font-mono);font-size:12.5px;">-</dd>
+        </div>
+        <div id="logDetInternWrap" style="display:none;">
+          <dt>Peserta</dt>
+          <dd id="logDetIntern">-</dd>
+        </div>
+        <div>
+          <dt>Terakhir Diperbarui</dt>
+          <dd id="logDetUpdated" style="font-variant-numeric:tabular-nums;">-</dd>
+        </div>
+      </dl>
+
+      <div>
+        <div class="db-label" style="margin-bottom:6px;">Uraian Kegiatan Harian</div>
+        <div id="logDetDesc" style="font-size:13.5px;line-height:1.65;color:var(--u-ink);white-space:pre-line;padding:12px 14px;border-radius:10px;background:var(--u-fill);border:1px solid var(--u-line-soft);"></div>
+      </div>
+
+      <div id="logDetOutputWrap">
+        <div class="db-label" style="margin-bottom:6px;">Luaran / Hasil Kerja</div>
+        <div id="logDetOutput" style="font-size:13px;line-height:1.55;color:var(--p-heading);font-weight:500;"></div>
+      </div>
+
+      <div id="logDetPhotoWrap" style="display:none;">
+        <div class="db-label" style="margin-bottom:6px;">Foto Dokumentasi Kegiatan</div>
+        <img id="logDetPhotoImg" src="" alt="Foto dokumentasi logbook" class="db-log-photo-thumb" onclick="openPhotoLightbox(this.src, document.getElementById('logDetTitle')?.textContent || 'Foto Dokumentasi')">
+        <div style="font-size:11.5px;color:var(--u-muted);margin-top:4px;">Klik foto untuk memperbesar</div>
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding-top:10px;border-top:1px solid var(--u-line-soft);">
+        <div id="logDetReviewerFoot" style="font-size:12px;color:var(--u-muted);"></div>
+        <div style="display:inline-flex;flex-wrap:wrap;gap:8px;">
+          <button type="button" id="logDetReviewBtn" class="db-btn db-btn--primary db-btn--sm" style="display:none;">Verifikasi / Revisi</button>
+          <button type="button" id="logDetEditBtn" class="db-btn db-btn--sm" style="display:none;">Edit Logbook</button>
+          <button type="button" class="db-btn db-btn--sm" onclick="closeModal('modalLogbookDetail')">Tutup</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+@endif
+
+@if ($activeTab === 'logbooks')
+<!-- MODAL: UNDUH / PREVIEW REKAP PDF LOGBOOK (PILIH BULAN) -->
+<div id="modalLogbookExport" class="db-modal" role="dialog" aria-modal="true" aria-labelledby="logExportTitle" onclick="if(event.target===this)closeModal('modalLogbookExport')">
+  <div class="db-modal__panel" style="max-width:520px;">
+    <div class="db-card__head">
+      <div>
+        <h3 class="db-card__title" id="logExportTitle">Unduh Rekap PDF Logbook</h3>
+        <div class="db-card__sub">Pilih bulan laporan yang ingin diunduh atau dipratinjau dalam format resmi A4 BPS.</div>
+      </div>
+      <button type="button" class="db-icon-btn" onclick="closeModal('modalLogbookExport')" aria-label="Tutup">
+        <x-ui.icon name="x" size="16" />
+      </button>
+    </div>
+
+    <div class="db-card__body" style="display:grid;gap:14px;">
+      @unless ($user->isIntern())
+        <div class="db-field">
+          <label class="db-label" for="logExportInternSelect">Peserta Magang <span class="db-req-star" aria-hidden="true">*</span></label>
+          <select id="logExportInternSelect" class="db-select">
+            <option value="">-- Pilih peserta --</option>
+            @foreach ($logbookInterns as $li)
+              <option value="{{ $li->id }}" @selected(($logbookFilters['intern_id'] ?? '') === (string) $li->id)>
+                {{ $li->user?->name }} — {{ $li->institution?->canonical_name ?? '-' }}
+              </option>
+            @endforeach
+          </select>
+        </div>
+      @endunless
+
+      @if (($logbookAvailableMonths ?? collect())->isNotEmpty())
+        <div class="db-field">
+          <label class="db-label">Pilih Bulan Cepat</label>
+          <div class="db-export-month-list" id="logExportMonthList">
+            @foreach ($logbookAvailableMonths as $mOpt)
+              <button
+                type="button"
+                class="db-export-month-item {{ $mOpt['value'] === $logbookMonth ? 'is-selected' : '' }}"
+                data-export-month="{{ $mOpt['value'] }}"
+                data-export-label="{{ $mOpt['label'] }}"
+                onclick="selectLogbookExportMonth({{ Js::from($mOpt['value']) }})"
+              >
+                <div style="text-align:left;">
+                  <div style="font-size:13.5px;font-weight:600;color:var(--p-heading);">{{ $mOpt['label'] }}</div>
+                  <div style="font-size:11.5px;color:var(--u-muted);margin-top:2px;">
+                    {{ $mOpt['total'] }} catatan · {{ $mOpt['approved'] }} disetujui{{ $mOpt['revision'] > 0 ? ' · ' . $mOpt['revision'] . ' revisi' : '' }}
+                  </div>
+                </div>
+                <span class="ui-chip {{ $mOpt['total'] > 0 ? ($mOpt['approved'] === $mOpt['total'] ? 'ui-chip--ok' : 'ui-chip--sky') : '' }}" style="font-size:11px;">
+                  {{ $mOpt['total'] > 0 ? $mOpt['total'] . ' entri' : 'Kosong' }}
+                </span>
+              </button>
+            @endforeach
+          </div>
+        </div>
+      @endif
+
+      <div class="db-field">
+        <label class="db-label" for="logExportMonthInput">Atau Pilih Bulan Lainnya</label>
+        <input
+          id="logExportMonthInput"
+          type="month"
+          value="{{ $logbookMonth }}"
+          onchange="selectLogbookExportMonth(this.value)"
+          class="db-input"
+        >
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding-top:8px;border-top:1px solid var(--u-line-soft);">
+        <button type="button" class="db-btn" onclick="closeModal('modalLogbookExport')">Batal</button>
+        <button type="button" class="db-btn" onclick="triggerLogbookPdfExport(true)">Preview PDF</button>
+        <button type="button" class="db-btn db-btn--primary" onclick="triggerLogbookPdfExport(false)">
+          <x-ui.icon name="download" size="15" />
+          <span>Unduh PDF</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+@endif
+
+@if (in_array($activeTab, ['logbooks', 'intern-detail'], true) && $user->canMentor())
 <!-- MODAL: VERIFIKASI / REVISI LOGBOOK (KHUSUS PEMBIMBING) -->
 <div id="modalLogbookReview" class="db-modal" onclick="if(event.target===this)closeModal('modalLogbookReview')">
   <div class="db-modal__panel">
@@ -294,6 +483,9 @@
         <div style="font-weight:600;color:var(--p-heading);" id="logRevActivityTitle"></div>
         <div style="color:var(--p-body);line-height:1.5;white-space:pre-line;" id="logRevActivityDesc"></div>
         <div id="logRevOutput" style="font-size:12px;color:var(--u-muted);display:none;"></div>
+        <div id="logRevPhotoWrap" style="display:none;margin-top:6px;">
+          <img id="logRevPhotoImg" src="" alt="Foto dokumentasi logbook" class="db-log-photo-thumb" style="max-height:180px;" onclick="openPhotoLightbox(this.src, 'Foto Dokumentasi Peserta')">
+        </div>
       </div>
 
       <div class="db-field">
@@ -311,7 +503,7 @@
 </div>
 @endif
 
-@if ($activeTab === 'projects' && ($user->isSuperAdmin() || ($user->isIntern() && $user->internProfile?->has_project)))
+@if ($activeTab === 'projects' && ($user->isOperationalManager() || ($user->isIntern() && ! $isLockedIntern && $user->internProfile?->has_project)))
 <!-- MODAL: TAMBAH / EDIT PROYEK AKHIR -->
 <div id="modalProjectForm" class="db-modal" onclick="if(event.target===this)closeModal('modalProjectForm')">
   <div class="db-modal__panel db-modal__panel--wide">
@@ -329,7 +521,7 @@
       @csrf
       <input type="hidden" name="_method" id="projectFormMethod" value="PATCH" disabled>
 
-      @if ($user->isSuperAdmin())
+      @if ($user->isOperationalManager())
       <div class="db-field" id="projectInternField">
         <label class="db-label" for="projectInternSelect">Peserta Pemilik Proyek</label>
         <select id="projectInternSelect" name="intern_id" required class="db-select">
@@ -525,14 +717,14 @@
 </div>
 @endif
 
-@if ($user->isSuperAdmin() && in_array($activeTab, ['mentors', 'users'], true))
+@if ($user->isOperationalManager() && in_array($activeTab, ['mentors', 'users'], true))
   <!-- MODAL: TAMBAH PEMBIMBING BPS -->
   <div id="modalAddMentor" class="db-modal" onclick="if(event.target===this)closeModal('modalAddMentor')">
     <div class="db-modal__panel">
         <div class="db-card__head">
           <div>
-            <h3 class="db-card__title">Tambah Pembimbing Fungsi BPS</h3>
-            <div class="db-card__sub">Pembuatan akun pembimbing fungsi BPS</div>
+            <h3 class="db-card__title">Tambah Akun Pembimbing BPS</h3>
+            <div class="db-card__sub">Pembuatan akun pembimbing untuk penempatan peserta magang</div>
           </div>
         <button type="button" class="db-icon-btn" onclick="closeModal('modalAddMentor')" aria-label="Tutup">
           <x-ui.icon name="x" size="16" />
@@ -541,15 +733,25 @@
 
       <form action="{{ route('dashboard.mentors.store') }}" method="POST" class="db-card__body" style="display:grid;gap:14px;">
         @csrf
+        <input type="hidden" name="redirect_tab" value="{{ $activeTab }}">
         <div class="db-field">
-          <label class="db-label" for="addMentorName">Nama Lengkap & Gelar</label>
+          <label class="db-label" for="addMentorName">Nama Lengkap &amp; Gelar</label>
           <input id="addMentorName" type="text" name="name" required maxlength="150" placeholder="Nama pegawai BPS" class="db-input">
         </div>
         <div class="db-field">
           <label class="db-label" for="addMentorEmail">Email Resmi BPS</label>
           <input id="addMentorEmail" type="email" name="email" required placeholder="nama@bps.go.id" class="db-input">
         </div>
-        <p style="margin:0;font-size:12px;color:var(--u-muted);">Akun dibuat dengan kata sandi default. Pembimbing wajib mengganti kata sandi dan melengkapi NIP, fungsi BPS, serta jabatannya saat pertama kali masuk.</p>
+        <div class="db-field">
+          <label class="db-label" for="addMentorDivision">Divisi / Fungsi Penempatan (Opsional)</label>
+          <select id="addMentorDivision" name="division_id" class="db-select">
+            <option value="">-- Dilengkapi pembimbing saat onboarding --</option>
+            @foreach (($activeDivisions ?? collect()) as $div)
+              <option value="{{ $div->id }}">{{ $div->name }}</option>
+            @endforeach
+          </select>
+        </div>
+        <p style="margin:0;font-size:12px;color:var(--u-muted);">Akun dibuat dengan kata sandi default. Pembimbing wajib mengganti sandi dan melengkapi NIP serta divisi saat masuk pertama.</p>
 
         <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:6px;">
           <button type="button" class="db-btn" onclick="closeModal('modalAddMentor')">Batal</button>
@@ -560,14 +762,117 @@
   </div>
 @endif
 
-@if ($user->isSuperAdmin() && $activeTab === 'mentors')
+@if ($user->isOperationalManager() && $activeTab === 'mentors')
+  <!-- MODAL: KELOLA MASTER DIVISI / FUNGSI DINAMIS -->
+  <div id="modalManageDivisions" class="db-modal" role="dialog" aria-modal="true" onclick="if(event.target===this)closeModal('modalManageDivisions')">
+    <div class="db-modal__panel db-modal__panel--wide">
+      <div class="db-card__head">
+        <div>
+          <h3 class="db-card__title">Kelola Divisi / Fungsi Penempatan</h3>
+          <div class="db-card__sub">Tambah, ubah nama, arsipkan, atau hapus divisi kosong untuk mengelompokkan pembimbing &amp; peserta magang.</div>
+        </div>
+        <button type="button" class="db-icon-btn" onclick="closeModal('modalManageDivisions')" aria-label="Tutup">
+          <x-ui.icon name="x" size="16" />
+        </button>
+      </div>
+
+      <div class="db-card__body" style="display:grid;gap:16px;">
+        <form action="{{ route('dashboard.divisions.store') }}" method="POST" style="display:grid;grid-template-columns:1fr 1.2fr auto;gap:8px;align-items:end;padding-bottom:14px;border-bottom:1px solid var(--u-line);">
+          @csrf
+          <input type="hidden" name="redirect_tab" value="mentors">
+          <div class="db-field">
+            <label class="db-label" for="newDivisionName">Nama Divisi Baru</label>
+            <input id="newDivisionName" type="text" name="name" required minlength="2" maxlength="120" placeholder="Contoh: Tim Sensus Ekonomi" class="db-input">
+          </div>
+          <div class="db-field">
+            <label class="db-label" for="newDivisionDesc">Keterangan Singkat (Opsional)</label>
+            <input id="newDivisionDesc" type="text" name="description" maxlength="255" placeholder="Ruang lingkup kegiatan magang..." class="db-input">
+          </div>
+          <button type="submit" class="db-btn db-btn--primary" style="height:36px;">Tambah</button>
+        </form>
+
+        <div style="display:grid;gap:8px;max-height:360px;overflow-y:auto;">
+          @forelse (($divisions ?? collect()) as $div)
+            <div style="display:grid;gap:8px;padding:10px 12px;border-radius:8px;border:1px solid var(--u-line-soft);background:var(--u-fill);">
+              <form action="{{ route('dashboard.divisions.update', $div) }}" method="POST" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                @csrf
+                @method('PATCH')
+                <input type="hidden" name="redirect_tab" value="mentors">
+                <input type="text" name="name" value="{{ $div->name }}" required minlength="2" maxlength="120" class="db-input" style="flex:1;min-width:160px;height:32px;font-size:13px;" aria-label="Nama divisi">
+                <input type="text" name="description" value="{{ $div->description }}" maxlength="255" placeholder="Keterangan..." class="db-input" style="flex:1.4;min-width:180px;height:32px;font-size:12.5px;" aria-label="Deskripsi divisi">
+                <button type="submit" class="db-btn db-btn--sm">Simpan</button>
+              </form>
+              <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--u-muted);">
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <span class="ui-chip {{ $div->is_active ? 'ui-chip--ok' : 'ui-chip--warn' }}" style="font-size:11px;">{{ $div->is_active ? 'Aktif' : 'Diarsipkan' }}</span>
+                  <span>{{ $div->active_mentors_count ?? 0 }} pembimbing aktif · {{ $div->mentors_count ?? 0 }} total</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <form action="{{ route('dashboard.divisions.toggle', $div) }}" method="POST">
+                    @csrf
+                    @method('PATCH')
+                    <input type="hidden" name="redirect_tab" value="mentors">
+                    <button type="submit" class="db-btn db-btn--sm">{{ $div->is_active ? 'Arsipkan' : 'Aktifkan' }}</button>
+                  </form>
+                  @if (($div->mentors_count ?? 0) === 0)
+                    <form action="{{ route('dashboard.divisions.destroy', $div) }}" method="POST" onsubmit="return openConfirmModal(this, {{ Js::from('Hapus permanen divisi "' . $div->name . '"?') }}, true)">
+                      @csrf
+                      @method('DELETE')
+                      <input type="hidden" name="redirect_tab" value="mentors">
+                      <button type="submit" class="db-btn db-btn--danger db-btn--sm">Hapus</button>
+                    </form>
+                  @endif
+                </div>
+              </div>
+            </div>
+          @empty
+            <div style="padding:16px;text-align:center;color:var(--u-muted);font-size:13px;">Belum ada divisi terdaftar.</div>
+          @endforelse
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: PINDAH DIVISI PEMBIMBING -->
+  <div id="modalMentorDivision" class="db-modal" role="dialog" aria-modal="true" onclick="if(event.target===this)closeModal('modalMentorDivision')">
+    <div class="db-modal__panel" style="max-width:440px;">
+      <div class="db-card__head">
+        <div>
+          <h3 class="db-card__title">Pindah Divisi Pembimbing</h3>
+          <div class="db-card__sub" id="mentorDivModalSub">Pilih divisi/fungsi penempatan baru</div>
+        </div>
+        <button type="button" class="db-icon-btn" onclick="closeModal('modalMentorDivision')" aria-label="Tutup">
+          <x-ui.icon name="x" size="16" />
+        </button>
+      </div>
+      <form id="mentorDivisionForm" action="#" method="POST" class="db-card__body" style="display:grid;gap:14px;">
+        @csrf
+        @method('PATCH')
+        <input type="hidden" name="redirect_tab" value="mentors">
+        <div class="db-field">
+          <label class="db-label" for="mentorDivSelect">Divisi / Fungsi Tujuan</label>
+          <select id="mentorDivSelect" name="division_id" class="db-select">
+            <option value="">-- Belum ditetapkan --</option>
+            @foreach (($activeDivisions ?? collect()) as $div)
+              <option value="{{ $div->id }}">{{ $div->name }}</option>
+            @endforeach
+          </select>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="button" class="db-btn" onclick="closeModal('modalMentorDivision')">Batal</button>
+          <button type="submit" class="db-btn db-btn--primary">Simpan Divisi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- MODAL: KELOMPOKKAN PESERTA KE PEMBIMBING (BULK / MULTI-ASSIGN) -->
   <div id="modalAssignInterns" class="db-modal" onclick="if(event.target===this)closeModal('modalAssignInterns')">
     <div class="db-modal__panel">
       <div class="db-card__head">
         <div>
           <h3 class="db-card__title">Kelompokkan Mahasiswa ke Pembimbing</h3>
-          <div class="db-card__sub">Pilih pembimbing fungsi BPS dan centang peserta magang yang akan dikelompokkan</div>
+          <div class="db-card__sub">Pilih pembimbing BPS dan centang peserta magang yang akan dikelompokkan</div>
         </div>
         <button type="button" class="db-icon-btn" onclick="closeModal('modalAssignInterns')" aria-label="Tutup">
           <x-ui.icon name="x" size="16" />
@@ -582,7 +887,7 @@
           <label class="db-label">Pembimbing Tujuan</label>
           <select name="mentor_id" id="assignModalMentorSelect" required class="db-select">
             @foreach ($mentors as $m)
-              <option value="{{ $m->id }}">Fungsi {{ $m->bps_division }} — {{ $m->user->name }} ({{ $m->active_interns_count }} aktif)</option>
+              <option value="{{ $m->id }}">{{ $m->division_name }} — {{ $m->user->name }} ({{ $m->active_interns_count }} aktif)</option>
             @endforeach
           </select>
         </div>
@@ -600,7 +905,7 @@
                   </span>
                 </span>
                 <span class="ui-chip" style="font-size:11px;flex-shrink:0;">
-                  {{ $int->mentor ? ('Fungsi ' . $int->mentor->bps_division) : 'Belum Ada Mentor' }}
+                  {{ $int->mentor ? $int->mentor->division_name : 'Belum Ada Mentor' }}
                 </span>
               </label>
             @endforeach
@@ -616,7 +921,173 @@
   </div>
 @endif
 
+@if ($user->isSuperAdmin() && $activeTab === 'users')
+  <!-- MODAL: TAMBAH AKUN PEJABAT / ADMIN (KEPALA_BPS, ADMIN, SUPER_ADMIN) -->
+  <div id="modalAddStaffAccount" class="db-modal" role="dialog" aria-modal="true" onclick="if(event.target===this)closeModal('modalAddStaffAccount')">
+    <div class="db-modal__panel">
+      <div class="db-card__head">
+        <div>
+          <h3 class="db-card__title">Tambah Akun Pejabat / Pengelola</h3>
+          <div class="db-card__sub">Buat akun individu baru untuk Kepala BPS, Admin Administrasi, atau Super Admin (TI).</div>
+        </div>
+        <button type="button" class="db-icon-btn" onclick="closeModal('modalAddStaffAccount')" aria-label="Tutup">
+          <x-ui.icon name="x" size="16" />
+        </button>
+      </div>
+
+      <form action="{{ route('dashboard.accounts.store') }}" method="POST" class="db-card__body" style="display:grid;gap:14px;">
+        @csrf
+        <div class="db-field">
+          <label class="db-label" for="addStaffName">Nama Lengkap &amp; Gelar</label>
+          <input id="addStaffName" type="text" name="name" required maxlength="150" placeholder="Nama lengkap pegawai BPS" class="db-input">
+        </div>
+        <div class="db-field">
+          <label class="db-label" for="addStaffEmail">Email Resmi BPS</label>
+          <input id="addStaffEmail" type="email" name="email" required placeholder="nama@bps.go.id" class="db-input">
+        </div>
+        <div class="db-field">
+          <label class="db-label" for="addStaffRole">Peran Akses</label>
+          <select id="addStaffRole" name="role" required class="db-select" onchange="toggleStaffDualHatVisibility(this.value)">
+            <option value="ADMIN">Admin Administrasi (Bagian Umum)</option>
+            <option value="KEPALA_BPS">Kepala BPS (Pimpinan · Read-Only Oversight)</option>
+            <option value="SUPER_ADMIN">Pengelola Sistem (Super Admin TI)</option>
+          </select>
+        </div>
+        <div id="addStaffDualHatWrap" style="display:grid;gap:10px;padding:10px 12px;border-radius:8px;background:var(--u-fill);border:1px solid var(--u-line-soft);">
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;">
+            <input type="checkbox" name="is_mentor_active" value="1" id="addStaffDualHatCheck" style="width:15px;height:15px;accent-color:var(--p-accent);">
+            <span><strong>Aktifkan Rangkap Pembimbing (Dual-Hat)</strong> — izinkan membimbing peserta magang secara langsung</span>
+          </label>
+          <div class="db-field">
+            <label class="db-label" for="addStaffDiv">Divisi Penempatan (jika merangkap Pembimbing)</label>
+            <select id="addStaffDiv" name="division_id" class="db-select">
+              <option value="">-- Pilih Divisi --</option>
+              @foreach (($activeDivisions ?? collect()) as $div)
+                <option value="{{ $div->id }}">{{ $div->name }}</option>
+              @endforeach
+            </select>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:4px;">
+          <button type="button" class="db-btn" onclick="closeModal('modalAddStaffAccount')">Batal</button>
+          <button type="submit" class="db-btn db-btn--primary">Buat Akun</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: UBAH PERAN / ROTASI JABATAN -->
+  <div id="modalChangeRole" class="db-modal" role="dialog" aria-modal="true" onclick="if(event.target===this)closeModal('modalChangeRole')">
+    <div class="db-modal__panel" style="max-width:440px;">
+      <div class="db-card__head">
+        <div>
+          <h3 class="db-card__title">Ubah Peran / Rotasi Jabatan</h3>
+          <div class="db-card__sub" id="changeRoleSub">Pilih peran baru untuk akun ini</div>
+        </div>
+        <button type="button" class="db-icon-btn" onclick="closeModal('modalChangeRole')" aria-label="Tutup">
+          <x-ui.icon name="x" size="16" />
+        </button>
+      </div>
+      <form id="changeRoleForm" action="#" method="POST" class="db-card__body" style="display:grid;gap:14px;">
+        @csrf
+        @method('PATCH')
+        <input type="hidden" name="action" value="change_role">
+        <div class="db-field">
+          <label class="db-label" for="changeRoleSelect">Peran Baru</label>
+          <select id="changeRoleSelect" name="role" required class="db-select">
+            <option value="SUPER_ADMIN">Pengelola Sistem (Admin TI)</option>
+            <option value="KEPALA_BPS">Kepala BPS (Pimpinan)</option>
+            <option value="ADMIN">Admin Administrasi</option>
+            <option value="MENTOR">Pembimbing BPS</option>
+          </select>
+        </div>
+        <p style="margin:0;font-size:12px;color:var(--u-muted);">Perubahan peran langsung dicatat pada Audit Log Tata Kelola. Untuk mengangkat ke Kepala BPS, pastikan tidak ada bimbingan aktif tersisa.</p>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="button" class="db-btn" onclick="closeModal('modalChangeRole')">Batal</button>
+          <button type="submit" class="db-btn db-btn--primary">Simpan Peran</button>
+        </div>
+      </form>
+    </div>
+  </div>
+@endif
+
+@if ($user->isOperationalManager() && $activeTab === 'users')
+  <!-- MODAL: NONAKTIFKAN / OFFBOARD AKUN -->
+  <div id="modalDeactivateAccount" class="db-modal" role="dialog" aria-modal="true" onclick="if(event.target===this)closeModal('modalDeactivateAccount')">
+    <div class="db-modal__panel" style="max-width:460px;">
+      <div class="db-card__head">
+        <div>
+          <h3 class="db-card__title">Nonaktifkan / Offboard Akun</h3>
+          <div class="db-card__sub" id="deactivateSub">Kunci akses masuk dan pertahankan seluruh arsip riwayat.</div>
+        </div>
+        <button type="button" class="db-icon-btn" onclick="closeModal('modalDeactivateAccount')" aria-label="Tutup">
+          <x-ui.icon name="x" size="16" />
+        </button>
+      </div>
+      <form id="deactivateAccountForm" action="#" method="POST" class="db-card__body" style="display:grid;gap:14px;">
+        @csrf
+        @method('PATCH')
+        <input type="hidden" name="action" value="deactivate">
+        <div class="db-field">
+          <label class="db-label" for="deactivateReasonSelect">Alasan Penonaktifan</label>
+          <select id="deactivateReasonSelect" class="db-select" onchange="document.getElementById('deactivateReasonInput').value = this.value">
+            @foreach (\App\Models\User::DEACTIVATION_REASONS as $rOpt)
+              <option value="{{ $rOpt }}">{{ $rOpt }}</option>
+            @endforeach
+          </select>
+        </div>
+        <div class="db-field">
+          <label class="db-label" for="deactivateReasonInput">Detail Alasan (Tercatat di Audit Log)</label>
+          <input id="deactivateReasonInput" type="text" name="deactivation_reason" required maxlength="255" value="Mutasi / Pindah Satker" class="db-input">
+        </div>
+        <p style="margin:0;font-size:12px;color:var(--u-muted);">Seluruh sesi login aktif pengguna akan diputus seketika. Jika akun ini masih membimbing peserta aktif, alihkan dulu pesertanya di menu Data Mentor.</p>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="button" class="db-btn" onclick="closeModal('modalDeactivateAccount')">Batal</button>
+          <button type="submit" class="db-btn db-btn--danger">Nonaktifkan Akun</button>
+        </div>
+      </form>
+    </div>
+  </div>
+@endif
+
 <script>
+  function toggleStaffDualHatVisibility(role) {
+    const wrap = document.getElementById('addStaffDualHatWrap');
+    const check = document.getElementById('addStaffDualHatCheck');
+    if (!wrap) return;
+    const isKepala = role === 'KEPALA_BPS';
+    wrap.style.display = isKepala ? 'none' : 'grid';
+    if (isKepala && check) check.checked = false;
+  }
+
+  function openChangeRoleModal(data) {
+    const form = document.getElementById('changeRoleForm');
+    const sub = document.getElementById('changeRoleSub');
+    const sel = document.getElementById('changeRoleSelect');
+    if (form && data.url) form.action = data.url;
+    if (sub && data.name) sub.textContent = 'Ubah peran untuk ' + data.name;
+    if (sel && data.role) sel.value = data.role;
+    openModal('modalChangeRole');
+  }
+
+  function openDeactivateModal(data) {
+    const form = document.getElementById('deactivateAccountForm');
+    const sub = document.getElementById('deactivateSub');
+    if (form && data.url) form.action = data.url;
+    if (sub && data.name) sub.textContent = 'Nonaktifkan akun ' + data.name + ' (sesi aktif langsung diputus)';
+    openModal('modalDeactivateAccount');
+  }
+
+  function openMentorDivisionModal(data) {
+    const form = document.getElementById('mentorDivisionForm');
+    const sub = document.getElementById('mentorDivModalSub');
+    const sel = document.getElementById('mentorDivSelect');
+    if (form && data.url) form.action = data.url;
+    if (sub && data.name) sub.textContent = 'Pindahkan divisi penempatan untuk ' + data.name;
+    if (sel) sel.value = data.division_id ? String(data.division_id) : '';
+    openModal('modalMentorDivision');
+  }
+
   function filterLetterInterns(q) {
     const needle = (q || '').trim().toLowerCase();
     document.querySelectorAll('#letterInternList [data-letter-intern]').forEach(function (el) {
@@ -722,14 +1193,59 @@
     openModal('modalAddLetter');
   }
 
+  function updateLogbookDescCounter() {
+    const descEl = document.getElementById('logDescInput');
+    const counterEl = document.getElementById('logDescCounter');
+    if (!descEl || !counterEl) return;
+    const len = descEl.value.trim().length;
+    counterEl.textContent = len + ' / min. 10 karakter';
+    counterEl.style.color = len >= 10 ? 'var(--bps-green)' : 'var(--u-muted)';
+  }
+
+  function clearLogbookNewPhoto() {
+    const input = document.getElementById('logPhotoInput');
+    const wrap = document.getElementById('logPhotoNewPreviewWrap');
+    const img = document.getElementById('logPhotoNewPreviewImg');
+    if (input) input.value = '';
+    if (img && img.dataset.objectUrl) {
+      URL.revokeObjectURL(img.dataset.objectUrl);
+      delete img.dataset.objectUrl;
+      img.src = '';
+    }
+    if (wrap) wrap.style.display = 'none';
+  }
+
+  function previewLogbookPhoto(input) {
+    const file = input && input.files && input.files[0];
+    const wrap = document.getElementById('logPhotoNewPreviewWrap');
+    const img = document.getElementById('logPhotoNewPreviewImg');
+    const nameEl = document.getElementById('logPhotoNewName');
+    if (!file || !file.type.startsWith('image/')) {
+      clearLogbookNewPhoto();
+      return;
+    }
+    if (img && img.dataset.objectUrl) {
+      URL.revokeObjectURL(img.dataset.objectUrl);
+    }
+    const url = URL.createObjectURL(file);
+    if (img) {
+      img.src = url;
+      img.dataset.objectUrl = url;
+    }
+    if (nameEl) nameEl.textContent = file.name;
+    if (wrap) wrap.style.display = 'flex';
+  }
+
   function syncLogbookAttendanceFields() {
     const att = document.getElementById('logAttendanceInput')?.value || 'HADIR';
     const isWorking = att === 'HADIR' || att === 'DINAS_LUAR';
     const timeRow = document.getElementById('logTimeRow');
     const checkIn = document.getElementById('logCheckInInput');
+    const checkOut = document.getElementById('logCheckOutInput');
     const titleLabel = document.getElementById('logTitleLabel');
     const descLabel = document.getElementById('logDescLabel');
-    const outWrap = document.getElementById('logOutputWrap');
+    const outLabel = document.getElementById('logOutputLabel');
+    const outInput = document.getElementById('logOutputInput');
 
     if (timeRow) timeRow.style.display = isWorking ? '' : 'none';
     if (checkIn) {
@@ -737,26 +1253,73 @@
       if (isWorking && !checkIn.value) checkIn.value = '08:00';
       if (!isWorking) checkIn.value = '';
     }
+    if (checkOut) {
+      checkOut.required = isWorking;
+      if (isWorking && !checkOut.value) checkOut.value = '16:00';
+      if (!isWorking) checkOut.value = '';
+    }
     if (titleLabel) titleLabel.textContent = isWorking ? 'Ringkasan Kegiatan Utama' : (att === 'IZIN' ? 'Alasan Izin' : 'Keterangan Sakit');
     if (descLabel) descLabel.textContent = isWorking ? 'Uraian Kegiatan Harian' : 'Penjelasan Singkat';
-    if (outWrap) outWrap.style.display = isWorking ? '' : 'none';
+    if (outLabel) outLabel.textContent = isWorking ? 'Luaran / Hasil Kerja' : 'Tindak Lanjut / Keterangan Pendukung';
+    if (outInput) {
+      outInput.required = true;
+      outInput.placeholder = isWorking
+        ? 'Contoh: 35 dokumen terverifikasi / 1 modul laporan selesai'
+        : 'Contoh: Sudah koordinasi pembimbing & tugas dilanjutkan besok';
+    }
+  }
+
+  function validateLogbookFormSubmit() {
+    const att = document.getElementById('logAttendanceInput')?.value || 'HADIR';
+    const isWorking = att === 'HADIR' || att === 'DINAS_LUAR';
+    if (isWorking) {
+      const checkIn = document.getElementById('logCheckInInput');
+      const checkOut = document.getElementById('logCheckOutInput');
+      if (checkIn && checkOut && checkIn.value && checkOut.value && checkOut.value <= checkIn.value) {
+        checkOut.focus();
+        checkOut.setCustomValidity('Jam pulang harus lebih akhir daripada jam masuk.');
+        checkOut.reportValidity();
+        checkOut.setCustomValidity('');
+        return false;
+      }
+    }
+    return true;
   }
 
   function openLogbookFormModal(data) {
     const form = document.getElementById('logbookForm');
     if (!form) return;
     const isEdit = Boolean(data && data.id);
+    const isRevision = Boolean(isEdit && data.is_revision);
     const methodEl = document.getElementById('logbookFormMethod');
     const dateEl = document.getElementById('logDateInput');
 
     form.action = isEdit ? data.update_url : @json(route('dashboard.logbooks.store'));
     methodEl.disabled = !isEdit;
 
-    document.getElementById('logbookModalTitle').textContent = isEdit ? 'Edit Absen & Logbook' : 'Catat Absen & Logbook Harian';
-    document.getElementById('logbookModalSub').textContent = isEdit
-      ? 'Perbarui catatan tanggal ' + (data.log_date_label || '') + '. Perubahan akan diajukan ulang ke pembimbing.'
-      : 'Isi kehadiran dan uraian pekerjaan Anda agar terekap di laporan PDF bulanan.';
-    document.getElementById('logbookSubmitBtn').textContent = isEdit ? 'Simpan Perubahan' : 'Simpan Absen & Logbook';
+    document.getElementById('logbookModalTitle').textContent = isRevision
+      ? 'Revisi Absen & Logbook'
+      : (isEdit ? 'Edit Absen & Logbook' : 'Catat Absen & Logbook Harian');
+    document.getElementById('logbookModalSub').textContent = isRevision
+      ? 'Perbaiki catatan tanggal ' + (data.log_date_label || '') + ' sesuai masukan pembimbing lalu kirim ulang.'
+      : (isEdit
+          ? 'Perbarui catatan tanggal ' + (data.log_date_label || '') + '. Perubahan akan diajukan ulang ke pembimbing.'
+          : 'Semua kolom isian wajib dilengkapi. Foto dokumentasi bersifat opsional.');
+    document.getElementById('logbookSubmitBtn').textContent = isRevision
+      ? 'Kirim Ulang Revisi'
+      : (isEdit ? 'Simpan Perubahan' : 'Simpan Absen & Logbook');
+
+    const revBanner = document.getElementById('logFormRevisionBanner');
+    const revNote = document.getElementById('logFormRevisionNote');
+    if (revBanner && revNote) {
+      if (isRevision && data.mentor_note) {
+        revNote.textContent = data.mentor_note;
+        revBanner.style.display = 'grid';
+      } else {
+        revBanner.style.display = 'none';
+        revNote.textContent = '';
+      }
+    }
 
     if (dateEl) {
       dateEl.value = isEdit ? (data.log_date || '') : @json(now()->toDateString());
@@ -769,8 +1332,200 @@
     document.getElementById('logDescInput').value = isEdit ? (data.activity_description || '') : '';
     document.getElementById('logOutputInput').value = isEdit ? (data.output_result || '') : '';
 
+    clearLogbookNewPhoto();
+    const existingWrap = document.getElementById('logPhotoExistingWrap');
+    const existingImg = document.getElementById('logPhotoExistingImg');
+    const removeCb = document.getElementById('logRemovePhoto');
+    if (existingWrap && existingImg && removeCb) {
+      removeCb.checked = false;
+      if (isEdit && data.photo_url) {
+        existingImg.src = data.photo_url;
+        existingWrap.style.display = 'flex';
+      } else {
+        existingImg.src = '';
+        existingWrap.style.display = 'none';
+      }
+    }
+
     syncLogbookAttendanceFields();
+    updateLogbookDescCounter();
     openModal('modalLogbookForm');
+  }
+
+  function openLogbookDetailModal(data) {
+    if (!data) return;
+    const attChip = document.getElementById('logDetAttendance');
+    if (attChip) {
+      attChip.className = 'ui-chip ' + (data.attendance_tone || '');
+      attChip.innerHTML = '<span class="ui-dot"></span>' + (data.attendance_label || '-');
+    }
+    const appChip = document.getElementById('logDetApproval');
+    if (appChip) {
+      appChip.className = 'ui-chip ' + (data.approval_tone || '');
+      appChip.innerHTML = '<span class="ui-dot"></span>' + (data.approval_label || '-');
+    }
+
+    document.getElementById('logDetTitle').textContent = data.activity_title || 'Detail Logbook';
+    document.getElementById('logDetMeta').textContent = (data.log_date_label || '-')
+      + (data.work_duration ? ' · Durasi ' + data.work_duration : '');
+
+    document.getElementById('logDetDate').textContent = data.log_date_label || '-';
+    const timeStr = data.check_in_time
+      ? (data.check_in_time + (data.check_out_time ? ' – ' + data.check_out_time : '') + (data.work_duration ? ' (' + data.work_duration + ')' : ''))
+      : 'Tidak ada jam kerja (' + (data.attendance_label || '-') + ')';
+    document.getElementById('logDetTime').textContent = timeStr;
+    document.getElementById('logDetUpdated').textContent = data.updated_at_label || data.created_at_label || '-';
+
+    const internWrap = document.getElementById('logDetInternWrap');
+    const internEl = document.getElementById('logDetIntern');
+    if (internWrap && internEl) {
+      if (!@json($user->isIntern()) && data.intern_name) {
+        internWrap.style.display = '';
+        internEl.textContent = data.intern_name + (data.division ? ' (Fungsi ' + data.division + ')' : '');
+      } else {
+        internWrap.style.display = 'none';
+      }
+    }
+
+    document.getElementById('logDetDesc').textContent = data.activity_description || '-';
+    const outWrap = document.getElementById('logDetOutputWrap');
+    const outEl = document.getElementById('logDetOutput');
+    if (outWrap && outEl) {
+      if (data.output_result) {
+        outWrap.style.display = '';
+        outEl.textContent = data.output_result;
+      } else {
+        outWrap.style.display = 'none';
+      }
+    }
+
+    const photoWrap = document.getElementById('logDetPhotoWrap');
+    const photoImg = document.getElementById('logDetPhotoImg');
+    if (photoWrap && photoImg) {
+      if (data.photo_url) {
+        photoImg.src = data.photo_url;
+        photoWrap.style.display = '';
+      } else {
+        photoImg.src = '';
+        photoWrap.style.display = 'none';
+      }
+    }
+
+    const revBox = document.getElementById('logDetReviewBox');
+    const revHead = document.getElementById('logDetReviewHead');
+    const revNote = document.getElementById('logDetReviewNote');
+    if (revBox && revHead && revNote) {
+      if (data.mentor_note) {
+        revBox.style.display = '';
+        revBox.className = data.is_revision ? 'db-log-rev-box' : '';
+        if (!data.is_revision) {
+          revBox.style.cssText = 'padding:12px 14px;border-radius:10px;border:1px solid var(--u-line);background:var(--u-fill);font-size:13px;line-height:1.55;';
+        } else {
+          revBox.style.cssText = '';
+        }
+        const prefix = data.is_revision
+          ? 'Catatan Revisi Pembimbing'
+          : (data.approval_status === 'PENDING' ? 'Catatan Pembimbing Sebelumnya' : 'Catatan Pembimbing');
+        revHead.textContent = prefix + (data.reviewer_name ? ' (' + data.reviewer_name + ')' : '');
+        revHead.className = data.is_revision ? 'db-log-rev-box__title' : '';
+        revNote.textContent = data.mentor_note;
+      } else {
+        revBox.style.display = 'none';
+      }
+    }
+
+    const footEl = document.getElementById('logDetReviewerFoot');
+    if (footEl) {
+      if (data.reviewed_at_label) {
+        footEl.textContent = 'Ditinjau ' + (data.reviewer_name ? 'oleh ' + data.reviewer_name + ' · ' : '') + data.reviewed_at_label;
+      } else {
+        footEl.textContent = 'Belum diverifikasi pembimbing';
+      }
+    }
+
+    const editBtn = document.getElementById('logDetEditBtn');
+    if (editBtn) {
+      if (data.can_edit && document.getElementById('modalLogbookForm')) {
+        editBtn.style.display = '';
+        editBtn.className = 'db-btn db-btn--sm ' + (data.is_revision ? 'db-btn--danger' : 'db-btn--primary');
+        editBtn.textContent = data.is_revision ? 'Kerjakan Revisi' : 'Edit Logbook';
+        editBtn.onclick = function () {
+          closeModal('modalLogbookDetail');
+          openLogbookFormModal(data);
+        };
+      } else {
+        editBtn.style.display = 'none';
+      }
+    }
+
+    const reviewBtn = document.getElementById('logDetReviewBtn');
+    if (reviewBtn) {
+      if (data.can_review && document.getElementById('modalLogbookReview')) {
+        reviewBtn.style.display = '';
+        reviewBtn.onclick = function () {
+          closeModal('modalLogbookDetail');
+          openLogbookReviewModal(data);
+        };
+      } else {
+        reviewBtn.style.display = 'none';
+      }
+    }
+
+    openModal('modalLogbookDetail');
+  }
+
+  function selectLogbookExportMonth(monthVal) {
+    if (!monthVal) return;
+    const input = document.getElementById('logExportMonthInput');
+    if (input) input.value = monthVal;
+    document.querySelectorAll('#logExportMonthList [data-export-month]').forEach(function (btn) {
+      btn.classList.toggle('is-selected', btn.getAttribute('data-export-month') === monthVal);
+    });
+  }
+
+  function openLogbookExportModal() {
+    const activeMonth = document.getElementById('logbookMonthPicker')?.value || @json($logbookMonth ?? now()->format('Y-m'));
+    selectLogbookExportMonth(activeMonth);
+    const internFilter = document.getElementById('logbookInternFilter');
+    const internSelect = document.getElementById('logExportInternSelect');
+    if (internSelect && internFilter && internFilter.value) {
+      internSelect.value = internFilter.value;
+    }
+    openModal('modalLogbookExport');
+  }
+
+  function triggerLogbookPdfExport(isPreview) {
+    const monthVal = document.getElementById('logExportMonthInput')?.value || '';
+    if (!/^\d{4}-\d{2}$/.test(monthVal)) {
+      if (typeof showToast === 'function') showToast('Pilih bulan logbook terlebih dahulu.', 'warn');
+      return;
+    }
+
+    const url = new URL(@json(route('dashboard.logbooks.pdf')), window.location.origin);
+    url.searchParams.set('month', monthVal);
+
+    const internSelect = document.getElementById('logExportInternSelect');
+    if (internSelect) {
+      if (!internSelect.value) {
+        internSelect.focus();
+        if (typeof showToast === 'function') showToast('Pilih peserta terlebih dahulu untuk mengunduh rekap PDF.', 'warn');
+        return;
+      }
+      url.searchParams.set('intern_id', internSelect.value);
+    }
+
+    const downloadUrl = url.toString();
+    closeModal('modalLogbookExport');
+
+    if (isPreview && typeof openPdfPreview === 'function') {
+      url.searchParams.set('inline', '1');
+      const selectedBtn = document.querySelector('#logExportMonthList [data-export-month="' + monthVal + '"]');
+      const monthLabel = selectedBtn?.getAttribute('data-export-label') || monthVal;
+      openPdfPreview(url.toString(), 'Rekap Logbook — ' + monthLabel, downloadUrl);
+      return;
+    }
+
+    window.location.href = downloadUrl;
   }
 
   function openLogbookReviewModal(data) {
@@ -778,7 +1533,9 @@
     if (!form || !data) return;
     form.action = data.review_url;
     document.getElementById('logRevTitle').textContent = 'Verifikasi Logbook — ' + (data.intern_name || '');
-    document.getElementById('logRevMeta').textContent = (data.log_date_label || '') + ' · ' + (data.attendance_label || '');
+    document.getElementById('logRevMeta').textContent = (data.log_date_label || '')
+      + ' · ' + (data.attendance_label || '')
+      + (data.check_in_time ? ' (' + data.check_in_time + (data.check_out_time ? '–' + data.check_out_time : '') + ')' : '');
     document.getElementById('logRevActivityTitle').textContent = data.activity_title || '-';
     document.getElementById('logRevActivityDesc').textContent = data.activity_description || '-';
     const outEl = document.getElementById('logRevOutput');
@@ -788,6 +1545,17 @@
         outEl.textContent = 'Luaran: ' + data.output_result;
       } else {
         outEl.style.display = 'none';
+      }
+    }
+    const revPhotoWrap = document.getElementById('logRevPhotoWrap');
+    const revPhotoImg = document.getElementById('logRevPhotoImg');
+    if (revPhotoWrap && revPhotoImg) {
+      if (data.photo_url) {
+        revPhotoImg.src = data.photo_url;
+        revPhotoWrap.style.display = '';
+      } else {
+        revPhotoImg.src = '';
+        revPhotoWrap.style.display = 'none';
       }
     }
     document.getElementById('logRevNoteInput').value = data.mentor_note || '';

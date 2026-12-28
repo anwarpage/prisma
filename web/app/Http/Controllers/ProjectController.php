@@ -19,7 +19,7 @@ class ProjectController extends Controller
     {
         /** @var User $user */
         $user = Auth::user();
-        abort_unless($user->isSuperAdmin() || $user->isIntern(), 403, 'Hanya peserta aktif atau Super Admin yang dapat menambahkan proyek.');
+        abort_unless($user->isOperationalManager() || $user->isIntern(), 403, 'Hanya peserta aktif atau pengelola magang yang dapat menambahkan proyek.');
 
         if ($user->isIntern()) {
             $intern = $user->internProfile;
@@ -27,9 +27,9 @@ class ProjectController extends Controller
             abort_unless($intern->status === 'ACTIVE' && ! $intern->is_locked, 403, 'Proyek hanya bisa ditambahkan selama magang aktif.');
         }
 
-        $data = $this->validateProject($request, requireInternId: $user->isSuperAdmin());
+        $data = $this->validateProject($request, requireInternId: $user->isOperationalManager());
 
-        if ($user->isSuperAdmin()) {
+        if ($user->isOperationalManager()) {
             $intern = InternProfile::findOrFail($data['intern_id']);
             if (! $intern->has_project) {
                 $intern->update(['has_project' => true]);
@@ -54,14 +54,14 @@ class ProjectController extends Controller
 
         $project->recordHistory(
             'CREATED',
-            'Proyek "' . $project->title . '" diajukan',
-            'Kategori: ' . $project->category_label,
+            'Proyek "'.$project->title.'" diajukan',
+            'Kategori: '.$project->category_label,
         );
 
         ActivityLogger::record(
             category: 'PROJECT',
             action: 'project_created',
-            title: ($intern->user?->name ?? 'Peserta') . ' mengajukan proyek "' . $project->title . '"',
+            title: ($intern->user?->name ?? 'Peserta').' mengajukan proyek "'.$project->title.'"',
             description: $project->category_label,
             internId: $intern->id,
             mentorId: $intern->mentor_id,
@@ -70,7 +70,7 @@ class ProjectController extends Controller
         );
 
         return redirect()->route('dashboard', ['tab' => 'projects'])
-            ->with('status', 'Proyek "' . $data['title'] . '" berhasil ditambahkan dan menunggu review pembimbing.');
+            ->with('status', 'Proyek "'.$data['title'].'" berhasil ditambahkan dan menunggu review pembimbing.');
     }
 
     public function update(Request $request, InternProject $project): RedirectResponse
@@ -119,13 +119,13 @@ class ProjectController extends Controller
             'UPDATED',
             $user->isIntern()
                 ? 'Proyek diperbarui & diajukan ulang untuk review'
-                : 'Detail proyek diperbarui oleh ' . $user->name,
+                : 'Detail proyek diperbarui oleh '.$user->name,
         );
 
         ActivityLogger::record(
             category: 'PROJECT',
             action: 'project_updated',
-            title: 'Proyek "' . $project->title . '" diperbarui oleh ' . $user->name,
+            title: 'Proyek "'.$project->title.'" diperbarui oleh '.$user->name,
             internId: $project->intern_id,
             mentorId: $project->intern?->mentor_id,
             targetTab: 'projects',
@@ -133,8 +133,8 @@ class ProjectController extends Controller
         );
 
         $msg = $user->isIntern()
-            ? 'Proyek "' . $project->title . '" diperbarui dan diajukan ulang ke pembimbing.'
-            : 'Proyek "' . $project->title . '" berhasil diperbarui.';
+            ? 'Proyek "'.$project->title.'" diperbarui dan diajukan ulang ke pembimbing.'
+            : 'Proyek "'.$project->title.'" berhasil diperbarui.';
 
         return redirect()->route('dashboard', ['tab' => 'projects'])->with('status', $msg);
     }
@@ -158,7 +158,7 @@ class ProjectController extends Controller
         ActivityLogger::record(
             category: 'PROJECT',
             action: 'project_deleted',
-            title: 'Proyek "' . $title . '" dihapus oleh ' . $user->name,
+            title: 'Proyek "'.$title.'" dihapus oleh '.$user->name,
             internId: $internId,
             mentorId: $mentorId,
             targetTab: 'projects',
@@ -166,7 +166,7 @@ class ProjectController extends Controller
         );
 
         return redirect()->route('dashboard', ['tab' => 'projects'])
-            ->with('status', 'Proyek "' . $title . '" berhasil dihapus.');
+            ->with('status', 'Proyek "'.$title.'" berhasil dihapus.');
     }
 
     public function review(Request $request, InternProject $project): RedirectResponse
@@ -174,7 +174,7 @@ class ProjectController extends Controller
         /** @var User $user */
         $user = Auth::user();
         abort_unless(
-            $user->isMentor() && $user->mentorProfile && $project->intern?->mentor_id === $user->mentorProfile->id,
+            $user->supervisesIntern($project->intern),
             403,
             'Hanya pembimbing peserta ini yang berwenang menyetujui atau meminta revisi proyek.'
         );
@@ -211,14 +211,14 @@ class ProjectController extends Controller
 
         $project->recordHistory(
             $eventType,
-            'Proyek ' . $label . ' oleh ' . $user->name,
+            'Proyek '.$label.' oleh '.$user->name,
             $data['reviewer_note'] ?? null,
         );
 
         ActivityLogger::record(
             category: 'PROJECT',
-            action: 'project_reviewed_' . strtolower($data['status']),
-            title: 'Proyek "' . $project->title . '" (' . ($project->intern?->user?->name ?? 'peserta') . ') ' . $label,
+            action: 'project_reviewed_'.strtolower($data['status']),
+            title: 'Proyek "'.$project->title.'" ('.($project->intern?->user?->name ?? 'peserta').') '.$label,
             description: $data['reviewer_note'] ?? null,
             internId: $project->intern_id,
             mentorId: $user->mentorProfile->id,
@@ -227,7 +227,7 @@ class ProjectController extends Controller
         );
 
         return redirect()->route('dashboard', ['tab' => 'projects'])
-            ->with('status', 'Proyek "' . $project->title . '" ' . $label . '.');
+            ->with('status', 'Proyek "'.$project->title.'" '.$label.'.');
     }
 
     public function storeMilestone(Request $request, InternProject $project): RedirectResponse
@@ -264,22 +264,22 @@ class ProjectController extends Controller
 
         $project->recordHistory(
             'MILESTONE_ADDED',
-            'Milestone ditambahkan: ' . $milestone->title,
-            $milestone->target_date ? 'Target: ' . $milestone->target_date->format('d M Y') : null,
+            'Milestone ditambahkan: '.$milestone->title,
+            $milestone->target_date ? 'Target: '.$milestone->target_date->format('d M Y') : null,
         );
 
         ActivityLogger::record(
             category: 'MILESTONE',
             action: 'milestone_added',
-            title: 'Milestone "' . $milestone->title . '" ditambahkan pada proyek "' . $project->title . '"',
-            description: $milestone->target_date ? 'Target selesai: ' . $milestone->target_date->format('d M Y') : null,
+            title: 'Milestone "'.$milestone->title.'" ditambahkan pada proyek "'.$project->title.'"',
+            description: $milestone->target_date ? 'Target selesai: '.$milestone->target_date->format('d M Y') : null,
             internId: $project->intern_id,
             mentorId: $project->intern?->mentor_id,
             targetTab: 'projects',
             targetUrl: route('dashboard', ['tab' => 'projects', 'q' => $project->title]),
         );
 
-        return $this->redirectAfterMilestone($request, $project, 'Milestone "' . $milestone->title . '" berhasil ditambahkan.');
+        return $this->redirectAfterMilestone($request, $project, 'Milestone "'.$milestone->title.'" berhasil ditambahkan.');
     }
 
     public function updateMilestone(Request $request, InternProject $project, ProjectMilestone $milestone): RedirectResponse
@@ -324,14 +324,14 @@ class ProjectController extends Controller
         $becameDone = $oldStatus !== 'DONE' && $newStatus === 'DONE';
         $project->recordHistory(
             $becameDone ? 'MILESTONE_COMPLETED' : 'MILESTONE_UPDATED',
-            ($becameDone ? 'Milestone selesai: ' : 'Milestone diperbarui: ') . $milestone->title . ' (' . $milestone->status_label . ' · ' . $milestone->progress_percent . '%)',
+            ($becameDone ? 'Milestone selesai: ' : 'Milestone diperbarui: ').$milestone->title.' ('.$milestone->status_label.' · '.$milestone->progress_percent.'%)',
             ! empty($data['note']) ? trim($data['note']) : null,
         );
 
         ActivityLogger::record(
             category: 'MILESTONE',
             action: $becameDone ? 'milestone_completed' : 'milestone_updated',
-            title: ($becameDone ? 'Milestone selesai: "' : 'Progres milestone "') . $milestone->title . '" (' . $milestone->progress_percent . '%) — ' . $project->title,
+            title: ($becameDone ? 'Milestone selesai: "' : 'Progres milestone "').$milestone->title.'" ('.$milestone->progress_percent.'%) — '.$project->title,
             description: ! empty($data['note']) ? trim($data['note']) : null,
             internId: $project->intern_id,
             mentorId: $project->intern?->mentor_id,
@@ -339,7 +339,7 @@ class ProjectController extends Controller
             targetUrl: route('dashboard', ['tab' => 'projects', 'q' => $project->title]),
         );
 
-        return $this->redirectAfterMilestone($request, $project, 'Milestone "' . $milestone->title . '" diperbarui (' . $milestone->status_label . ').');
+        return $this->redirectAfterMilestone($request, $project, 'Milestone "'.$milestone->title.'" diperbarui ('.$milestone->status_label.').');
     }
 
     public function destroyMilestone(Request $request, InternProject $project, ProjectMilestone $milestone): RedirectResponse
@@ -354,20 +354,20 @@ class ProjectController extends Controller
 
         $project->recordHistory(
             'MILESTONE_DELETED',
-            'Milestone dihapus: ' . $title,
+            'Milestone dihapus: '.$title,
         );
 
         ActivityLogger::record(
             category: 'MILESTONE',
             action: 'milestone_deleted',
-            title: 'Milestone "' . $title . '" dihapus dari proyek "' . $project->title . '"',
+            title: 'Milestone "'.$title.'" dihapus dari proyek "'.$project->title.'"',
             internId: $project->intern_id,
             mentorId: $project->intern?->mentor_id,
             targetTab: 'projects',
             targetUrl: route('dashboard', ['tab' => 'projects', 'q' => $project->title]),
         );
 
-        return $this->redirectAfterMilestone($request, $project, 'Milestone "' . $title . '" berhasil dihapus.');
+        return $this->redirectAfterMilestone($request, $project, 'Milestone "'.$title.'" berhasil dihapus.');
     }
 
     private function redirectAfterMilestone(Request $request, InternProject $project, string $status): RedirectResponse
@@ -383,11 +383,11 @@ class ProjectController extends Controller
 
     private function authorizeMilestoneManage(User $user, InternProject $project): void
     {
-        if ($user->isSuperAdmin()) {
+        if ($user->isOperationalManager()) {
             return;
         }
 
-        if ($user->isMentor() && $user->mentorProfile && $project->intern?->mentor_id === $user->mentorProfile->id) {
+        if ($user->supervisesIntern($project->intern)) {
             return;
         }
 
@@ -396,7 +396,7 @@ class ProjectController extends Controller
 
     private function authorizeManage(User $user, InternProject $project): void
     {
-        if ($user->isSuperAdmin()) {
+        if ($user->isOperationalManager()) {
             return;
         }
 

@@ -30,19 +30,17 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
   <div id="dbNavProgressBar" class="db-nav-progress__bar"></div>
 </div>
 @php
-  $roleLabels = [
-      'SUPER_ADMIN' => 'Super Admin',
-      'MENTOR' => 'Pembimbing BPS',
-      'INTERN' => 'Peserta Magang',
-  ];
-  $roleLabel = $roleLabels[$user->role] ?? $user->role;
+  $roleLabels = \App\Models\User::ROLE_LABELS;
+  $roleLabel = $user->roleLabel();
   $me = ($user->isIntern() && $user->internProfile) ? $user->internProfile : $user;
 
   $brandSub = match (true) {
-      $user->isSuperAdmin() => 'Super Admin · BPS Banjar',
-      $user->isMentor() => 'Fungsi ' . ($user->mentorProfile?->bps_division ?? 'BPS'),
+      $user->isSuperAdmin() => 'Pengelola Sistem · BPS Banjar',
+      $user->isKepalaBps() => 'Kepala BPS · Pemantauan Eksekutif',
+      $user->isAdmin() => 'Admin Administrasi' . ($user->canMentor() ? ' · Pembimbing' : ' · BPS Banjar'),
+      $user->isMentor() => 'Pembimbing · ' . ($user->mentorProfile?->division_name ?? 'BPS'),
       $isLockedIntern => 'Peserta · Mode Arsip',
-      default => $me instanceof \App\Models\InternProfile && $me->mentor?->bps_division ? 'Peserta · Fungsi ' . $me->mentor->bps_division : 'Peserta · BPS Banjar',
+      default => $me instanceof \App\Models\InternProfile && $me->mentor ? 'Peserta · ' . $me->mentor->division_name : 'Peserta · BPS Banjar',
   };
 
   $initials = collect(explode(' ', $user->name))->map(fn ($w) => mb_substr($w, 0, 1))->take(2)->implode('');
@@ -51,7 +49,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
   // Index untuk Global Command Palette (terbatas ketat pada data milik peran yang sedang login)
   $cmdItems = $cmdNavItems;
 
-  if ($user->isSuperAdmin() || $user->isMentor()) {
+  if ($user->isStaff()) {
       foreach ($cmdInterns as $ci) {
           $cmdItems[] = [
               'group' => 'Peserta Magang',
@@ -66,10 +64,10 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
           $cmdItems[] = [
               'group' => 'Pembimbing BPS',
               'title' => $cm->user->name,
-              'meta' => 'Fungsi ' . $cm->bps_division,
+              'meta' => $cm->division_name,
               'tab' => 'mentors',
               'query' => $cm->user->name,
-              'search' => strtolower($cm->user->name . ' ' . $cm->bps_division . ' ' . ($cm->nip ?? '')),
+              'search' => strtolower($cm->user->name . ' ' . $cm->division_name . ' ' . ($cm->nip ?? '')),
           ];
       }
   }
@@ -175,11 +173,29 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
           <x-ui.icon name="menu" size="16" />
         </button>
 
-        <div class="db-top__context" aria-label="Halaman aktif">
-          <span class="db-top__group" id="dbTopGroup">{{ $activeMeta['group'] }}</span>
-          <span class="db-top__sep" aria-hidden="true">/</span>
-          <span class="db-top__title" id="dbTopTitle">{{ $activeMeta['title'] }}</span>
-        </div>
+        <nav class="db-top__context" id="dbTopBreadcrumb" aria-label="Breadcrumb">
+          <ol class="db-top__crumbs" id="dbTopCrumbs">
+            @foreach ($activeMeta['breadcrumbs'] as $crumbIndex => $crumb)
+              @php $isLastCrumb = $crumbIndex === count($activeMeta['breadcrumbs']) - 1; @endphp
+              @if ($crumbIndex > 0)
+                <li class="db-top__sep" aria-hidden="true">/</li>
+              @endif
+              <li class="db-top__crumb {{ $isLastCrumb ? 'db-top__crumb--current' : '' }}"@if ($isLastCrumb) aria-current="page" title="{{ $crumb['label'] }}"@endif>
+                @if (! $isLastCrumb && ! empty($crumb['tab']))
+                  <button
+                    type="button"
+                    class="db-top__link"
+                    onclick="switchTab('{{ $crumb['tab'] }}', '{{ $crumb['label'] }}')"
+                  >{{ $crumb['label'] }}</button>
+                @elseif ($isLastCrumb)
+                  <span class="db-top__title" id="dbTopTitle">{{ $crumb['label'] }}</span>
+                @else
+                  <span class="db-top__group"@if ($crumbIndex === 0) id="dbTopGroup"@endif>{{ $crumb['label'] }}</span>
+                @endif
+              </li>
+            @endforeach
+          </ol>
+        </nav>
       </div>
 
       <!-- Balanced Google-Style Topbar Right (tonal pill search + circular utils + 32px avatar, no divider) -->
@@ -525,9 +541,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
 </div>
 
 <div id="dbTabModals">
-@unless ($isLockedIntern)
   @include('dashboard.partials.modals')
-@endunless
 </div>
 
 @if ($cred = session('credential'))
@@ -1174,7 +1188,51 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     }, 140);
   }
 
-  function setOptimisticShellState(tabId, labelOverride) {
+  function renderTopBreadcrumbs(crumbs) {
+    const listEl = document.getElementById('dbTopCrumbs');
+    if (!listEl || !Array.isArray(crumbs) || !crumbs.length) return;
+    listEl.textContent = '';
+    crumbs.forEach(function (crumb, index) {
+      const isLast = index === crumbs.length - 1;
+      if (index > 0) {
+        const sep = document.createElement('li');
+        sep.className = 'db-top__sep';
+        sep.setAttribute('aria-hidden', 'true');
+        sep.textContent = '/';
+        listEl.appendChild(sep);
+      }
+      const li = document.createElement('li');
+      li.className = 'db-top__crumb' + (isLast ? ' db-top__crumb--current' : '');
+      const label = crumb && crumb.label ? String(crumb.label) : '';
+      if (!isLast && crumb && crumb.tab) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'db-top__link';
+        btn.textContent = label;
+        btn.addEventListener('click', function () {
+          switchTab(String(crumb.tab), label);
+        });
+        li.appendChild(btn);
+      } else if (isLast) {
+        const span = document.createElement('span');
+        span.className = 'db-top__title';
+        span.id = 'dbTopTitle';
+        span.setAttribute('aria-current', 'page');
+        span.title = label;
+        span.textContent = label;
+        li.appendChild(span);
+      } else {
+        const span = document.createElement('span');
+        span.className = 'db-top__group';
+        if (index === 0) span.id = 'dbTopGroup';
+        span.textContent = label;
+        li.appendChild(span);
+      }
+      listEl.appendChild(li);
+    });
+  }
+
+  function setOptimisticShellState(tabId, labelOverride, breadcrumbsOverride) {
     const navMatchTab = internsSubTabs.includes(tabId) ? 'interns' : tabId;
     document.querySelectorAll('[data-nav-id]').forEach(function (btn) {
       const hit = btn.getAttribute('data-nav-id') === navMatchTab;
@@ -1183,6 +1241,16 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
       else btn.removeAttribute('aria-current');
     });
     const meta = tabMetaMap[tabId];
+    let crumbs = Array.isArray(breadcrumbsOverride) && breadcrumbsOverride.length
+      ? breadcrumbsOverride
+      : (meta && Array.isArray(meta.breadcrumbs) ? meta.breadcrumbs.map(function (c) { return Object.assign({}, c); }) : null);
+    if (crumbs && crumbs.length && labelOverride && !breadcrumbsOverride) {
+      crumbs[crumbs.length - 1].label = labelOverride;
+    }
+    if (crumbs && crumbs.length) {
+      renderTopBreadcrumbs(crumbs);
+      return;
+    }
     const groupEl = document.getElementById('dbTopGroup');
     const titleEl = document.getElementById('dbTopTitle');
     if (groupEl && meta && meta.group) groupEl.textContent = meta.group;
@@ -1512,6 +1580,16 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
       const resolvedTab = rootPartial.getAttribute('data-tab') || targetTab;
       const resolvedGroup = rootPartial.getAttribute('data-group') || '';
       const resolvedTitle = rootPartial.getAttribute('data-title') || '';
+      let resolvedBreadcrumbs = null;
+      const rawBreadcrumbs = rootPartial.getAttribute('data-breadcrumbs');
+      if (rawBreadcrumbs) {
+        try {
+          const parsedBreadcrumbs = JSON.parse(rawBreadcrumbs);
+          if (Array.isArray(parsedBreadcrumbs) && parsedBreadcrumbs.length) {
+            resolvedBreadcrumbs = parsedBreadcrumbs;
+          }
+        } catch (e) {}
+      }
       const resolvedPageTitle = rootPartial.getAttribute('data-page-title') || '';
       const resolvedUnreadAttr = rootPartial.getAttribute('data-unread-activities');
       const resolvedUrgentAttr = rootPartial.getAttribute('data-urgent-todos');
@@ -1562,9 +1640,11 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
       modalsContainer.innerHTML = modalsSlot ? modalsSlot.innerHTML : '';
 
       currentTab = resolvedTab;
-      setOptimisticShellState(resolvedTab, resolvedTitle);
-      const groupEl = document.getElementById('dbTopGroup');
-      if (groupEl && resolvedGroup) groupEl.textContent = resolvedGroup;
+      setOptimisticShellState(resolvedTab, resolvedTitle, resolvedBreadcrumbs);
+      if (!resolvedBreadcrumbs) {
+        const groupEl = document.getElementById('dbTopGroup');
+        if (groupEl && resolvedGroup) groupEl.textContent = resolvedGroup;
+      }
       if (resolvedPageTitle) document.title = resolvedPageTitle;
 
       if (!opts.skipPushState && urlKey !== normalizeDashboardUrl(window.location.href)) {
