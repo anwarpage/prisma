@@ -400,6 +400,18 @@ class User extends Authenticatable
         return $this->isDualHatMentor() ? $base.' · Pembimbing' : $base;
     }
 
+    /** Label peran utama yang ringkas tanpa keterangan kurung untuk UI profil & popover. */
+    public function displayRoleName(): string
+    {
+        return match ($this->role) {
+            self::ROLE_SUPER_ADMIN => 'Pengelola Sistem',
+            self::ROLE_KEPALA_BPS => 'Kepala BPS',
+            self::ROLE_ADMIN => 'Admin Administrasi',
+            self::ROLE_MENTOR => 'Pembimbing',
+            default => 'Peserta Magang',
+        };
+    }
+
     public function shortRoleLabel(): string
     {
         return match ($this->role) {

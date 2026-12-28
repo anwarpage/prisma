@@ -6,7 +6,7 @@
 <title>Dashboard — PRISMA BPS Kabupaten Banjar</title>
 <meta name="description" content="Workspace manajemen magang terpadu BPS Kabupaten Banjar.">
 <link rel="icon" href="{{ asset('bps.avif') }}" type="image/avif">
-<meta name="theme-color" content="#f8fafc">
+<meta name="theme-color" content="#f1f3f6">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Public+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
@@ -254,7 +254,7 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
           class="db-acct-btn"
           id="acctMenuBtn"
           onclick="toggleAccountMenu(event)"
-          title="{{ $user->name }} · {{ $roleLabel }}"
+          title="{{ $user->name }}"
           aria-label="Menu akun {{ $user->name }}"
           aria-expanded="false"
           aria-haspopup="menu"
@@ -266,37 +266,32 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
           @endif
         </button>
 
-        <div class="db-acct-menu" id="acctMenu">
-          <div class="db-acct-menu__head" style="display:flex;align-items:center;gap:10px;">
-            @if ($myPhoto)
-              <img class="db-acct-photo" style="width:36px;height:36px;" src="{{ $myPhoto }}" alt="Foto {{ $user->name }}">
-            @else
-              <span class="ui-avatar" style="width:36px;height:36px;font-size:13px;flex-shrink:0;">{{ $initials }}</span>
-            @endif
-            <div style="min-width:0;">
-              <div class="db-acct-menu__name">{{ $user->name }}</div>
-              <div class="db-acct-menu__email">{{ $user->email }} · {{ $roleLabel }}</div>
-            </div>
+        <div class="db-acct-menu" id="acctMenu" role="menu" aria-label="Menu akun">
+          <div class="db-acct-menu__head">
+            <div class="db-acct-menu__name" title="{{ $user->name }}">{{ $user->name }}</div>
+            <div class="db-acct-menu__email" title="{{ $user->email }}">{{ $user->email }}</div>
           </div>
 
-          <button type="button" class="db-acct-menu__item" onclick="switchTab('profile', 'Akun Saya'); closeAccountMenu();">
+          <div class="db-acct-menu__sep" role="separator"></div>
+
+          <button type="button" class="db-acct-menu__item" role="menuitem" onclick="switchTab('profile', 'Akun Saya'); closeAccountMenu();">
             <x-ui.icon name="circle-user" size="16" />
             <span>Akun Saya</span>
           </button>
 
-          <button type="button" class="db-acct-menu__item" onclick="switchTab('settings', 'Pengaturan'); closeAccountMenu();">
+          <button type="button" class="db-acct-menu__item" role="menuitem" onclick="switchTab('settings', 'Pengaturan'); closeAccountMenu();">
             <x-ui.icon name="settings" size="16" />
             <span>Pengaturan</span>
           </button>
 
-          <a href="{{ route('landing') }}" class="db-acct-menu__item">
+          <a href="{{ route('landing') }}" class="db-acct-menu__item" role="menuitem">
             <x-ui.icon name="house" size="16" />
             <span>Halaman Beranda</span>
           </a>
 
-          <div style="border-top:1px solid var(--u-line);margin:4px 0;"></div>
+          <div class="db-acct-menu__sep" role="separator"></div>
 
-          <button type="button" class="db-acct-menu__item db-acct-menu__item--danger" onclick="openLogoutModal()">
+          <button type="button" class="db-acct-menu__item db-acct-menu__item--danger" role="menuitem" onclick="openLogoutModal()">
             <x-ui.icon name="log-out" size="16" />
             <span>Keluar</span>
           </button>
@@ -487,13 +482,13 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
       @csrf
       <div class="db-logout-account">
         @if ($myPhoto)
-          <img class="db-acct-photo" style="width:38px;height:38px;" src="{{ $myPhoto }}" alt="{{ $user->name }}">
+          <img class="db-logout-account__avatar" src="{{ $myPhoto }}" alt="{{ $user->name }}">
         @else
-          <span class="ui-avatar" style="width:38px;height:38px;font-size:13px;flex-shrink:0;">{{ $initials }}</span>
+          <span class="ui-avatar db-logout-account__avatar--fallback">{{ $initials }}</span>
         @endif
-        <div style="min-width:0;">
-          <div class="db-logout-account__name">{{ $user->name }}</div>
-          <div class="db-logout-account__meta">{{ $user->email }} · {{ $roleLabel }}</div>
+        <div style="min-width:0;flex:1;">
+          <div class="db-logout-account__name" title="{{ $user->name }}">{{ $user->name }}</div>
+          <div class="db-logout-account__meta" title="{{ $user->email }}">{{ $user->email }}</div>
         </div>
       </div>
       <p style="margin:0;font-size:13.5px;line-height:1.55;color:var(--u-muted);">

@@ -1,8 +1,9 @@
 /* PRISMA Dashboard — Modern Government Enterprise (docs/brand_guidelines.md)
    BPS Kabupaten Banjar: Statistical Blue (#005596), Navy (#003366), Sky (#0093DD),
-   Growth Green (#6CBE45), Energy Orange (#F7941E) on Clean Slate (#F8FAFC) canvas. */
+   Growth Green (#6CBE45), Energy Orange (#F7941E) on Neutral Soft Canvas (#F1F3F6). */
 
-:root {
+:root,
+body.ui {
   /* 2.1 Brand Colors (Identitas Resmi BPS) */
   --bps-blue: #005596;
   --bps-navy: #003366;
@@ -10,15 +11,15 @@
   --bps-green: #6cbe45;
   --bps-orange: #f7941e;
 
-  /* 2.2 Neutral & Surface Colors (Clean Slate canvas + Crisp White Rail & Cards — selaras Beranda & Login) */
-  --p-bg: #f8fafc;
+  /* 2.2 Neutral & Surface Colors (Neutral Soft Canvas + Crisp White Cards, Tables & Rail) */
+  --p-bg: #f1f3f6;
   --p-rail: #ffffff;
   --p-surface: #ffffff;
   --p-ink: #0f172a;
   --p-heading: #003366;
   --p-body: #334155;
-  --p-muted: #64748b;
-  --p-faint: #94a3b8;
+  --p-muted: #526071;
+  --p-faint: #6b7280;
   --p-accent: #005596;
   --p-accent-ink: #ffffff;
   --p-action: #005596;
@@ -31,14 +32,17 @@
   --display-weight: 600;
   --display-tracking: -0.028em;
 
+  /* Kunci token permukaan internal pada body.ui agar tidak ditimpa base.css dan tidak ikut gelap dari --p-bg */
+  --u-bg: #ffffff;
+  --u-surface: #f8f9fb;
   --u-ink: var(--p-ink);
   --u-muted: var(--p-muted);
   --u-faint: var(--p-faint);
-  --u-line: #e2e8f0;
-  --u-line-2: #cbd5e1;
-  --u-line-soft: #f1f5f9;
-  --u-fill: #f8fafc;
-  --u-fill-2: #eef2f6;
+  --u-line: #e2e6ec;
+  --u-line-2: #cbd3df;
+  --u-line-soft: #eef1f5;
+  --u-fill: #f8f9fb;
+  --u-fill-2: #eef1f5;
 
   /* 2.3 Semantic / Status Colors + Brand Tints (WCAG AA contrast on light surface) */
   --db-ok: #16a34a;
@@ -63,12 +67,13 @@
   --db-sky-bg: rgb(0 147 221 / 0.1);
   --db-sky-line: rgb(0 147 221 / 0.26);
 
-  --db-card-shadow: 0 1px 2px rgb(15 23 42 / 0.03);
+  --db-card-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
   --db-popover-shadow: 0 12px 32px -8px rgb(15 23 42 / 0.14), 0 2px 6px rgb(15 23 42 / 0.05);
   --db-zoom: 1;
 }
 
-:root[data-theme="dark"] {
+:root[data-theme="dark"],
+:root[data-theme="dark"] body.ui {
   color-scheme: dark;
   --p-bg: #070d18;
   --p-rail: #0c1424;
@@ -83,6 +88,8 @@
   --p-action: #38a3f1;
   --p-action-ink: #061322;
 
+  --u-bg: var(--p-surface);
+  --u-surface: #15223a;
   --u-ink: var(--p-ink);
   --u-muted: var(--p-muted);
   --u-faint: var(--p-faint);
@@ -698,10 +705,10 @@ body.is-collapsed .db-nav-item { justify-content: center; padding: 0; width: 40p
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  width: 260px;
+  width: min(252px, calc(100vw - 24px));
   background: var(--p-surface);
   border: 1px solid var(--u-line);
-  border-radius: 10px;
+  border-radius: 11px;
   box-shadow: var(--db-popover-shadow);
   padding: 5px;
   opacity: 0;
@@ -713,29 +720,97 @@ body.is-collapsed .db-nav-item { justify-content: center; padding: 0; width: 40p
   z-index: 50;
 }
 .db-acct-menu.is-open { opacity: 1; visibility: visible; pointer-events: auto; transform: translateY(0); }
-.db-acct-menu__head { padding: 8px 10px; border-bottom: 1px solid var(--u-line); margin-bottom: 4px; }
-.db-acct-menu__name { font-size: 13px; font-weight: 600; color: var(--u-ink); }
-.db-acct-menu__email { font-size: 11.5px; color: var(--u-muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; }
+.db-acct-menu__head {
+  padding: 9px 10px 10px;
+  display: grid;
+  gap: 2px;
+}
+.db-acct-menu__name {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--p-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.db-acct-menu__email {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--u-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.db-acct-menu__sep {
+  height: 1px;
+  background: var(--u-line-soft);
+  margin: 4px 5px;
+}
 .db-acct-menu__item {
   width: 100%;
-  height: 33px;
+  height: 34px;
   padding: 0 10px;
-  border-radius: 6px;
+  border-radius: 7px;
   border: 0;
   background: transparent;
   color: var(--u-ink);
   font: 500 13px/1 var(--font-text);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   text-align: left;
   text-decoration: none;
   cursor: pointer;
+  transition: background-color 120ms var(--ease), color 120ms var(--ease);
 }
+.db-acct-menu__item svg { color: var(--u-muted); transition: color 120ms var(--ease); }
 .db-acct-menu__item:hover { background: var(--u-fill); }
+.db-acct-menu__item:hover svg { color: var(--u-ink); }
 .db-acct-menu__item--danger { color: var(--db-danger); }
+.db-acct-menu__item--danger svg { color: var(--db-danger); }
 .db-acct-menu__item--danger:hover { background: var(--db-danger-bg); }
+.db-acct-menu__item--danger:hover svg { color: var(--db-danger); }
 .db-acct-photo { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; }
+
+/* Structured quiet role tags (Header Akun Saya) */
+.db-role-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.db-role-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  letter-spacing: -0.005em;
+}
+.db-role-tag--primary {
+  background: color-mix(in oklab, var(--p-accent) 9%, var(--p-surface));
+  color: var(--p-accent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--p-accent) 20%, transparent);
+}
+.db-role-tag--mentor {
+  background: var(--db-green-bg);
+  color: var(--db-green-ink);
+  box-shadow: inset 0 0 0 1px var(--db-green-line);
+}
+.db-role-tags--md .db-role-tag {
+  height: 25px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+:root[data-theme="dark"] .db-role-tag--primary {
+  background: color-mix(in oklab, var(--p-accent) 14%, var(--p-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--p-accent) 28%, transparent);
+}
 
 /* Global Command Palette Modal */
 .db-cmd-modal {
@@ -3074,6 +3149,20 @@ html[data-theme="dark"] .db-info-tip::after { background: #1e293b; border: 1px s
   border-radius: 10px;
   background: var(--u-fill);
   border: 1px solid var(--u-line-soft);
+}
+.db-logout-account__avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid var(--u-line);
+}
+.db-logout-account__avatar--fallback {
+  width: 38px;
+  height: 38px;
+  font-size: 13px;
+  flex-shrink: 0;
 }
 .db-logout-account__name {
   font-size: 13.5px;

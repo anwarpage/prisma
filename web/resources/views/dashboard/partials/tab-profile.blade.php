@@ -43,7 +43,7 @@
         @endif
       </div>
     </div>
-    <span class="ui-chip ui-chip--sky">{{ $roleLabel }}</span>
+    <x-db.role-tags :user="$user" size="md" />
   </div>
 
   <!-- Profile Hero Summary Card -->
