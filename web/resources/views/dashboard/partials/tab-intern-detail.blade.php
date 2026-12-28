@@ -245,45 +245,194 @@
       </div>
 
       <div style="display:grid;gap:16px;">
-        <!-- Dokumen Arsip -->
+        <!-- Dokumen Peserta -->
+        @php
+          $hasUnifiedCvDoc = $di->cv_file_path && $di->letters->contains(
+              fn ($l) => $l->type === 'CV_RESUME' && $l->file_path === $di->cv_file_path
+          );
+          $internDocPreset = [
+              'intern_id' => (int) $di->id,
+              'intern_name' => (string) $di->user->name,
+              'institution_id' => $di->institution_id ? (int) $di->institution_id : null,
+              'redirect_to' => 'intern-detail',
+              'redirect_intern_id' => (int) $di->id,
+          ];
+        @endphp
         <div class="db-card">
           <div class="db-card__head">
             <div>
-              <h2 class="db-card__title">Berkas &amp; Arsip Surat</h2>
-              <div class="db-card__sub">CV dan surat terkait periode magang ini</div>
+              <h2 class="db-card__title">Dokumen Peserta</h2>
+              <div class="db-card__sub">Surat resmi, CV, dan berkas terkait periode magang ini</div>
             </div>
-          </div>
-          <div class="db-card__body" style="display:flex;flex-wrap:wrap;gap:8px;">
-            @if ($di->cv_file_path)
-              <button
-                type="button"
-                onclick="openPdfPreview('{{ route('dashboard.archives.preview', ['type' => 'cv', 'id' => $di->id]) }}', 'CV — {{ addslashes($di->user->name) }}', '{{ route('dashboard.archives.download', ['type' => 'cv', 'id' => $di->id]) }}')"
-                class="db-btn db-btn--sm"
-              >
-                <x-ui.icon name="file-pdf-box" size="16" style="color:#dc2626;" />
-                <span>Preview CV PDF</span>
+            @if (! empty($canUploadDocumentForIntern))
+              <button type="button" class="db-btn db-btn--sm" onclick="openLetterFormModal(null, {{ Js::from($internDocPreset) }})">
+                <x-ui.icon name="plus" size="14" />
+                <span>Tambah Dokumen</span>
               </button>
             @endif
-            @foreach ($di->letters as $l)
-              @php $lLabel = \App\Models\InternshipLetter::TYPES[$l->type] ?? 'Surat'; @endphp
-              @if ($l->hasLocalFile())
-                <button
-                  type="button"
-                  onclick="openPdfPreview('{{ route('dashboard.archives.preview', ['type' => 'letter', 'id' => $l->id]) }}', '{{ $lLabel }} — {{ addslashes($di->user->name) }}', '{{ route('dashboard.archives.download', ['type' => 'letter', 'id' => $l->id]) }}')"
-                  class="db-btn db-btn--sm"
-                >
-                  <x-ui.icon name="file-pdf-box" size="16" style="color:#dc2626;" />
-                  <span>{{ $lLabel }} ({{ $l->letter_number }})</span>
-                </button>
-              @endif
-              @if ($l->hasExternalUrl())
-                <a href="{{ $l->external_url }}" target="_blank" rel="noopener noreferrer" class="db-btn db-btn--sm">
-                  <span style="display:inline-flex;align-items:center;gap:5px;"><span>{{ $lLabel }} Drive ({{ $l->letter_number }})</span><x-ui.icon name="external-link" size="14" /></span>
-                </a>
-              @endif
-            @endforeach
-            @if (! $di->cv_file_path && $di->letters->isEmpty())
-              <span style="font-size:13px;color:var(--u-muted);">Belum ada berkas yang diarsipkan.</span>
+          </div>
+          <div class="db-card__body">
+            @if ($di->letters->isNotEmpty() || ($di->cv_file_path && ! $hasUnifiedCvDoc))
+              <div class="db-intern-doc-list">
+                @if ($di->cv_file_path && ! $hasUnifiedCvDoc)
+                  <div class="db-intern-doc-row">
+                    <div class="db-intern-doc-row__main">
+                      <span class="db-doc-icon db-doc-icon--pdf" style="width:30px;height:30px;border-radius:8px;">
+                        <x-ui.icon name="file-pdf-box" size="18" />
+                      </span>
+                      <div style="min-width:0;flex:1;">
+                        <button
+                          type="button"
+                          class="db-doc-title-btn"
+                          style="font-size:13px;"
+                          onclick="openPdfPreview({{ Js::from(route('dashboard.archives.preview', ['type' => 'cv', 'id' => $di->id])) }}, {{ Js::from('CV ' . $di->user->name) }}, {{ Js::from(route('dashboard.archives.download', ['type' => 'cv', 'id' => $di->id])) }})"
+                        >CV {{ $di->user->name }}</button>
+                        <div class="db-intern-doc-row__meta">
+                          <span class="ui-chip ui-chip--green" style="font-size:10.5px;">Curriculum Vitae</span>
+                          <span>PDF Lokal</span>
+                        </div>
+                      </div>
+                    </div>
+                    <a href="{{ route('dashboard.archives.download', ['type' => 'cv', 'id' => $di->id]) }}" class="db-btn db-btn--ghost db-btn--sm" title="Unduh CV">
+                      <x-ui.icon name="download" size="14" />
+                    </a>
+                  </div>
+                @endif
+
+                @foreach ($di->letters as $l)
+                  @php
+                    $lHasFile = $l->hasLocalFile();
+                    $lHasDrive = $l->hasExternalUrl();
+                    $lPreview = $lHasFile ? route('dashboard.archives.preview', ['type' => 'letter', 'id' => $l->id]) : null;
+                    $lDownload = $lHasFile ? route('dashboard.archives.download', ['type' => 'letter', 'id' => $l->id]) : null;
+                    $lDrive = $lHasDrive ? $l->external_url : null;
+                    $lDate = $l->letter_date?->format('d M Y') ?? $l->uploaded_at?->format('d M Y') ?? '—';
+                    $lCanManage = $l->canBeManagedBy($user);
+                    $lTypeTone = \App\Models\InternshipLetter::typeTone($l->type);
+                    $lEditPayload = [
+                        'id' => $l->id,
+                        'title' => $l->display_title,
+                        'letter_number' => $l->letter_number,
+                        'type' => $l->type,
+                        'institution_id' => $l->institution_id,
+                        'letter_date' => $l->letter_date?->toDateString(),
+                        'notes' => $l->notes,
+                        'has_file' => $lHasFile,
+                        'external_url' => $l->external_url,
+                        'storage_mode' => $l->storage_mode ?: \App\Models\InternshipLetter::resolveStorageMode($l->file_path, $l->external_url),
+                        'intern_ids' => $l->interns->pluck('id')->values()->all(),
+                        'intern_items' => $l->interns->map(fn ($int) => [
+                            'id' => (int) $int->id,
+                            'name' => (string) ($int->user?->name ?? 'Peserta'),
+                            'institution_id' => $int->institution_id ? (int) $int->institution_id : null,
+                        ])->values()->all(),
+                        'update_url' => route('dashboard.letters.update', $l),
+                        'redirect_to' => 'intern-detail',
+                        'redirect_intern_id' => (int) $di->id,
+                    ];
+                    $lDetailPayload = [
+                        'title' => $l->display_title,
+                        'type_label' => $l->type_label,
+                        'type_tone' => $lTypeTone,
+                        'storage_label' => $l->storage_label,
+                        'storage_tone' => $l->storage_tone,
+                        'letter_number' => $l->letter_number,
+                        'date_label' => $lDate,
+                        'institution_name' => $l->institution?->canonical_name,
+                        'uploader_name' => $l->uploader?->name,
+                        'notes' => $l->notes,
+                        'interns' => $l->interns->map(fn ($int) => [
+                            'id' => (int) $int->id,
+                            'name' => (string) ($int->user?->name ?? 'Peserta'),
+                            'url' => ! $user->isIntern() ? route('dashboard.interns.show', $int) : null,
+                        ])->values()->all(),
+                        'preview_url' => $lPreview,
+                        'download_url' => $lDownload,
+                        'drive_url' => $lDrive,
+                    ];
+                  @endphp
+                  <div class="db-intern-doc-row">
+                    <div class="db-intern-doc-row__main">
+                      <span class="db-doc-icon {{ $lHasFile ? 'db-doc-icon--pdf' : 'db-doc-icon--drive' }}" style="width:30px;height:30px;border-radius:8px;" title="{{ $l->storage_label }}">
+                        @if ($lHasFile)
+                          <x-ui.icon name="file-pdf-box" size="18" />
+                        @else
+                          <x-ui.icon name="link-2" size="15" />
+                        @endif
+                      </span>
+                      <div style="min-width:0;flex:1;">
+                        @if ($lPreview)
+                          <button
+                            type="button"
+                            class="db-doc-title-btn"
+                            style="font-size:13px;"
+                            title="{{ $l->display_title }}"
+                            onclick="openPdfPreview({{ Js::from($lPreview) }}, {{ Js::from($l->display_title) }}, {{ Js::from($lDownload) }})"
+                          >{{ $l->display_title }}</button>
+                        @elseif ($lDrive)
+                          <a href="{{ $lDrive }}" target="_blank" rel="noopener noreferrer" class="db-doc-title-btn" style="font-size:13px;" title="{{ $l->display_title }}">{{ $l->display_title }}</a>
+                        @else
+                          <div class="db-doc-title-btn" style="font-size:13px;cursor:default;">{{ $l->display_title }}</div>
+                        @endif
+                        <div class="db-intern-doc-row__meta">
+                          <span class="ui-chip {{ $lTypeTone }}" style="font-size:10.5px;">{{ $l->type_label }}</span>
+                          <span style="font-variant-numeric:tabular-nums;">{{ $lDate }}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <x-db.action-menu :compact="true" :aria-label="'Aksi dokumen ' . $l->display_title" width="240px">
+                      <x-db.action-item
+                        icon="info"
+                        label="Detail Dokumen"
+                        description="Lihat metadata dan peserta terkait"
+                        onclick="openDocumentDetailModal({{ Js::from($lDetailPayload) }})"
+                      />
+                      @if ($lDownload)
+                        <x-db.action-item
+                          :href="$lDownload"
+                          icon="download"
+                          label="Unduh PDF"
+                          description="Simpan berkas PDF lokal"
+                        />
+                      @endif
+                      @if ($lDrive)
+                        <x-db.action-item
+                          :href="$lDrive"
+                          :external="true"
+                          icon="external-link"
+                          label="Buka di Google Drive"
+                          description="Buka tautan eksternal di tab baru"
+                        />
+                      @endif
+                      @if ($lCanManage)
+                        <x-db.action-divider />
+                        <x-db.action-item
+                          icon="square-pen"
+                          label="Edit Dokumen"
+                          description="Perbarui detail atau berkas"
+                          onclick="openLetterFormModal({{ Js::from($lEditPayload) }})"
+                        />
+                        <form action="{{ route('dashboard.letters.destroy', $l) }}" method="POST" onsubmit="return openConfirmModal(this, {{ Js::from('Hapus dokumen "' . $l->display_title . '"?') }}, true)">
+                          @csrf
+                          @method('DELETE')
+                          <input type="hidden" name="redirect_to" value="intern-detail">
+                          <input type="hidden" name="redirect_intern_id" value="{{ $di->id }}">
+                          <x-db.action-item
+                            type="submit"
+                            icon="trash-2"
+                            label="Hapus Dokumen"
+                            description="Hapus permanen dari daftar dokumen"
+                            :danger="true"
+                          />
+                        </form>
+                      @endif
+                    </x-db.action-menu>
+                  </div>
+                @endforeach
+              </div>
+            @else
+              <span style="font-size:13px;color:var(--u-muted);">Belum ada dokumen yang ditautkan pada peserta ini.</span>
             @endif
           </div>
         </div>
@@ -360,101 +509,97 @@
       </div>
     </div>
 
-    <!-- Modal Edit Biodata (khusus Super Admin & Pembimbing; peserta mengelola di Akun Saya) -->
+    <!-- Modal Edit Biodata (Reusable db.modal, static backdrop) -->
     @if (! $user->isIntern() && $canEditIntern)
-      <div id="modalEditInternBiodata" class="db-modal" onclick="if(event.target===this)closeModal('modalEditInternBiodata')">
-        <div class="db-modal__panel" style="max-width:680px;">
-          <div class="db-card__head">
-            <div>
-              <h2 class="db-card__title">Edit Biodata Peserta</h2>
-              <div class="db-card__sub">Pembaruan tersimpan langsung ke profil {{ $di->user->name }}</div>
-            </div>
-            <button type="button" class="db-icon-btn" onclick="closeModal('modalEditInternBiodata')" aria-label="Tutup">
-              <x-ui.icon name="x" size="16" />
-            </button>
+      <x-db.modal
+        id="modalEditInternBiodata"
+        title="Edit Biodata Peserta"
+        :subtitle="'Pembaruan tersimpan langsung ke profil ' . $di->user->name"
+        size="lg"
+        :dismissable="false"
+        :form="true"
+        :form-action="route('dashboard.interns.metadata', $di)"
+        form-method="PATCH"
+        form-enctype="multipart/form-data"
+      >
+        <input type="hidden" name="redirect_to" value="intern-detail">
+
+        <div class="db-grid-3">
+          <div class="db-field">
+            <label class="db-label">No. WhatsApp / Telepon</label>
+            <input type="tel" name="phone" value="{{ old('phone', $di->phone) }}" class="db-input">
           </div>
-          <div class="db-card__body">
-            <form action="{{ route('dashboard.interns.metadata', $di) }}" method="POST" enctype="multipart/form-data" style="display:grid;gap:12px;">
-              @csrf
-              @method('PATCH')
-              <input type="hidden" name="redirect_to" value="intern-detail">
-
-              <div class="db-grid-3">
-                <div class="db-field">
-                  <label class="db-label">No. WhatsApp / Telepon</label>
-                  <input type="tel" name="phone" value="{{ old('phone', $di->phone) }}" class="db-input">
-                </div>
-                <div class="db-field">
-                  <label class="db-label">Jenis Kelamin</label>
-                  <select name="gender" class="db-select">
-                    <option value="">-- Pilih --</option>
-                    <option value="L" @selected(old('gender', $di->gender) === 'L')>Laki-laki (L)</option>
-                    <option value="P" @selected(old('gender', $di->gender) === 'P')>Perempuan (P)</option>
-                  </select>
-                </div>
-                <div class="db-field">
-                  <label class="db-label">Semester / Kelas</label>
-                  <input type="number" name="semester" min="1" max="14" value="{{ old('semester', $di->semester) }}" class="db-input">
-                </div>
-              </div>
-
-              <div class="db-grid-2">
-                <div class="db-field">
-                  <label class="db-label">Tempat Lahir</label>
-                  <input type="text" name="birth_place" maxlength="100" value="{{ old('birth_place', $di->birth_place) }}" class="db-input">
-                </div>
-                <div class="db-field">
-                  <label class="db-label">Tanggal Lahir</label>
-                  <input type="date" name="birth_date" value="{{ old('birth_date', $di->birth_date?->toDateString()) }}" class="db-input">
-                </div>
-              </div>
-
-              <div class="db-grid-2">
-                <div class="db-field">
-                  <label class="db-label">Alamat Domisili</label>
-                  <input type="text" name="address" maxlength="255" value="{{ old('address', $di->address) }}" class="db-input">
-                </div>
-                <div class="db-field">
-                  <label class="db-label">Perbarui Foto Profil (Maks 2MB)</label>
-                  <input type="file" name="photo_file" accept="image/*" class="db-input" style="padding-top:5px;font-size:12px;">
-                </div>
-              </div>
-
-              <div class="db-grid-2">
-                <div class="db-field">
-                  <label class="db-label">Kontak Darurat (Orang Tua / Wali)</label>
-                  <input type="text" name="emergency_contact_name" maxlength="120" value="{{ old('emergency_contact_name', $di->emergency_contact_name) }}" class="db-input">
-                </div>
-                <div class="db-field">
-                  <label class="db-label">No. Telepon Kontak Darurat</label>
-                  <input type="tel" name="emergency_contact_phone" maxlength="32" value="{{ old('emergency_contact_phone', $di->emergency_contact_phone) }}" class="db-input">
-                </div>
-              </div>
-
-              <div class="db-grid-2">
-                <div class="db-field">
-                  <label class="db-label">Dosen / Guru Pembimbing</label>
-                  <input type="text" name="supervisor_name" maxlength="120" value="{{ old('supervisor_name', $di->supervisor_name) }}" class="db-input">
-                </div>
-                <div class="db-field">
-                  <label class="db-label">Kontak Dosen / Guru Pembimbing</label>
-                  <input type="text" name="supervisor_contact" maxlength="120" value="{{ old('supervisor_contact', $di->supervisor_contact) }}" class="db-input">
-                </div>
-              </div>
-
-              <div class="db-field">
-                <label class="db-label">Ganti Berkas CV PDF (Opsional, Maks 5MB)</label>
-                <input type="file" name="cv_file" accept=".pdf,application/pdf" class="db-input" style="padding-top:5px;font-size:12px;">
-              </div>
-
-              <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:4px;">
-                <button type="button" class="db-btn" onclick="closeModal('modalEditInternBiodata')">Batal</button>
-                <button type="submit" class="db-btn db-btn--primary">Simpan Perubahan</button>
-              </div>
-            </form>
+          <div class="db-field">
+            <label class="db-label">Jenis Kelamin</label>
+            <select name="gender" class="db-select">
+              <option value="">-- Pilih --</option>
+              <option value="L" @selected(old('gender', $di->gender) === 'L')>Laki-laki (L)</option>
+              <option value="P" @selected(old('gender', $di->gender) === 'P')>Perempuan (P)</option>
+            </select>
+          </div>
+          <div class="db-field">
+            <label class="db-label">Semester / Kelas</label>
+            <input type="number" name="semester" min="1" max="14" value="{{ old('semester', $di->semester) }}" class="db-input">
           </div>
         </div>
-      </div>
+
+        <div class="db-grid-2">
+          <div class="db-field">
+            <label class="db-label">Tempat Lahir</label>
+            <input type="text" name="birth_place" maxlength="100" value="{{ old('birth_place', $di->birth_place) }}" class="db-input">
+          </div>
+          <div class="db-field">
+            <label class="db-label">Tanggal Lahir</label>
+            <input type="date" name="birth_date" value="{{ old('birth_date', $di->birth_date?->toDateString()) }}" class="db-input">
+          </div>
+        </div>
+
+        <div class="db-grid-2">
+          <div class="db-field">
+            <label class="db-label">Alamat Domisili</label>
+            <input type="text" name="address" maxlength="255" value="{{ old('address', $di->address) }}" class="db-input">
+          </div>
+          <div class="db-field">
+            <label class="db-label">Perbarui Foto Profil (Maks 2MB)</label>
+            <input type="file" name="photo_file" accept="image/*" class="db-input" style="padding-top:5px;font-size:12px;">
+          </div>
+        </div>
+
+        <div class="db-grid-2">
+          <div class="db-field">
+            <label class="db-label">Kontak Darurat (Orang Tua / Wali)</label>
+            <input type="text" name="emergency_contact_name" maxlength="120" value="{{ old('emergency_contact_name', $di->emergency_contact_name) }}" class="db-input">
+          </div>
+          <div class="db-field">
+            <label class="db-label">No. Telepon Kontak Darurat</label>
+            <input type="tel" name="emergency_contact_phone" maxlength="32" value="{{ old('emergency_contact_phone', $di->emergency_contact_phone) }}" class="db-input">
+          </div>
+        </div>
+
+        <div class="db-grid-2">
+          <div class="db-field">
+            <label class="db-label">Dosen / Guru Pembimbing</label>
+            <input type="text" name="supervisor_name" maxlength="120" value="{{ old('supervisor_name', $di->supervisor_name) }}" class="db-input">
+          </div>
+          <div class="db-field">
+            <label class="db-label">Kontak Dosen / Guru Pembimbing</label>
+            <input type="text" name="supervisor_contact" maxlength="120" value="{{ old('supervisor_contact', $di->supervisor_contact) }}" class="db-input">
+          </div>
+        </div>
+
+        <div class="db-field">
+          <label class="db-label">Ganti Berkas CV PDF (Opsional, Maks 5MB)</label>
+          <input type="file" name="cv_file" accept=".pdf,application/pdf" class="db-input" style="padding-top:5px;font-size:12px;">
+        </div>
+
+        <x-slot:footer>
+          <span class="db-modal__foot-meta">Tekan <strong>Batal</strong> atau <strong>×</strong> untuk menutup</span>
+          <div class="db-modal__foot-actions">
+            <button type="button" class="db-btn" onclick="closeModal('modalEditInternBiodata')">Batal</button>
+            <button type="submit" class="db-btn db-btn--primary">Simpan Perubahan</button>
+          </div>
+        </x-slot:footer>
+      </x-db.modal>
     @endif
   @endif
 

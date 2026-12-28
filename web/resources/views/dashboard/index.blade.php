@@ -87,12 +87,12 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
   }
   foreach ($cmdLetters as $cl) {
       $cmdItems[] = [
-          'group' => 'Arsip Surat',
-          'title' => $cl->letter_number ?: ($cl->type_label ?? $cl->type),
+          'group' => 'Dokumen',
+          'title' => $cl->display_title,
           'meta' => $cl->institution?->canonical_name ?? ($cl->letter_date?->format('d M Y') ?? ''),
           'tab' => 'archives',
-          'query' => $cl->letter_number ?: '',
-          'search' => strtolower(($cl->letter_number ?? '') . ' ' . ($cl->type ?? '') . ' ' . ($cl->institution?->canonical_name ?? '')),
+          'query' => $cl->letter_number ?: $cl->display_title,
+          'search' => strtolower(($cl->title ?? '') . ' ' . ($cl->letter_number ?? '') . ' ' . ($cl->type_label ?? $cl->type ?? '') . ' ' . ($cl->institution?->canonical_name ?? '')),
       ];
   }
 @endphp
@@ -1786,17 +1786,45 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     history.replaceState({ prismaUrl: normalizeDashboardUrl(window.location.href), tab: currentTab }, '', window.location.href);
   }
 
+  function syncModalBodyLock() {
+    const hasOpen = document.querySelector('.db-modal.is-open') !== null;
+    document.body.classList.toggle('db-modal-open', hasOpen);
+  }
+
   function openModal(id) {
     const el = document.getElementById(id);
     if (el) {
       el.classList.add('is-open');
       initSegNavIndicators(el);
+      syncModalBodyLock();
     }
   }
 
   function closeModal(id) {
     const el = document.getElementById(id);
-    if (el) el.classList.remove('is-open');
+    if (el) {
+      el.classList.remove('is-open');
+      syncModalBodyLock();
+    }
+  }
+
+  function nudgeStaticModal(modalEl) {
+    const panel = modalEl?.querySelector('.db-modal__panel');
+    if (!panel) return;
+    panel.classList.remove('is-nudging');
+    void panel.offsetWidth;
+    panel.classList.add('is-nudging');
+    setTimeout(function () { panel.classList.remove('is-nudging'); }, 240);
+  }
+
+  function handleModalBackdropClick(event, id) {
+    if (event.target !== event.currentTarget) return;
+    const modalEl = event.currentTarget;
+    if (modalEl.getAttribute('data-static-modal') === 'true') {
+      nudgeStaticModal(modalEl);
+      return;
+    }
+    closeModal(id);
   }
 
   function openPdfPreview(previewUrl, title, downloadUrl) {
@@ -2265,11 +2293,13 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
       closeAccountMenu();
       closeAllActionMenus();
       closePdfPreview();
-      // modal kata sandi sementara dan modal logout yang sedang memproses tidak ditutup via Escape
+      // Modal form statis (data-static-modal="true"), modal kredensial, dan modal logout sedang memproses tidak ditutup via Escape
       document.querySelectorAll('.db-modal.is-open:not(#modalCredential)').forEach(function (m) {
+        if (m.getAttribute('data-static-modal') === 'true') return;
         if (m.id === 'modalLogout' && isLoggingOut) return;
         m.classList.remove('is-open');
       });
+      syncModalBodyLock();
     }
   });
 </script>

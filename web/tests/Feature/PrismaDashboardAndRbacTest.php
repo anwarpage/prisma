@@ -521,7 +521,7 @@ class PrismaDashboardAndRbacTest extends TestCase
         $oldIconsaxLeftPath = 'M7.97 22.75c-.41 0-.75-.34-.75-.75V2';
         $oldIconsaxRightPath = 'M14.97 22.75c-.41 0-.75-.34-.75-.75V2';
 
-        $archivePath = 'd="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"';
+        $archivePath = 'd="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20';
         $fileCheckPath = 'd="m9 15 2 2 4-4"';
         $folderUserPath = 'd="M10.254 20H4a2 2 0 0 1-2-2V5';
         $shieldKeyholePath = 'd="M12 13v3"';

@@ -157,7 +157,7 @@ class InternController extends Controller
             ],
         ]);
 
-        DB::transaction(function () use ($request, $intern, $data, $needsDates) {
+        DB::transaction(function () use ($request, $user, $intern, $data, $needsDates) {
             $institutionId = $this->masterId(Institution::class, $data['institution_name'], fn (string $n) => ['type' => match (true) {
                 (bool) preg_match('/^(politeknik|poltek)/i', $n) => 'POLITEKNIK',
                 (bool) preg_match('/^(smk|sma|man|ma|madrasah)\b/i', $n) => 'SMK',
@@ -188,13 +188,19 @@ class InternController extends Controller
 
             $intern->update($updates);
 
+            if (! empty($updates['cv_file_path'])) {
+                ArchiveController::syncInternCvDocument($intern, $updates['cv_file_path'], $user->id);
+            }
+
             if ($request->hasFile('letter_file') || ! empty($data['letter_external_url'])) {
                 ArchiveController::archiveLetter($request->file('letter_file'), [
+                    'title' => 'Surat Pengantar Magang '.$data['letter_number'],
                     'letter_number' => $data['letter_number'],
                     'type' => 'PENGAJUAN',
                     'institution_id' => $institutionId,
                     'letter_date' => $data['letter_date'],
                     'external_url' => ! empty($data['letter_external_url']) ? trim((string) $data['letter_external_url']) : null,
+                    'uploaded_by' => $user->id,
                 ], [$intern->id]);
             }
 
@@ -303,11 +309,15 @@ class InternController extends Controller
 
         $intern->update($updates);
 
+        if (isset($updates['cv_file_path'])) {
+            ArchiveController::syncInternCvDocument($intern->fresh(), $updates['cv_file_path'], $user->id);
+        }
+
         if (isset($updates['photo_path']) && $oldPhoto && str_starts_with($oldPhoto, 'private/photos/') && $oldPhoto !== $updates['photo_path']) {
             Storage::disk('local')->delete($oldPhoto);
         }
         if (isset($updates['cv_file_path']) && $oldCv && str_starts_with($oldCv, 'private/pdfs/') && $oldCv !== $updates['cv_file_path']) {
-            Storage::disk('local')->delete($oldCv);
+            ArchiveController::deleteLetterFileIfUnused($oldCv);
         }
 
         if ($request->input('redirect_to') === 'intern-detail') {

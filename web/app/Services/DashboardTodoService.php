@@ -455,11 +455,11 @@ class DashboardTodoService
         if (! $me->letters->contains('type', 'PENERIMAAN')) {
             $todos->push([
                 'priority' => 'normal',
-                'category' => 'Arsip Surat',
-                'text' => 'Surat penerimaan dari BPS belum diarsipkan; unggah jika Anda sudah menerimanya',
+                'category' => 'Dokumen',
+                'text' => 'Surat penerimaan dari BPS belum tersedia di daftar dokumen Anda',
                 'tab' => 'archives',
-                'label' => 'Arsip Surat',
-                'action_label' => 'Unggah Surat',
+                'label' => 'Dokumen',
+                'action_label' => 'Buka Dokumen',
                 'url' => route('dashboard', ['tab' => 'archives', 'from_inbox' => 'missing_penerimaan']),
             ]);
         }

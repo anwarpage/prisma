@@ -88,7 +88,9 @@ class InternWorkflowTest extends TestCase
         $this->assertNotNull($p->submitted_at);
         $this->assertSame('Universitas Lambung Mangkurat', $p->institution->canonical_name);
         $this->assertSame('LAINNYA', $p->major->category);
-        $this->assertSame(1, $p->letters()->count());
+        $this->assertSame(2, $p->letters()->count());
+        $this->assertTrue($p->letters()->where('type', 'PENGAJUAN')->exists());
+        $this->assertTrue($p->letters()->where('type', 'CV_RESUME')->exists());
         $this->assertSame('Martapura', $p->birth_place);
         $this->assertSame('0813', $p->emergency_contact_phone);
         $this->assertSame('Dosen Pembimbing', $p->supervisor_name);
@@ -207,21 +209,38 @@ class InternWorkflowTest extends TestCase
     {
         $intern = $this->u('kaspul.anwar@mhs.ulm.ac.id');
         $foreign = InternProfile::where('user_id', '!=', $intern->id)->firstOrFail();
+
+        // Peserta tidak boleh mengunggah kategori resmi terbitan BPS (Surat Penerimaan / Selesai)
         $this->actingAs($intern)->post(route('dashboard.letters.store'), [
-            'letter_number' => 'PNR/1', 'type' => 'PENERIMAAN', 'letter_date' => today()->toDateString(),
+            'letter_number' => 'PNR/BLOCKED', 'type' => 'PENERIMAAN', 'letter_date' => today()->toDateString(),
+            'pdf_file' => UploadedFile::fake()->create('blocked.pdf', 10, 'application/pdf'),
+        ])->assertForbidden();
+
+        // Peserta aktif dapat mengunggah dokumen kategorinya sendiri dan selalu terikat hanya ke dirinya sendiri
+        $this->actingAs($intern)->post(route('dashboard.letters.store'), [
+            'title' => 'Surat Perintah Kaspul',
+            'letter_number' => 'SP/1', 'type' => 'SURAT_PERINTAH', 'letter_date' => today()->toDateString(),
             'intern_ids' => [$foreign->id], 'institution_id' => $foreign->institution_id,
             'pdf_file' => UploadedFile::fake()->create('s.pdf', 10, 'application/pdf'),
         ])->assertSessionHasNoErrors();
-        $letter = InternshipLetter::where('letter_number', 'PNR/1')->firstOrFail();
+        $letter = InternshipLetter::where('letter_number', 'SP/1')->firstOrFail();
         $this->assertSame([$intern->internProfile->id], $letter->interns->pluck('id')->all());
-        $this->actingAs($this->u('rina.wulandari@bps.go.id'))->post(route('dashboard.letters.store'), [])->assertForbidden();
 
-        // Peserta aktif dapat mengedit dan menghapus surat miliknya sendiri (bukan surat kolektif)
+        // Pembimbing tidak boleh mengunggah dokumen untuk peserta milik pembimbing lain
+        $this->actingAs($this->u('rina.wulandari@bps.go.id'))->post(route('dashboard.letters.store'), [
+            'title' => 'Lintas Pembimbing',
+            'type' => 'SURAT_PERINTAH',
+            'intern_ids' => [$intern->internProfile->id],
+            'pdf_file' => UploadedFile::fake()->create('x.pdf', 10, 'application/pdf'),
+        ])->assertForbidden();
+
+        // Peserta aktif dapat mengedit dan menghapus dokumen solo yang diunggahnya sendiri (bukan dokumen kolektif)
         $this->actingAs($intern)->patch(route('dashboard.letters.update', $letter), [
-            'letter_number' => 'PNR/1-REV', 'type' => 'PENERIMAAN', 'letter_date' => today()->toDateString(),
+            'title' => 'Surat Perintah Kaspul Revisi',
+            'letter_number' => 'SP/1-REV', 'type' => 'SURAT_PERINTAH', 'letter_date' => today()->toDateString(),
             'notes' => 'Catatan diperbarui peserta',
         ])->assertSessionHasNoErrors();
-        $this->assertSame('PNR/1-REV', $letter->fresh()->letter_number);
+        $this->assertSame('SP/1-REV', $letter->fresh()->letter_number);
         $this->assertSame('Catatan diperbarui peserta', $letter->fresh()->notes);
 
         // Surat kolektif (mencakup >1 peserta) tidak bisa diedit/dihapus peserta
@@ -231,7 +250,7 @@ class InternWorkflowTest extends TestCase
         ])->assertForbidden();
         $this->actingAs($intern)->delete(route('dashboard.letters.destroy', $collective))->assertForbidden();
 
-        // Peserta bisa menghapus surat solonya sendiri
+        // Peserta bisa menghapus dokumen solonya sendiri
         $this->actingAs($intern)->delete(route('dashboard.letters.destroy', $letter))->assertSessionHasNoErrors();
         $this->assertDatabaseMissing('internship_letters', ['id' => $letter->id]);
     }

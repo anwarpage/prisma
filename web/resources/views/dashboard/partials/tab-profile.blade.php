@@ -366,7 +366,7 @@
               <h2 class="db-card__title">Penempatan &amp; Arsip Surat</h2>
               <div class="db-card__sub">Pembimbing fungsi BPS dan surat resmi magang</div>
             </div>
-            <button type="button" onclick="switchTab('archives', 'Arsip Surat')" class="db-btn db-btn--ghost db-btn--sm">Arsip Surat</button>
+            <button type="button" onclick="switchTab('archives', 'Dokumen')" class="db-btn db-btn--ghost db-btn--sm">Dokumen</button>
           </div>
           <div class="db-card__body" style="display:grid;gap:16px;">
             <div>

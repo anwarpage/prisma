@@ -1,54 +1,52 @@
 @if ($user->isOperationalManager() && in_array($activeTab, ['interns', 'users'], true))
-<!-- MODAL: DAFTARKAN PESERTA (langsung Aktif; pembimbing opsional, bisa diatur manual nanti) -->
-<div id="modalAddIntern" class="db-modal" onclick="if(event.target===this)closeModal('modalAddIntern')">
-  <div class="db-modal__panel">
-    <div class="db-card__head">
-      <div>
-        <h3 class="db-card__title">Daftarkan Peserta Magang</h3>
-        <div class="db-card__sub">Peserta langsung berstatus Aktif, lalu melengkapi biodata, CV, dan surat saat pertama masuk.</div>
-      </div>
-      <button type="button" class="db-icon-btn" onclick="closeModal('modalAddIntern')" aria-label="Tutup">
-        <x-ui.icon name="x" size="16" />
-      </button>
-    </div>
-
-    <form action="{{ route('dashboard.interns.store') }}" method="POST" class="db-card__body" style="display:grid;gap:14px;">
-      @csrf
-      <div class="db-field">
-        <label class="db-label" for="addInternName">Nama lengkap</label>
-        <input id="addInternName" type="text" name="name" required maxlength="150" placeholder="Sesuai surat pengajuan" class="db-input">
-      </div>
-      <div class="db-field">
-        <label class="db-label" for="addInternEmail">Email</label>
-        <input id="addInternEmail" type="email" name="email" required placeholder="nama@kampus.ac.id" class="db-input">
-      </div>
-      <div class="db-grid-2">
-        <div class="db-field">
-          <label class="db-label" for="addInternStart">Tanggal mulai magang</label>
-          <input id="addInternStart" type="date" name="start_date" required value="{{ now()->toDateString() }}" class="db-input">
-        </div>
-        <div class="db-field">
-          <label class="db-label" for="addInternEnd">Tanggal selesai magang</label>
-          <input id="addInternEnd" type="date" name="end_date" required value="{{ now()->addMonths(3)->toDateString() }}" class="db-input">
-        </div>
-      </div>
-      <div class="db-field">
-        <label class="db-label" for="addInternMentor">Pembimbing BPS (opsional, bisa diatur nanti)</label>
-        <select id="addInternMentor" name="mentor_id" class="db-select">
-          <option value="">-- Tentukan nanti --</option>
-          @foreach ($mentors as $m)
-            <option value="{{ $m->id }}">{{ $m->division_name }} — {{ $m->user->name }} ({{ $m->active_interns_count }} aktif)</option>
-          @endforeach
-        </select>
-      </div>
-      <p style="margin:0;font-size:12px;color:var(--u-muted);">Akun dibuat dengan kata sandi default. Kuota kantor terisi {{ $officeActiveCount }} dari {{ $officeQuota }} kursi.</p>
-      <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:6px;">
-        <button type="button" class="db-btn" onclick="closeModal('modalAddIntern')">Batal</button>
-        <button type="submit" class="db-btn db-btn--primary">Daftarkan Peserta</button>
-      </div>
-    </form>
+<!-- MODAL: DAFTARKAN PESERTA (Reusable db.modal, static backdrop) -->
+<x-db.modal
+  id="modalAddIntern"
+  title="Daftarkan Peserta Magang"
+  subtitle="Peserta langsung berstatus Aktif, lalu melengkapi biodata, CV, dan surat saat pertama masuk."
+  size="md"
+  :dismissable="false"
+  :form="true"
+  :form-action="route('dashboard.interns.store')"
+  form-method="POST"
+>
+  <div class="db-field">
+    <label class="db-label" for="addInternName">Nama lengkap</label>
+    <input id="addInternName" type="text" name="name" required maxlength="150" placeholder="Sesuai surat pengajuan" class="db-input">
   </div>
-</div>
+  <div class="db-field">
+    <label class="db-label" for="addInternEmail">Email</label>
+    <input id="addInternEmail" type="email" name="email" required placeholder="nama@kampus.ac.id" class="db-input">
+  </div>
+  <div class="db-grid-2">
+    <div class="db-field">
+      <label class="db-label" for="addInternStart">Tanggal mulai magang</label>
+      <input id="addInternStart" type="date" name="start_date" required value="{{ now()->toDateString() }}" class="db-input">
+    </div>
+    <div class="db-field">
+      <label class="db-label" for="addInternEnd">Tanggal selesai magang</label>
+      <input id="addInternEnd" type="date" name="end_date" required value="{{ now()->addMonths(3)->toDateString() }}" class="db-input">
+    </div>
+  </div>
+  <div class="db-field">
+    <label class="db-label" for="addInternMentor">Pembimbing BPS (opsional, bisa diatur nanti)</label>
+    <select id="addInternMentor" name="mentor_id" class="db-select">
+      <option value="">-- Tentukan nanti --</option>
+      @foreach ($mentors as $m)
+        <option value="{{ $m->id }}">{{ $m->division_name }} — {{ $m->user->name }} ({{ $m->active_interns_count }} aktif)</option>
+      @endforeach
+    </select>
+  </div>
+  <p style="margin:0;font-size:12px;color:var(--u-muted);">Akun dibuat dengan kata sandi default. Peserta wajib mengganti sandi saat pertama masuk.</p>
+
+  <x-slot:footer>
+    <span class="db-modal__foot-meta">Kuota terisi <strong>{{ $officeActiveCount }}/{{ $officeQuota }}</strong> kursi</span>
+    <div class="db-modal__foot-actions">
+      <button type="button" class="db-btn" onclick="closeModal('modalAddIntern')">Batal</button>
+      <button type="submit" class="db-btn db-btn--primary">Daftarkan Peserta</button>
+    </div>
+  </x-slot:footer>
+</x-db.modal>
 @endif
 
 @if ($user->isOperationalManager() && $activeTab === 'overview')
@@ -83,112 +81,206 @@
 </div>
 @endif
 
-@if (($user->isOperationalManager() || ($user->isIntern() && ! $isLockedIntern)) && $activeTab === 'archives')
-<!-- MODAL: UNGGAH / EDIT ARSIP SURAT HYBRID (PDF / GOOGLE DRIVE / KEDUANYA) -->
-<div id="modalAddLetter" class="db-modal" onclick="if(event.target===this)closeModal('modalAddLetter')">
-  <div class="db-modal__panel">
-    <div class="db-card__head">
-      <div>
-        <h3 class="db-card__title" id="letterModalTitle">Tambah Arsip Surat</h3>
-        <div class="db-card__sub" id="letterModalSub">Pilih metode penyimpanan: unggah PDF, tautan Google Drive, atau keduanya</div>
-      </div>
-      <button type="button" class="db-icon-btn" onclick="closeModal('modalAddLetter')" aria-label="Tutup">
-        <x-ui.icon name="x" size="16" />
-      </button>
+@php
+  $docUploadableTypes = \App\Models\InternshipLetter::uploadableTypesFor($user);
+  $canOpenDocumentModal = $docUploadableTypes !== []
+      && in_array($activeTab, ['archives', 'intern-detail'], true)
+      && (! $user->isIntern() || ($user->internProfile?->institution_id && ! $isLockedIntern));
+  $docInternPickerOptions = ! $user->isIntern()
+      ? $allInterns->sortByDesc('is_current')->map(fn ($int) => [
+          'id' => (int) $int->id,
+          'name' => (string) ($int->user?->name ?? 'Peserta'),
+          'nim' => (string) ($int->nim_nisn ?? ''),
+          'institution_id' => $int->institution_id ? (int) $int->institution_id : null,
+          'institution_name' => (string) ($int->institution?->canonical_name ?? ''),
+          'is_current' => (bool) $int->is_current,
+      ])->values()->all()
+      : [];
+@endphp
+
+@if ($canOpenDocumentModal)
+<!-- MODAL: TAMBAHKAN / EDIT DOKUMEN (Reusable db.modal, static backdrop + GitHub topic tags) -->
+<x-db.modal
+  id="modalAddLetter"
+  title="Tambahkan Dokumen"
+  title-id="letterModalTitle"
+  subtitle="Unggah berkas PDF lokal, tautan Google Drive, atau keduanya sekaligus."
+  subtitle-id="letterModalSub"
+  size="md"
+  :dismissable="false"
+  :form="true"
+  form-id="letterForm"
+  :form-action="route('dashboard.letters.store')"
+  form-method="POST"
+  form-enctype="multipart/form-data"
+>
+  <input type="hidden" name="_method" id="letterFormMethod" value="PATCH" disabled>
+  <input type="hidden" name="redirect_to" id="letterRedirectTo" value="">
+  <input type="hidden" name="redirect_intern_id" id="letterRedirectInternId" value="">
+
+  <div class="db-field">
+    <label class="db-label" for="letterTypeInput">Kategori Dokumen</label>
+    <select id="letterTypeInput" name="type" required class="db-select" onchange="syncDocumentNumberVisibility()">
+      @foreach ($docUploadableTypes as $typeKey)
+        <option value="{{ $typeKey }}">{{ \App\Models\InternshipLetter::TYPES[$typeKey] ?? $typeKey }}</option>
+      @endforeach
+    </select>
+    <div id="letterCvHint" style="display:none;font-size:11.5px;color:var(--u-muted);line-height:1.45;">
+      Dapat berupa berkas CV atau Resume terbaru peserta (disarankan PDF berbasis teks, bukan hasil foto atau scan).
     </div>
-
-    <form id="letterForm" action="{{ route('dashboard.letters.store') }}" method="POST" enctype="multipart/form-data" class="db-card__body" style="display:grid;gap:14px;">
-      @csrf
-      <input type="hidden" name="_method" id="letterFormMethod" value="PATCH" disabled>
-      <div class="db-grid-2">
-        <div class="db-field">
-          <label class="db-label" for="letterNumberInput">Nomor Surat Resmi</label>
-          <input id="letterNumberInput" type="text" name="letter_number" required maxlength="120" placeholder="B-102/UN8.1.31/PK.01/2026" class="db-input">
-        </div>
-        <div class="db-field">
-          <label class="db-label" for="letterDateInput">Tanggal Surat</label>
-          <input id="letterDateInput" type="date" name="letter_date" value="{{ now()->toDateString() }}" required class="db-input">
-        </div>
-      </div>
-
-      <div class="db-field">
-        <label class="db-label" for="letterTypeInput">Jenis Surat</label>
-        <select id="letterTypeInput" name="type" required class="db-select">
-          @foreach (\App\Models\InternshipLetter::TYPES as $typeKey => $typeLabel)
-            <option value="{{ $typeKey }}">{{ $typeLabel }}</option>
-          @endforeach
-        </select>
-      </div>
-
-      @if ($user->isOperationalManager())
-      <div class="db-field">
-        <label class="db-label" for="letterInstInput">Institusi Peserta</label>
-        <select id="letterInstInput" name="institution_id" required class="db-select">
-          @foreach ($institutions as $inst)
-            <option value="{{ $inst->id }}">{{ $inst->canonical_name }}</option>
-          @endforeach
-        </select>
-      </div>
-      @endif
-
-      <div class="db-field">
-        <label class="db-label" for="letterNotesInput">Catatan Singkat (Opsional)</label>
-        <input id="letterNotesInput" type="text" name="notes" maxlength="500" placeholder="Contoh: Surat pengantar kolektif mahasiswa..." class="db-input">
-      </div>
-
-      @if ($user->isOperationalManager())
-      <fieldset class="db-field" style="border:0;padding:0;margin:0;">
-        <legend class="db-label" style="margin-bottom:5px;">Peserta yang Tercantum di Surat (bisa lebih dari satu)</legend>
-        <input type="search" id="letterInternSearch" oninput="filterLetterInterns(this.value)" placeholder="Cari nama peserta atau institusi..." class="db-input" style="margin-bottom:6px;height:32px;font-size:12.5px;">
-        <div id="letterInternList" style="max-height:170px;overflow-y:auto;border:1px solid var(--u-line);border-radius:8px;padding:6px;display:grid;gap:2px;">
-          @foreach ($allInterns->sortByDesc('is_current') as $int)
-            <label data-letter-intern="{{ mb_strtolower($int->user->name . ' ' . ($int->institution?->canonical_name ?? '')) }}" style="display:flex;align-items:center;gap:9px;padding:5px 6px;font-size:13px;cursor:pointer;">
-              <input type="checkbox" name="intern_ids[]" value="{{ $int->id }}" style="width:15px;height:15px;accent-color:var(--p-accent);">
-              <span>{{ $int->user->name }} <span style="color:var(--u-muted);font-size:12px;">· {{ $int->institution?->canonical_name }}</span></span>
-            </label>
-          @endforeach
-        </div>
-      </fieldset>
-      @endif
-
-      <!-- Pemilih Mode Penyimpanan Hybrid (Jelas & Tidak Ambigu) -->
-      <div class="db-field">
-        <label class="db-label">Sumber Dokumen Arsip</label>
-        <div class="db-seg-nav" id="letterStorageModePicker" role="group" aria-label="Pilih sumber dokumen arsip" style="width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));">
-          <button type="button" data-letter-mode="FILE" onclick="setLetterStorageMode('FILE')" class="is-active" style="justify-content:center;">Upload PDF</button>
-          <button type="button" data-letter-mode="GDRIVE" onclick="setLetterStorageMode('GDRIVE')" style="justify-content:center;">Link Google Drive</button>
-          <button type="button" data-letter-mode="HYBRID" onclick="setLetterStorageMode('HYBRID')" style="justify-content:center;">Keduanya (Hybrid)</button>
-        </div>
-      </div>
-
-      <div class="db-field" id="letterPdfWrap">
-        <label class="db-label" for="letterPdfInput" id="letterPdfLabel">Berkas PDF Surat (Maks 5MB)</label>
-        <input id="letterPdfInput" type="file" name="pdf_file" accept="application/pdf" class="db-input" style="padding-top:5px;">
-        <div id="letterPdfHint" style="font-size:11.5px;color:var(--u-muted);display:none;">Kosongkan jika tidak ingin mengganti berkas PDF yang sudah tersimpan.</div>
-        <div id="letterRemovePdfWrap" style="display:none;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;padding:7px 10px;border-radius:7px;background:var(--u-fill);border:1px solid var(--u-line);font-size:12px;">
-          <span>Berkas PDF lokal sudah tersimpan.</span>
-          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--db-danger);">
-            <input type="checkbox" name="remove_pdf" id="letterRemovePdf" value="1">
-            <span>Hapus PDF lokal</span>
-          </label>
-        </div>
-      </div>
-
-      <div class="db-field" id="letterDriveWrap" style="display:none;">
-        <label class="db-label" for="letterDriveInput">Tautan Google Drive</label>
-        <input id="letterDriveInput" type="url" name="external_url" maxlength="500" placeholder="https://drive.google.com/file/d/.../view" class="db-input">
-        <div style="font-size:11.5px;color:var(--u-muted);line-height:1.45;">
-          Gunakan URL HTTPS dari <code>drive.google.com</code> atau <code>docs.google.com</code>. Pastikan izin akses tautan disetel ke <strong>Siapa saja yang memiliki tautan dapat melihat (Viewer)</strong>.
-        </div>
-      </div>
-
-      <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:6px;">
-        <button type="button" class="db-btn" onclick="closeModal('modalAddLetter')">Batal</button>
-        <button type="submit" class="db-btn db-btn--primary" id="letterSubmitBtn">Simpan Arsip</button>
-      </div>
-    </form>
   </div>
-</div>
+
+  <div class="db-field">
+    <label class="db-label" for="letterTitleInput">Judul Dokumen</label>
+    <input id="letterTitleInput" type="text" name="title" required maxlength="200" placeholder="Contoh: Surat Pengantar ULM Gelombang 1 atau CV Budi Santoso" class="db-input">
+  </div>
+
+  <div class="db-grid-2">
+    <div class="db-field" id="letterNumberWrap">
+      <label class="db-label" for="letterNumberInput" id="letterNumberLabel">Nomor Surat (Opsional)</label>
+      <input id="letterNumberInput" type="text" name="letter_number" maxlength="120" placeholder="B-102/UN8.1.31/PK.01/2026" class="db-input">
+    </div>
+    <div class="db-field">
+      <label class="db-label" for="letterDateInput">Tanggal Dokumen</label>
+      <input id="letterDateInput" type="date" name="letter_date" value="{{ now()->toDateString() }}" class="db-input">
+    </div>
+  </div>
+
+  @if (! $user->isIntern())
+  <!-- Input Peserta Terkait: Model GitHub Topic Tags Autocomplete -->
+  <div class="db-field">
+    <label class="db-label" for="docInternTagInput">
+      Peserta Terkait
+      <span style="font-weight:400;color:var(--u-muted);">{{ $user->isMentor() && ! $user->isOperationalManager() ? '(wajib, peserta bimbingan aktif)' : '(ketik nama untuk menambahkan)' }}</span>
+    </label>
+    <div class="db-tag-picker" id="docInternTagPicker">
+      <div class="db-tag-picker__control" id="docInternTagControl" onclick="document.getElementById('docInternTagInput')?.focus()">
+        <div id="docInternTagChips" style="display:contents;"></div>
+        <input
+          type="text"
+          id="docInternTagInput"
+          class="db-tag-picker__input"
+          placeholder="Ketik nama peserta, NIM, atau kampus..."
+          autocomplete="off"
+          aria-autocomplete="list"
+          aria-controls="docInternTagMenu"
+          aria-expanded="false"
+        >
+      </div>
+      <div id="docInternTagMenu" class="db-tag-picker__menu" role="listbox" aria-label="Rekomendasi peserta"></div>
+      <div id="docInternHiddenInputs"></div>
+    </div>
+  </div>
+
+  <div class="db-field">
+    <label class="db-label" for="letterInstInput">Institusi <span style="font-weight:400;color:var(--u-muted);">(otomatis dari peserta atau pilih manual)</span></label>
+    <select id="letterInstInput" name="institution_id" class="db-select">
+      <option value="">-- Otomatis dari peserta / Tanpa institusi --</option>
+      @foreach ($institutions as $inst)
+        <option value="{{ $inst->id }}">{{ $inst->canonical_name }}</option>
+      @endforeach
+    </select>
+  </div>
+  @endif
+
+  <!-- Pemilih Mode Penyimpanan Hybrid -->
+  <div class="db-field">
+    <label class="db-label">Sumber Dokumen</label>
+    <div class="db-seg-nav" id="letterStorageModePicker" role="group" aria-label="Pilih sumber dokumen" style="width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));">
+      <button type="button" data-letter-mode="FILE" onclick="setLetterStorageMode('FILE')" class="is-active" style="justify-content:center;">Upload PDF</button>
+      <button type="button" data-letter-mode="GDRIVE" onclick="setLetterStorageMode('GDRIVE')" style="justify-content:center;">Link Google Drive</button>
+      <button type="button" data-letter-mode="HYBRID" onclick="setLetterStorageMode('HYBRID')" style="justify-content:center;">Keduanya (Hybrid)</button>
+    </div>
+  </div>
+
+  <div class="db-field" id="letterPdfWrap">
+    <label class="db-label" for="letterPdfInput" id="letterPdfLabel">Berkas PDF (Maks 5MB)</label>
+    <input id="letterPdfInput" type="file" name="pdf_file" accept="application/pdf" class="db-input" style="padding-top:5px;">
+    <div id="letterPdfHint" style="font-size:11.5px;color:var(--u-muted);display:none;">Kosongkan jika tidak ingin mengganti berkas PDF yang sudah tersimpan.</div>
+    <div id="letterRemovePdfWrap" style="display:none;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;padding:7px 10px;border-radius:7px;background:var(--u-fill);border:1px solid var(--u-line);font-size:12px;">
+      <span>Berkas PDF lokal sudah tersimpan.</span>
+      <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--db-danger);">
+        <input type="checkbox" name="remove_pdf" id="letterRemovePdf" value="1">
+        <span>Hapus PDF lokal</span>
+      </label>
+    </div>
+  </div>
+
+  <div class="db-field" id="letterDriveWrap" style="display:none;">
+    <label class="db-label" for="letterDriveInput">Tautan Google Drive</label>
+    <input id="letterDriveInput" type="url" name="external_url" maxlength="500" placeholder="https://drive.google.com/file/d/.../view" class="db-input">
+    <div style="font-size:11.5px;color:var(--u-muted);line-height:1.45;">
+      Gunakan URL HTTPS dari <code>drive.google.com</code> atau <code>docs.google.com</code> dengan izin akses <strong>Viewer</strong>.
+    </div>
+  </div>
+
+  <div class="db-field">
+    <label class="db-label" for="letterNotesInput">Catatan Singkat (Opsional)</label>
+    <input id="letterNotesInput" type="text" name="notes" maxlength="500" placeholder="Contoh: Berkas pengantar kolektif gelombang 1..." class="db-input">
+  </div>
+
+  <x-slot:footer>
+    <span class="db-modal__foot-meta">Tekan <strong>Batal</strong> atau <strong>×</strong> untuk menutup</span>
+    <div class="db-modal__foot-actions">
+      <button type="button" class="db-btn" onclick="closeModal('modalAddLetter')">Batal</button>
+      <button type="submit" class="db-btn db-btn--primary" id="letterSubmitBtn">Simpan Dokumen</button>
+    </div>
+  </x-slot:footer>
+</x-db.modal>
+@endif
+
+@if (in_array($activeTab, ['archives', 'intern-detail'], true))
+<!-- MODAL: DETAIL DOKUMEN (Read-only, dismissable) -->
+<x-db.modal
+  id="modalDocumentDetail"
+  title="Detail Dokumen"
+  title-id="docDetTitle"
+  subtitle="Informasi lengkap berkas dan peserta terkait"
+  subtitle-id="docDetSub"
+  size="md"
+  :dismissable="true"
+>
+  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+    <span id="docDetTypeChip" class="ui-chip">Dokumen</span>
+    <span id="docDetStorageChip" class="ui-chip">PDF Lokal</span>
+  </div>
+
+  <dl class="db-profile-readonly" style="margin:0;">
+    <div>
+      <dt>Nomor Surat</dt>
+      <dd id="docDetNumber" style="font-family:var(--font-mono);font-size:12.5px;">-</dd>
+    </div>
+    <div>
+      <dt>Tanggal Dokumen</dt>
+      <dd id="docDetDate" style="font-variant-numeric:tabular-nums;">-</dd>
+    </div>
+    <div>
+      <dt>Institusi</dt>
+      <dd id="docDetInst">-</dd>
+    </div>
+    <div>
+      <dt>Diunggah Oleh</dt>
+      <dd id="docDetUploader">-</dd>
+    </div>
+  </dl>
+
+  <div id="docDetNotesWrap" style="display:none;">
+    <div class="db-label" style="margin-bottom:6px;">Catatan</div>
+    <div id="docDetNotes" style="font-size:13px;line-height:1.55;color:var(--u-ink);padding:10px 12px;border-radius:8px;background:var(--u-fill);border:1px solid var(--u-line-soft);white-space:pre-line;"></div>
+  </div>
+
+  <div>
+    <div class="db-label" style="margin-bottom:6px;">Peserta Terkait</div>
+    <div id="docDetInterns" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+  </div>
+
+  <x-slot:footer>
+    <div id="docDetPrimaryActions" style="display:inline-flex;flex-wrap:wrap;gap:8px;"></div>
+    <div class="db-modal__foot-actions">
+      <button type="button" class="db-btn" onclick="closeModal('modalDocumentDetail')">Tutup</button>
+    </div>
+  </x-slot:footer>
+</x-db.modal>
 @endif
 
 @if ($activeTab === 'logbooks' && $user->isIntern() && ! $isLockedIntern)
@@ -718,104 +810,99 @@
 @endif
 
 @if ($user->isOperationalManager() && in_array($activeTab, ['mentors', 'users'], true))
-  <!-- MODAL: TAMBAH PEMBIMBING BPS -->
-  <div id="modalAddMentor" class="db-modal" onclick="if(event.target===this)closeModal('modalAddMentor')">
-    <div class="db-modal__panel">
-        <div class="db-card__head">
-          <div>
-            <h3 class="db-card__title">Tambah Akun Pembimbing BPS</h3>
-            <div class="db-card__sub">Pembuatan akun pembimbing untuk penempatan peserta magang</div>
-          </div>
-        <button type="button" class="db-icon-btn" onclick="closeModal('modalAddMentor')" aria-label="Tutup">
-          <x-ui.icon name="x" size="16" />
-        </button>
-      </div>
-
-      <form action="{{ route('dashboard.mentors.store') }}" method="POST" class="db-card__body" style="display:grid;gap:14px;">
-        @csrf
-        <input type="hidden" name="redirect_tab" value="{{ $activeTab }}">
-        <div class="db-field">
-          <label class="db-label" for="addMentorName">Nama Lengkap &amp; Gelar</label>
-          <input id="addMentorName" type="text" name="name" required maxlength="150" placeholder="Nama pegawai BPS" class="db-input">
-        </div>
-        <div class="db-field">
-          <label class="db-label" for="addMentorEmail">Email Resmi BPS</label>
-          <input id="addMentorEmail" type="email" name="email" required placeholder="nama@bps.go.id" class="db-input">
-        </div>
-        <div class="db-field">
-          <label class="db-label" for="addMentorDivision">Divisi / Fungsi Penempatan (Opsional)</label>
-          <select id="addMentorDivision" name="division_id" class="db-select">
-            <option value="">-- Dilengkapi pembimbing saat onboarding --</option>
-            @foreach (($activeDivisions ?? collect()) as $div)
-              <option value="{{ $div->id }}">{{ $div->name }}</option>
-            @endforeach
-          </select>
-        </div>
-        <p style="margin:0;font-size:12px;color:var(--u-muted);">Akun dibuat dengan kata sandi default. Pembimbing wajib mengganti sandi dan melengkapi NIP serta divisi saat masuk pertama.</p>
-
-        <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:6px;">
-          <button type="button" class="db-btn" onclick="closeModal('modalAddMentor')">Batal</button>
-          <button type="submit" class="db-btn db-btn--primary">Buat Akun Pembimbing</button>
-        </div>
-      </form>
-    </div>
+<!-- MODAL: TAMBAH PEMBIMBING BPS (Reusable db.modal, static backdrop) -->
+<x-db.modal
+  id="modalAddMentor"
+  title="Tambah Akun Pembimbing BPS"
+  subtitle="Pembuatan akun pembimbing untuk penempatan peserta magang"
+  size="md"
+  :dismissable="false"
+  :form="true"
+  :form-action="route('dashboard.mentors.store')"
+  form-method="POST"
+>
+  <input type="hidden" name="redirect_tab" value="{{ $activeTab }}">
+  <div class="db-field">
+    <label class="db-label" for="addMentorName">Nama Lengkap &amp; Gelar</label>
+    <input id="addMentorName" type="text" name="name" required maxlength="150" placeholder="Nama pegawai BPS" class="db-input">
   </div>
+  <div class="db-field">
+    <label class="db-label" for="addMentorEmail">Email Resmi BPS</label>
+    <input id="addMentorEmail" type="email" name="email" required placeholder="nama@bps.go.id" class="db-input">
+  </div>
+  <div class="db-field">
+    <label class="db-label" for="addMentorDivision">Divisi / Fungsi Penempatan (Opsional)</label>
+    <select id="addMentorDivision" name="division_id" class="db-select">
+      <option value="">-- Dilengkapi pembimbing saat onboarding --</option>
+      @foreach (($activeDivisions ?? collect()) as $div)
+        <option value="{{ $div->id }}">{{ $div->name }}</option>
+      @endforeach
+    </select>
+  </div>
+  <p style="margin:0;font-size:12px;color:var(--u-muted);">Akun dibuat dengan kata sandi default. Pembimbing wajib mengganti sandi dan melengkapi NIP serta divisi saat masuk pertama.</p>
+
+  <x-slot:footer>
+    <span class="db-modal__foot-meta">Tekan <strong>Batal</strong> atau <strong>×</strong> untuk menutup</span>
+    <div class="db-modal__foot-actions">
+      <button type="button" class="db-btn" onclick="closeModal('modalAddMentor')">Batal</button>
+      <button type="submit" class="db-btn db-btn--primary">Buat Akun Pembimbing</button>
+    </div>
+  </x-slot:footer>
+</x-db.modal>
 @endif
 
 @if ($user->isSuperAdmin() && $activeTab === 'users')
-  <!-- MODAL: TAMBAH AKUN PEJABAT / ADMIN (KEPALA_BPS, ADMIN, SUPER_ADMIN) -->
-  <div id="modalAddStaffAccount" class="db-modal" role="dialog" aria-modal="true" onclick="if(event.target===this)closeModal('modalAddStaffAccount')">
-    <div class="db-modal__panel">
-      <div class="db-card__head">
-        <div>
-          <h3 class="db-card__title">Tambah Akun Pejabat / Pengelola</h3>
-          <div class="db-card__sub">Buat akun individu baru untuk Kepala BPS, Admin Administrasi, atau Super Admin (TI).</div>
-        </div>
-        <button type="button" class="db-icon-btn" onclick="closeModal('modalAddStaffAccount')" aria-label="Tutup">
-          <x-ui.icon name="x" size="16" />
-        </button>
-      </div>
-
-      <form action="{{ route('dashboard.accounts.store') }}" method="POST" class="db-card__body" style="display:grid;gap:14px;">
-        @csrf
-        <div class="db-field">
-          <label class="db-label" for="addStaffName">Nama Lengkap &amp; Gelar</label>
-          <input id="addStaffName" type="text" name="name" required maxlength="150" placeholder="Nama lengkap pegawai BPS" class="db-input">
-        </div>
-        <div class="db-field">
-          <label class="db-label" for="addStaffEmail">Email Resmi BPS</label>
-          <input id="addStaffEmail" type="email" name="email" required placeholder="nama@bps.go.id" class="db-input">
-        </div>
-        <div class="db-field">
-          <label class="db-label" for="addStaffRole">Peran Akses</label>
-          <select id="addStaffRole" name="role" required class="db-select" onchange="toggleStaffDualHatVisibility(this.value)">
-            <option value="ADMIN">Admin Administrasi (Bagian Umum)</option>
-            <option value="KEPALA_BPS">Kepala BPS (Pimpinan · Read-Only Oversight)</option>
-            <option value="SUPER_ADMIN">Pengelola Sistem (Super Admin TI)</option>
-          </select>
-        </div>
-        <div id="addStaffDualHatWrap" style="display:grid;gap:10px;padding:10px 12px;border-radius:8px;background:var(--u-fill);border:1px solid var(--u-line-soft);">
-          <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;">
-            <input type="checkbox" name="is_mentor_active" value="1" id="addStaffDualHatCheck" style="width:15px;height:15px;accent-color:var(--p-accent);">
-            <span><strong>Aktifkan Rangkap Pembimbing (Dual-Hat)</strong> — izinkan membimbing peserta magang secara langsung</span>
-          </label>
-          <div class="db-field">
-            <label class="db-label" for="addStaffDiv">Divisi Penempatan (jika merangkap Pembimbing)</label>
-            <select id="addStaffDiv" name="division_id" class="db-select">
-              <option value="">-- Pilih Divisi --</option>
-              @foreach (($activeDivisions ?? collect()) as $div)
-                <option value="{{ $div->id }}">{{ $div->name }}</option>
-              @endforeach
-            </select>
-          </div>
-        </div>
-        <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:4px;">
-          <button type="button" class="db-btn" onclick="closeModal('modalAddStaffAccount')">Batal</button>
-          <button type="submit" class="db-btn db-btn--primary">Buat Akun</button>
-        </div>
-      </form>
+<!-- MODAL: TAMBAH AKUN PEJABAT / ADMIN (Reusable db.modal, static backdrop) -->
+<x-db.modal
+  id="modalAddStaffAccount"
+  title="Tambah Akun Pejabat / Pengelola"
+  subtitle="Buat akun individu baru untuk Kepala BPS, Admin Administrasi, atau Super Admin (TI)."
+  size="md"
+  :dismissable="false"
+  :form="true"
+  :form-action="route('dashboard.accounts.store')"
+  form-method="POST"
+>
+  <div class="db-field">
+    <label class="db-label" for="addStaffName">Nama Lengkap &amp; Gelar</label>
+    <input id="addStaffName" type="text" name="name" required maxlength="150" placeholder="Nama lengkap pegawai BPS" class="db-input">
+  </div>
+  <div class="db-field">
+    <label class="db-label" for="addStaffEmail">Email Resmi BPS</label>
+    <input id="addStaffEmail" type="email" name="email" required placeholder="nama@bps.go.id" class="db-input">
+  </div>
+  <div class="db-field">
+    <label class="db-label" for="addStaffRole">Peran Akses</label>
+    <select id="addStaffRole" name="role" required class="db-select" onchange="toggleStaffDualHatVisibility(this.value)">
+      <option value="ADMIN">Admin Administrasi (Bagian Umum)</option>
+      <option value="KEPALA_BPS">Kepala BPS (Pimpinan · Read-Only Oversight)</option>
+      <option value="SUPER_ADMIN">Pengelola Sistem (Super Admin TI)</option>
+    </select>
+  </div>
+  <div id="addStaffDualHatWrap" style="display:grid;gap:10px;padding:10px 12px;border-radius:8px;background:var(--u-fill);border:1px solid var(--u-line-soft);">
+    <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;">
+      <input type="checkbox" name="is_mentor_active" value="1" id="addStaffDualHatCheck" style="width:15px;height:15px;accent-color:var(--p-accent);">
+      <span><strong>Aktifkan Rangkap Pembimbing (Dual-Hat)</strong> — izinkan membimbing peserta magang secara langsung</span>
+    </label>
+    <div class="db-field">
+      <label class="db-label" for="addStaffDiv">Divisi Penempatan (jika merangkap Pembimbing)</label>
+      <select id="addStaffDiv" name="division_id" class="db-select">
+        <option value="">-- Pilih Divisi --</option>
+        @foreach (($activeDivisions ?? collect()) as $div)
+          <option value="{{ $div->id }}">{{ $div->name }}</option>
+        @endforeach
+      </select>
     </div>
   </div>
+
+  <x-slot:footer>
+    <span class="db-modal__foot-meta">Tekan <strong>Batal</strong> atau <strong>×</strong> untuk menutup</span>
+    <div class="db-modal__foot-actions">
+      <button type="button" class="db-btn" onclick="closeModal('modalAddStaffAccount')">Batal</button>
+      <button type="submit" class="db-btn db-btn--primary">Buat Akun</button>
+    </div>
+  </x-slot:footer>
+</x-db.modal>
 
   <!-- MODAL: UBAH PERAN / ROTASI JABATAN -->
   <div id="modalChangeRole" class="db-modal" role="dialog" aria-modal="true" onclick="if(event.target===this)closeModal('modalChangeRole')">
@@ -919,12 +1006,255 @@
     openModal('modalDeactivateAccount');
   }
 
-  function filterLetterInterns(q) {
-    const needle = (q || '').trim().toLowerCase();
-    document.querySelectorAll('#letterInternList [data-letter-intern]').forEach(function (el) {
-      el.style.display = (!needle || el.getAttribute('data-letter-intern').includes(needle)) ? 'flex' : 'none';
+  var docInternCatalog = @json($docInternPickerOptions ?? []);
+  var docSelectedInterns = [];
+  var docTagHighlightIndex = -1;
+  var docTagSuggestions = [];
+  var docInstAutoFilled = false;
+  var docNumberedTypes = @json(\App\Models\InternshipLetter::NUMBERED_TYPES);
+
+  function syncDocumentNumberVisibility() {
+    const typeEl = document.getElementById('letterTypeInput');
+    const numWrap = document.getElementById('letterNumberWrap');
+    const numLabel = document.getElementById('letterNumberLabel');
+    const numInput = document.getElementById('letterNumberInput');
+    const cvHint = document.getElementById('letterCvHint');
+    if (!typeEl || !numWrap) return;
+    const type = typeEl.value || 'PENGAJUAN';
+    const isCv = type === 'CV_RESUME';
+    numWrap.style.display = isCv ? 'none' : '';
+    if (cvHint) cvHint.style.display = isCv ? '' : 'none';
+    if (isCv && numInput) {
+      numInput.value = '';
+    }
+    if (numLabel) {
+      numLabel.textContent = docNumberedTypes.includes(type) ? 'Nomor Surat (Opsional)' : 'Nomor Dokumen (Opsional)';
+    }
+  }
+
+  function renderDocInternTags() {
+    const chipsEl = document.getElementById('docInternTagChips');
+    const hiddenEl = document.getElementById('docInternHiddenInputs');
+    const inputEl = document.getElementById('docInternTagInput');
+    if (!chipsEl || !hiddenEl) return;
+
+    chipsEl.innerHTML = '';
+    hiddenEl.innerHTML = '';
+
+    docSelectedInterns.forEach(function (intern) {
+      const chip = document.createElement('span');
+      chip.className = 'db-tag-chip';
+
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'db-tag-chip__name';
+      nameSpan.textContent = intern.name;
+      chip.appendChild(nameSpan);
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'db-tag-chip__remove';
+      removeBtn.setAttribute('aria-label', 'Hapus ' + intern.name);
+      removeBtn.textContent = '×';
+      removeBtn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        removeDocInternTag(intern.id);
+      });
+      chip.appendChild(removeBtn);
+      chipsEl.appendChild(chip);
+
+      const hidden = document.createElement('input');
+      hidden.type = 'hidden';
+      hidden.name = 'intern_ids[]';
+      hidden.value = String(intern.id);
+      hiddenEl.appendChild(hidden);
+    });
+
+    if (inputEl) {
+      inputEl.placeholder = docSelectedInterns.length > 0
+        ? 'Tambah peserta lain...'
+        : 'Ketik nama peserta, NIM, atau kampus...';
+    }
+  }
+
+  function closeDocInternMenu() {
+    const menu = document.getElementById('docInternTagMenu');
+    const input = document.getElementById('docInternTagInput');
+    if (menu) {
+      menu.classList.remove('is-open');
+      menu.innerHTML = '';
+    }
+    if (input) input.setAttribute('aria-expanded', 'false');
+    docTagSuggestions = [];
+    docTagHighlightIndex = -1;
+  }
+
+  function addDocInternTag(internObj) {
+    if (!internObj || !internObj.id) return;
+    const idNum = Number(internObj.id);
+    if (docSelectedInterns.some(function (x) { return Number(x.id) === idNum; })) return;
+
+    docSelectedInterns.push({
+      id: idNum,
+      name: internObj.name || 'Peserta',
+      institution_id: internObj.institution_id || null,
+      institution_name: internObj.institution_name || '',
+    });
+
+    // Auto-fill institusi dari peserta pertama bila belum dipilih manual
+    const instEl = document.getElementById('letterInstInput');
+    if (instEl && internObj.institution_id && (!instEl.value || docInstAutoFilled)) {
+      instEl.value = String(internObj.institution_id);
+      docInstAutoFilled = true;
+    }
+
+    renderDocInternTags();
+    const input = document.getElementById('docInternTagInput');
+    if (input) {
+      input.value = '';
+      input.focus();
+    }
+    closeDocInternMenu();
+  }
+
+  function removeDocInternTag(id) {
+    const idNum = Number(id);
+    docSelectedInterns = docSelectedInterns.filter(function (x) { return Number(x.id) !== idNum; });
+    renderDocInternTags();
+    if (docSelectedInterns.length === 0 && docInstAutoFilled) {
+      const instEl = document.getElementById('letterInstInput');
+      if (instEl) instEl.value = '';
+      docInstAutoFilled = false;
+    }
+  }
+
+  function renderDocInternSuggestions(query) {
+    const menu = document.getElementById('docInternTagMenu');
+    const input = document.getElementById('docInternTagInput');
+    if (!menu || !input) return;
+
+    const q = (query || '').trim().toLowerCase();
+    if (!q) {
+      closeDocInternMenu();
+      return;
+    }
+
+    const selectedSet = new Set(docSelectedInterns.map(function (x) { return Number(x.id); }));
+    docTagSuggestions = docInternCatalog.filter(function (item) {
+      if (selectedSet.has(Number(item.id))) return false;
+      const haystack = (item.name + ' ' + (item.nim || '') + ' ' + (item.institution_name || '')).toLowerCase();
+      return haystack.includes(q);
+    }).slice(0, 8);
+
+    menu.innerHTML = '';
+    if (docTagSuggestions.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'db-tag-picker__empty';
+      empty.textContent = 'Peserta tidak ditemukan.';
+      menu.appendChild(empty);
+      docTagHighlightIndex = -1;
+    } else {
+      docTagHighlightIndex = 0;
+      docTagSuggestions.forEach(function (item, idx) {
+        const opt = document.createElement('button');
+        opt.type = 'button';
+        opt.role = 'option';
+        opt.className = 'db-tag-picker__option' + (idx === 0 ? ' is-highlighted' : '');
+        opt.setAttribute('data-tag-opt-idx', String(idx));
+
+        const left = document.createElement('div');
+        left.style.minWidth = '0';
+        const nameEl = document.createElement('div');
+        nameEl.className = 'db-tag-picker__opt-name';
+        nameEl.textContent = item.name;
+        const metaEl = document.createElement('div');
+        metaEl.className = 'db-tag-picker__opt-meta';
+        metaEl.textContent = [item.nim, item.institution_name].filter(Boolean).join(' · ') || 'Institusi belum diisi';
+        left.appendChild(nameEl);
+        left.appendChild(metaEl);
+
+        const badge = document.createElement('span');
+        badge.className = 'ui-chip ' + (item.is_current ? 'ui-chip--green' : '');
+        badge.style.fontSize = '10.5px';
+        badge.textContent = item.is_current ? 'Aktif' : 'Alumni';
+
+        opt.appendChild(left);
+        opt.appendChild(badge);
+        opt.addEventListener('mousedown', function (ev) {
+          ev.preventDefault();
+          addDocInternTag(item);
+        });
+        menu.appendChild(opt);
+      });
+    }
+
+    menu.classList.add('is-open');
+    input.setAttribute('aria-expanded', 'true');
+  }
+
+  function updateDocTagHighlight() {
+    document.querySelectorAll('#docInternTagMenu .db-tag-picker__option').forEach(function (el, idx) {
+      const active = idx === docTagHighlightIndex;
+      el.classList.toggle('is-highlighted', active);
+      if (active) el.scrollIntoView({ block: 'nearest' });
     });
   }
+
+  (function initDocInternTagPicker() {
+    const input = document.getElementById('docInternTagInput');
+    const picker = document.getElementById('docInternTagPicker');
+    const instEl = document.getElementById('letterInstInput');
+    if (instEl && !instEl.dataset.tagBound) {
+      instEl.dataset.tagBound = '1';
+      instEl.addEventListener('change', function () {
+        docInstAutoFilled = false;
+      });
+    }
+    if (!input || !picker || input.dataset.tagBound) return;
+    input.dataset.tagBound = '1';
+
+    input.addEventListener('input', function () {
+      renderDocInternSuggestions(input.value);
+    });
+
+    input.addEventListener('keydown', function (ev) {
+      if (ev.key === 'ArrowDown') {
+        if (docTagSuggestions.length > 0) {
+          ev.preventDefault();
+          docTagHighlightIndex = (docTagHighlightIndex + 1) % docTagSuggestions.length;
+          updateDocTagHighlight();
+        }
+      } else if (ev.key === 'ArrowUp') {
+        if (docTagSuggestions.length > 0) {
+          ev.preventDefault();
+          docTagHighlightIndex = (docTagHighlightIndex - 1 + docTagSuggestions.length) % docTagSuggestions.length;
+          updateDocTagHighlight();
+        }
+      } else if (ev.key === 'Enter') {
+        if (docTagSuggestions.length > 0 && docTagHighlightIndex >= 0) {
+          ev.preventDefault();
+          addDocInternTag(docTagSuggestions[docTagHighlightIndex]);
+        }
+      } else if (ev.key === 'Backspace' && input.value === '' && docSelectedInterns.length > 0) {
+        removeDocInternTag(docSelectedInterns[docSelectedInterns.length - 1].id);
+      } else if (ev.key === 'Escape') {
+        if (docTagSuggestions.length > 0 || document.getElementById('docInternTagMenu')?.classList.contains('is-open')) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          closeDocInternMenu();
+        }
+      }
+    });
+
+    if (!window.__docInternClickOutsideBound) {
+      window.__docInternClickOutsideBound = true;
+      document.addEventListener('click', function (ev) {
+        const activePicker = document.getElementById('docInternTagPicker');
+        if (activePicker && !activePicker.contains(ev.target)) {
+          closeDocInternMenu();
+        }
+      });
+    }
+  })();
 
   var letterFormIsEdit = false;
   var letterFormHasExistingFile = false;
@@ -969,10 +1299,11 @@
     }
   }
 
-  function openLetterFormModal(data) {
+  function openLetterFormModal(data, preset) {
     const form = document.getElementById('letterForm');
     if (!form) return;
     const isEdit = Boolean(data && data.id);
+    const opts = preset || {};
     letterFormIsEdit = isEdit;
     letterFormHasExistingFile = Boolean(isEdit && data.has_file);
 
@@ -980,48 +1311,176 @@
     const pdfInput = document.getElementById('letterPdfInput');
     const pdfHint = document.getElementById('letterPdfHint');
     const driveInput = document.getElementById('letterDriveInput');
+    const redirectToEl = document.getElementById('letterRedirectTo');
+    const redirectInternEl = document.getElementById('letterRedirectInternId');
 
     form.action = isEdit ? data.update_url : @json(route('dashboard.letters.store'));
     methodEl.disabled = !isEdit;
+    if (redirectToEl) redirectToEl.value = opts.redirect_to || (isEdit && data.redirect_to ? data.redirect_to : '');
+    if (redirectInternEl) redirectInternEl.value = opts.redirect_intern_id || (isEdit && data.redirect_intern_id ? String(data.redirect_intern_id) : '');
 
-    document.getElementById('letterModalTitle').textContent = isEdit ? 'Edit Arsip Surat' : 'Tambah Arsip Surat';
+    document.getElementById('letterModalTitle').textContent = isEdit ? 'Edit Dokumen' : 'Tambahkan Dokumen';
     document.getElementById('letterModalSub').textContent = isEdit
-      ? 'Perbarui metadata surat, berkas PDF lokal, atau tautan Google Drive'
-      : 'Pilih metode penyimpanan: unggah PDF, tautan Google Drive, atau keduanya';
-    document.getElementById('letterSubmitBtn').textContent = isEdit ? 'Simpan Perubahan' : 'Simpan Arsip';
+      ? 'Perbarui detail dokumen, berkas PDF lokal, atau tautan Google Drive.'
+      : 'Unggah berkas PDF lokal, tautan Google Drive, atau keduanya sekaligus.';
+    document.getElementById('letterSubmitBtn').textContent = isEdit ? 'Simpan Perubahan' : 'Simpan Dokumen';
 
-    document.getElementById('letterNumberInput').value = isEdit ? (data.letter_number || '') : '';
-    document.getElementById('letterDateInput').value = isEdit ? (data.letter_date || '') : @json(now()->toDateString());
-    document.getElementById('letterTypeInput').value = isEdit ? (data.type || 'PENGAJUAN') : 'PENGAJUAN';
-    document.getElementById('letterNotesInput').value = isEdit ? (data.notes || '') : '';
-
-    const instEl = document.getElementById('letterInstInput');
-    if (instEl && isEdit && data.institution_id) {
-      instEl.value = String(data.institution_id);
+    const typeEl = document.getElementById('letterTypeInput');
+    if (typeEl) {
+      const targetType = isEdit ? (data.type || 'PENGAJUAN') : (opts.type || typeEl.options[0]?.value || 'PENGAJUAN');
+      if (Array.from(typeEl.options).some(function (o) { return o.value === targetType; })) {
+        typeEl.value = targetType;
+      }
     }
 
-    const selectedIds = new Set(isEdit && Array.isArray(data.intern_ids) ? data.intern_ids.map(Number) : []);
-    document.querySelectorAll('#letterInternList input[type="checkbox"]').forEach(function (cb) {
-      cb.checked = selectedIds.has(Number(cb.value));
+    document.getElementById('letterTitleInput').value = isEdit ? (data.title || data.letter_number || '') : '';
+    document.getElementById('letterNumberInput').value = isEdit ? (data.letter_number || '') : '';
+    document.getElementById('letterDateInput').value = isEdit ? (data.letter_date || '') : @json(now()->toDateString());
+    document.getElementById('letterNotesInput').value = isEdit ? (data.notes || '') : '';
+    syncDocumentNumberVisibility();
+
+    // Reset & isi tag peserta
+    docSelectedInterns = [];
+    docInstAutoFilled = false;
+    const instEl = document.getElementById('letterInstInput');
+    if (instEl) instEl.value = '';
+
+    const prefillIds = isEdit && Array.isArray(data.intern_ids)
+      ? data.intern_ids.map(Number)
+      : (opts.intern_id ? [Number(opts.intern_id)] : []);
+    const prefillMap = new Map();
+    if (isEdit && Array.isArray(data.intern_items)) {
+      data.intern_items.forEach(function (it) { prefillMap.set(Number(it.id), it); });
+    }
+    docInternCatalog.forEach(function (it) {
+      if (!prefillMap.has(Number(it.id))) prefillMap.set(Number(it.id), it);
     });
-    const searchEl = document.getElementById('letterInternSearch');
-    if (searchEl) {
-      searchEl.value = '';
-      filterLetterInterns('');
+    prefillIds.forEach(function (id) {
+      const found = prefillMap.get(id) || (opts.intern_id && Number(opts.intern_id) === id ? {
+        id: id,
+        name: opts.intern_name || 'Peserta',
+        institution_id: opts.institution_id || null,
+      } : null);
+      if (found) {
+        docSelectedInterns.push({
+          id: Number(found.id),
+          name: found.name || 'Peserta',
+          institution_id: found.institution_id || null,
+        });
+      }
+    });
+    renderDocInternTags();
+    closeDocInternMenu();
+    const tagInput = document.getElementById('docInternTagInput');
+    if (tagInput) tagInput.value = '';
+
+    if (instEl) {
+      const instVal = isEdit ? data.institution_id : (opts.institution_id || docSelectedInterns[0]?.institution_id || '');
+      instEl.value = instVal ? String(instVal) : '';
+      docInstAutoFilled = !isEdit && Boolean(instVal);
     }
 
     if (pdfInput) pdfInput.value = '';
     if (driveInput) driveInput.value = isEdit ? (data.external_url || '') : '';
 
     document.getElementById('letterPdfLabel').textContent = (isEdit && letterFormHasExistingFile)
-      ? 'Ganti Berkas PDF Surat (Opsional, Maks 5MB)'
-      : 'Berkas PDF Surat (Maks 5MB)';
+      ? 'Ganti Berkas PDF (Opsional, Maks 5MB)'
+      : 'Berkas PDF (Maks 5MB)';
     if (pdfHint) pdfHint.style.display = (isEdit && letterFormHasExistingFile) ? '' : 'none';
 
     const initialMode = isEdit ? (data.storage_mode || (data.external_url ? (data.has_file ? 'HYBRID' : 'GDRIVE') : 'FILE')) : 'FILE';
     setLetterStorageMode(initialMode);
 
     openModal('modalAddLetter');
+  }
+
+  function openDocumentDetailModal(doc) {
+    if (!doc) return;
+    document.getElementById('docDetTitle').textContent = doc.title || 'Detail Dokumen';
+    document.getElementById('docDetSub').textContent = doc.type_label || 'Dokumen';
+
+    const typeChip = document.getElementById('docDetTypeChip');
+    if (typeChip) {
+      typeChip.className = 'ui-chip ' + (doc.type_tone || '');
+      typeChip.textContent = doc.type_label || 'Dokumen';
+    }
+    const storageChip = document.getElementById('docDetStorageChip');
+    if (storageChip) {
+      storageChip.className = 'ui-chip ' + (doc.storage_tone || '');
+      storageChip.textContent = doc.storage_label || 'PDF Lokal';
+    }
+
+    document.getElementById('docDetNumber').textContent = doc.letter_number || '—';
+    document.getElementById('docDetDate').textContent = doc.date_label || '—';
+    document.getElementById('docDetInst').textContent = doc.institution_name || '—';
+    document.getElementById('docDetUploader').textContent = doc.uploader_name || '—';
+
+    const notesWrap = document.getElementById('docDetNotesWrap');
+    const notesEl = document.getElementById('docDetNotes');
+    if (doc.notes) {
+      notesWrap.style.display = '';
+      notesEl.textContent = doc.notes;
+    } else {
+      notesWrap.style.display = 'none';
+    }
+
+    const internsEl = document.getElementById('docDetInterns');
+    internsEl.innerHTML = '';
+    const list = Array.isArray(doc.interns) ? doc.interns : [];
+    if (list.length === 0) {
+      const muted = document.createElement('span');
+      muted.style.cssText = 'font-size:12.5px;color:var(--u-muted);';
+      muted.textContent = 'Dokumen umum (tidak ditautkan ke peserta tertentu)';
+      internsEl.appendChild(muted);
+    } else {
+      list.forEach(function (it) {
+        if (it.url) {
+          const link = document.createElement('a');
+          link.href = it.url;
+          link.className = 'ui-chip';
+          link.style.textDecoration = 'none';
+          link.textContent = it.name;
+          internsEl.appendChild(link);
+        } else {
+          const chip = document.createElement('span');
+          chip.className = 'ui-chip';
+          chip.textContent = it.name;
+          internsEl.appendChild(chip);
+        }
+      });
+    }
+
+    const actionsEl = document.getElementById('docDetPrimaryActions');
+    actionsEl.innerHTML = '';
+    if (doc.preview_url) {
+      const prevBtn = document.createElement('button');
+      prevBtn.type = 'button';
+      prevBtn.className = 'db-btn db-btn--primary db-btn--sm';
+      prevBtn.textContent = 'Preview PDF';
+      prevBtn.addEventListener('click', function () {
+        closeModal('modalDocumentDetail');
+        openPdfPreview(doc.preview_url, doc.title, doc.download_url);
+      });
+      actionsEl.appendChild(prevBtn);
+    }
+    if (doc.download_url) {
+      const dlLink = document.createElement('a');
+      dlLink.href = doc.download_url;
+      dlLink.className = 'db-btn db-btn--sm';
+      dlLink.textContent = 'Unduh PDF';
+      actionsEl.appendChild(dlLink);
+    }
+    if (doc.drive_url) {
+      const gdLink = document.createElement('a');
+      gdLink.href = doc.drive_url;
+      gdLink.target = '_blank';
+      gdLink.rel = 'noopener noreferrer';
+      gdLink.className = 'db-btn ' + (doc.preview_url ? '' : 'db-btn--primary ') + 'db-btn--sm';
+      gdLink.textContent = 'Buka Google Drive';
+      actionsEl.appendChild(gdLink);
+    }
+
+    openModal('modalDocumentDetail');
   }
 
   function updateLogbookDescCounter() {

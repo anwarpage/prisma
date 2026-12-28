@@ -217,7 +217,7 @@ class DashboardController extends Controller
             ])->orderByDesc('interns_count')->get()
             : collect();
 
-        // Arsip Surat
+        // Dokumen
         $letters = collect();
         $letterTypeCounts = collect();
         $letterYears = collect();
@@ -226,7 +226,9 @@ class DashboardController extends Controller
         if (in_array($activeTab, ['overview', 'archives'], true) && ($activeTab === 'archives' || self::OVERVIEW_WIDGETS['activities'])) {
             $lettersBase = InternshipLetter::query()
                 ->when($user->isIntern(), fn ($q) => $q->whereHas('interns', fn ($iq) => $iq->where('user_id', $user->id)))
-                ->when($isPureMentor, fn ($q) => $q->whereHas('interns', fn ($iq) => $iq->accessibleToMentor($mentorId ?? 0)));
+                ->when($isPureMentor, fn ($q) => $q->where(fn ($mq) => $mq
+                    ->whereHas('interns', fn ($iq) => $iq->accessibleToMentor($mentorId ?? 0))
+                    ->orWhere('uploaded_by', $user->id)));
 
             if ($activeTab === 'overview') {
                 $letters = (clone $lettersBase)
@@ -267,11 +269,15 @@ class DashboardController extends Controller
                     ->when($filterMode !== '', fn ($q) => $q->where('storage_mode', $filterMode))
                     ->with([
                         'institution',
+                        'uploader:id,name,role',
                         'interns' => fn ($q) => $q
                             ->when($user->isIntern(), fn ($iq) => $iq->where('user_id', $user->id))
                             ->when($isPureMentor, fn ($iq) => $iq->accessibleToMentor($mentorId ?? 0))
-                            ->with('user'),
-                    ])->withCount('interns')->orderByDesc('letter_date');
+                            ->with(['user:id,name', 'institution:id,canonical_name']),
+                    ])
+                    ->withCount('interns')
+                    ->orderByRaw('COALESCE(letter_date, CAST(uploaded_at AS DATE), CAST(created_at AS DATE)) DESC')
+                    ->orderByDesc('id');
                 $letters = $this->paginateAdaptive($lettersQuery, $request);
             }
         }
@@ -815,7 +821,11 @@ class DashboardController extends Controller
             'mentor.user',
             'mentor.division',
             'mentorHistories.mentor.user',
-            'letters',
+            'letters' => fn ($q) => $q
+                ->with(['institution:id,canonical_name', 'uploader:id,name,role', 'interns.user:id,name', 'interns.institution:id,canonical_name'])
+                ->withCount('interns')
+                ->orderByRaw('COALESCE(letter_date, CAST(uploaded_at AS DATE), CAST(created_at AS DATE)) DESC')
+                ->orderByDesc('id'),
             'projects.reviewer',
             'projects.milestones',
             'projects.histories.actor:id,name',
@@ -835,6 +845,12 @@ class DashboardController extends Controller
         $isOwnIntern = $user->isIntern() && $user->internProfile?->id === $intern->id;
 
         $canEditIntern = $user->isOperationalManager() || $isCurrentMentor || ($isOwnIntern && ! $intern->is_locked);
+        $canUploadDocumentForIntern = $user->isOperationalManager()
+            || ($isCurrentMentor && $intern->is_current)
+            || ($isOwnIntern && ! $intern->is_locked && (bool) $intern->institution_id);
+        $detailInstitutions = $canUploadDocumentForIntern && ! $user->isIntern()
+            ? Institution::orderBy('canonical_name')->get()
+            : collect();
         $canViewEvaluations = $user->canViewAllOfficeData() || $isCurrentMentor || $isFormerMentor || $isOwnIntern;
         $canSubmitEvaluation = $isCurrentMentor;
         // Zero-Trust Blind Review: ADMIN, SUPER_ADMIN, dan pembimbing lain (termasuk mantan pembimbing untuk feedback milik mentor baru) tidak boleh melihat tab feedback.
@@ -917,6 +933,8 @@ class DashboardController extends Controller
             'activeGlobalAspects' => $activeGlobalAspects,
             'activeCurriculumAspects' => $activeCurriculumAspects,
             'canEditIntern' => $canEditIntern,
+            'canUploadDocumentForIntern' => $canUploadDocumentForIntern,
+            'institutions' => $detailInstitutions,
             'canViewEvaluations' => $canViewEvaluations,
             'canSubmitEvaluation' => $canSubmitEvaluation,
             'canViewFeedback' => $canViewFeedback,
@@ -1270,15 +1288,50 @@ class DashboardController extends Controller
                     $mentorSupervised = $mySupervisedInterns;
                 }
             }
-        } elseif ($activeTab === 'archives' && $user->isOperationalManager()) {
-            $allInterns = InternProfile::select(['id', 'user_id', 'institution_id', 'status', 'start_date', 'end_date'])
-                ->with([
-                    'user:id,name',
-                    'institution:id,canonical_name',
-                ])
-                ->orderByDesc('start_date')
-                ->get();
-            $summaryInterns = $allInterns;
+        } elseif ($activeTab === 'archives') {
+            if ($user->isOperationalManager()) {
+                $allInterns = InternProfile::select(['id', 'user_id', 'institution_id', 'nim_nisn', 'status', 'start_date', 'end_date'])
+                    ->with([
+                        'user:id,name',
+                        'institution:id,canonical_name',
+                    ])
+                    ->orderByDesc('start_date')
+                    ->get();
+                $summaryInterns = $allInterns;
+            } elseif ($isPureMentor) {
+                $allInterns = InternProfile::activeNow()
+                    ->where('mentor_id', $mentorId ?? 0)
+                    ->select(['id', 'user_id', 'institution_id', 'nim_nisn', 'status', 'start_date', 'end_date'])
+                    ->with([
+                        'user:id,name',
+                        'institution:id,canonical_name',
+                    ])
+                    ->orderByDesc('start_date')
+                    ->get();
+                $summaryInterns = $allInterns;
+            }
+        } elseif ($activeTab === 'intern-detail' && $detailIntern !== null) {
+            if ($user->isOperationalManager()) {
+                $allInterns = InternProfile::select(['id', 'user_id', 'institution_id', 'nim_nisn', 'status', 'start_date', 'end_date'])
+                    ->with([
+                        'user:id,name',
+                        'institution:id,canonical_name',
+                    ])
+                    ->orderByDesc('start_date')
+                    ->get();
+                $summaryInterns = $allInterns;
+            } elseif ($isPureMentor) {
+                $allInterns = InternProfile::activeNow()
+                    ->where('mentor_id', $mentorId ?? 0)
+                    ->select(['id', 'user_id', 'institution_id', 'nim_nisn', 'status', 'start_date', 'end_date'])
+                    ->with([
+                        'user:id,name',
+                        'institution:id,canonical_name',
+                    ])
+                    ->orderByDesc('start_date')
+                    ->get();
+                $summaryInterns = $allInterns;
+            }
         } elseif ($activeTab === 'projects') {
             if ($user->canViewAllOfficeData()) {
                 $allInterns = InternProfile::select(['id', 'user_id', 'institution_id', 'mentor_id', 'status', 'admission_track', 'start_date', 'end_date', 'has_project'])
@@ -1388,11 +1441,13 @@ class DashboardController extends Controller
                     ->get();
             }
             $cmdLetters = InternshipLetter::query()
-                ->select(['id', 'institution_id', 'letter_number', 'type', 'letter_date'])
+                ->select(['id', 'title', 'institution_id', 'letter_number', 'type', 'letter_date'])
                 ->when($user->isIntern(), fn ($q) => $q->whereHas('interns', fn ($iq) => $iq->where('user_id', $user->id)))
-                ->when($isPureMentor, fn ($q) => $q->whereHas('interns', fn ($iq) => $iq->accessibleToMentor($mentorId ?? 0)))
+                ->when($isPureMentor, fn ($q) => $q->where(fn ($mq) => $mq
+                    ->whereHas('interns', fn ($iq) => $iq->accessibleToMentor($mentorId ?? 0))
+                    ->orWhere('uploaded_by', $user->id)))
                 ->with('institution:id,canonical_name')
-                ->orderByDesc('letter_date')
+                ->orderByRaw('COALESCE(letter_date, CAST(uploaded_at AS DATE), CAST(created_at AS DATE)) DESC')
                 ->take(40)
                 ->get();
         }

@@ -81,8 +81,8 @@
       ],
       'missing_penerimaan' => [
           'tone' => 'info',
-          'title' => 'Tindak Lanjut: Arsip Surat Penerimaan',
-          'desc' => 'Klik "Tambah Arsip Surat" dan pilih jenis Surat Penerimaan apabila surat resmi dari BPS telah Anda terima.',
+          'title' => 'Tindak Lanjut: Dokumen Surat Penerimaan Magang',
+          'desc' => 'Surat Penerimaan Magang dari BPS belum tersedia pada daftar dokumen Anda. Hubungi admin bila berkas resmi belum diunggah.',
           'reset_url' => route('dashboard', ['tab' => 'archives']),
       ],
       'quota' => [

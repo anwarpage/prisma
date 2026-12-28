@@ -15,7 +15,7 @@ class ActivityLog extends Model
         'PROJECT' => 'Proyek Akhir',
         'MILESTONE' => 'Milestone Proyek',
         'EVALUATION' => 'Evaluasi',
-        'ARCHIVE' => 'Arsip Surat',
+        'ARCHIVE' => 'Dokumen',
         'INTERN' => 'Peserta & Bimbingan',
     ];
 
@@ -200,7 +200,7 @@ class ActivityLog extends Model
             'logbooks' => 'Absen & Logbook',
             'projects' => 'Proyek Akhir',
             'reviews' => 'Evaluasi',
-            'archives' => 'Arsip Surat',
+            'archives' => 'Dokumen',
             'users' => 'Pengguna',
             'settings' => 'Pengaturan',
         ];
