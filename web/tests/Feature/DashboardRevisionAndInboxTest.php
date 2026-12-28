@@ -64,13 +64,18 @@ class DashboardRevisionAndInboxTest extends TestCase
             ->assertDontSee('Perlu Ditindaklanjuti')
             ->assertDontSee('Aktivitas Terbaru');
 
-        $this->actingAs($admin)->get('/dashboard?tab=settings')
+        $this->actingAs($admin)->get('/dashboard?tab=settings&section=office')
             ->assertOk()
             ->assertSee('Kuota Kapasitas Magang Kantor')
-            ->assertSee('id="modalOfficeQuota"', false);
+            ->assertSee('Master Divisi / Fungsi Penempatan')
+            ->assertSee('id="settingsOfficeQuotaInput"', false)
+            ->assertDontSee('id="modalOfficeQuota"', false);
 
-        $this->actingAs($kepala)->get('/dashboard?tab=settings')
+        $this->actingAs($kepala)->get('/dashboard?tab=settings&section=office')
             ->assertOk()
+            ->assertSee('Kuota Kapasitas Magang Kantor')
+            ->assertSee('Mode Baca')
+            ->assertDontSee('id="settingsOfficeQuotaInput"', false)
             ->assertDontSee('id="modalOfficeQuota"', false);
 
         // Pembimbing BPS: Perlu Ditindaklanjuti, Indeks Evaluasi, dan Aktivitas Terbaru tersembunyi

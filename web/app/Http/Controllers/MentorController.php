@@ -8,6 +8,7 @@ use App\Models\MentorProfile;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\GovernanceAuditor;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -163,31 +164,149 @@ class MentorController extends Controller
             ]
         );
 
+        if ($request->input('redirect_to') === 'mentor-detail') {
+            return redirect()->route('dashboard.mentors.show', ['mentor' => $mentor, 'section' => 'profile'])
+                ->with('status', 'Divisi pembimbing '.$mentor->user->name.' diperbarui menjadi '.($division?->name ?? 'Belum ditetapkan').'.');
+        }
+
         return redirect()->route('dashboard', ['tab' => $request->input('redirect_tab', 'mentors')])
             ->with('status', 'Divisi pembimbing '.$mentor->user->name.' diperbarui menjadi '.($division?->name ?? 'Belum ditetapkan').'.');
     }
 
-    public function assignInternsToMentor(Request $request): RedirectResponse
+    /** Memindahkan penempatan peserta aktif antar pembimbing atau melepas ke pool belum ditempatkan (Kanban DnD & Quick-Move). */
+    public function updatePlacement(Request $request, InternProfile $intern): JsonResponse|RedirectResponse
+    {
+        Gate::authorize('interns.manage');
+
+        if (! $intern->is_current) {
+            $msg = 'Peserta berstatus alumni tidak dapat dipindahkan melalui papan pengelompokan aktif.';
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $msg], 422);
+            }
+
+            return back()->withErrors(['placement' => $msg]);
+        }
+
+        $data = $request->validate([
+            'mentor_id' => ['nullable', 'integer', MentorProfile::activeMentorRule()],
+        ]);
+
+        $newMentorId = ! empty($data['mentor_id']) ? (int) $data['mentor_id'] : null;
+        $previousMentorId = $intern->mentor_id ? (int) $intern->mentor_id : null;
+        $intern->loadMissing(['user', 'mentor.user', 'mentor.division']);
+        $previousMentorName = $intern->mentor?->user?->name;
+
+        $newMentor = $newMentorId ? MentorProfile::with(['user', 'division'])->findOrFail($newMentorId) : null;
+
+        if ($previousMentorId !== $newMentorId) {
+            DB::transaction(function () use ($intern, $newMentor, $previousMentorId, $previousMentorName) {
+                $intern->update(['mentor_id' => $newMentor?->id]);
+
+                if ($newMentor) {
+                    $action = $previousMentorId ? 'mentor_reassigned' : 'mentor_assigned';
+                    $title = $previousMentorId
+                        ? ($intern->user?->name ?? 'Peserta').' dipindahkan dari '.$previousMentorName.' ke '.$newMentor->user->name
+                        : ($intern->user?->name ?? 'Peserta').' ditempatkan ke pembimbing '.$newMentor->user->name;
+
+                    ActivityLogger::record(
+                        category: 'INTERN',
+                        action: $action,
+                        title: $title,
+                        description: 'Divisi '.$newMentor->division_name,
+                        internId: $intern->id,
+                        mentorId: $newMentor->id,
+                        targetTab: 'mentors',
+                        targetUrl: route('dashboard.interns.show', $intern),
+                    );
+                } else {
+                    ActivityLogger::record(
+                        category: 'INTERN',
+                        action: 'mentor_unassigned',
+                        title: ($intern->user?->name ?? 'Peserta').' dilepas dari bimbingan '.($previousMentorName ?? 'pembimbing'),
+                        internId: $intern->id,
+                        mentorId: $previousMentorId,
+                        targetTab: 'mentors',
+                        targetUrl: route('dashboard.interns.show', $intern),
+                    );
+                }
+            });
+        }
+
+        $message = $newMentor
+            ? ($intern->user?->name ?? 'Peserta').' ditempatkan ke '.$newMentor->user->name.' ('.$newMentor->division_name.').'
+            : ($intern->user?->name ?? 'Peserta').' dikembalikan ke daftar belum memiliki pembimbing.';
+
+        if ($request->expectsJson()) {
+            $activeCounts = InternProfile::activeNow()
+                ->selectRaw('COALESCE(mentor_id, 0) as mid, COUNT(*) as c')
+                ->groupBy('mid')
+                ->pluck('c', 'mid')
+                ->map(fn ($v) => (int) $v)
+                ->all();
+
+            return response()->json([
+                'status' => 'ok',
+                'message' => $message,
+                'intern_id' => $intern->id,
+                'previous_mentor_id' => $previousMentorId,
+                'new_mentor_id' => $newMentorId,
+                'unassigned_count' => $activeCounts[0] ?? 0,
+                'mentor_counts' => collect($activeCounts)->except(0)->all(),
+            ]);
+        }
+
+        if ($request->input('redirect_to') === 'mentor-detail' && $request->filled('redirect_mentor_id')) {
+            return redirect()->route('dashboard.mentors.show', ['mentor' => $request->integer('redirect_mentor_id'), 'section' => 'active_interns'])
+                ->with('status', $message);
+        }
+
+        return redirect()->route('dashboard', ['tab' => 'mentors', 'view' => $request->input('redirect_view', 'grouping')])
+            ->with('status', $message);
+    }
+
+    public function assignInternsToMentor(Request $request): JsonResponse|RedirectResponse
     {
         Gate::authorize('interns.manage');
 
         $data = $request->validate([
             'mentor_id' => ['required', 'integer', MentorProfile::activeMentorRule()],
             'intern_ids' => ['required', 'array', 'min:1'],
-            'intern_ids.*' => ['required', 'exists:intern_profiles,id'],
+            'intern_ids.*' => ['required', 'integer', 'exists:intern_profiles,id'],
+            'only_unassigned' => ['nullable', 'boolean'],
         ]);
 
+        $onlyUnassigned = (bool) ($data['only_unassigned'] ?? false);
         $mentor = MentorProfile::with(['user', 'division'])->findOrFail($data['mentor_id']);
-        $interns = InternProfile::with('user')->whereIn('id', $data['intern_ids'])->get();
-        $count = 0;
+        $assignedIds = [];
+        $skippedIds = [];
 
-        DB::transaction(function () use ($interns, $mentor, &$count) {
+        DB::transaction(function () use ($data, $mentor, $onlyUnassigned, &$assignedIds, &$skippedIds) {
+            $interns = InternProfile::with('user')
+                ->whereIn('id', array_values(array_unique($data['intern_ids'])))
+                ->lockForUpdate()
+                ->get();
+
             foreach ($interns as $intern) {
+                if (! $intern->is_current) {
+                    $skippedIds[] = $intern->id;
+                    continue;
+                }
+                if ($onlyUnassigned && $intern->mentor_id !== null) {
+                    $skippedIds[] = $intern->id;
+                    continue;
+                }
+                if ((int) $intern->mentor_id === (int) $mentor->id) {
+                    $skippedIds[] = $intern->id;
+                    continue;
+                }
+
+                $previousMentorId = $intern->mentor_id ? (int) $intern->mentor_id : null;
                 $intern->update(['mentor_id' => $mentor->id]);
-                $count++;
+                $assignedIds[] = $intern->id;
+
                 ActivityLogger::record(
                     category: 'INTERN',
-                    action: 'mentor_assigned',
+                    action: $previousMentorId ? 'mentor_reassigned' : 'mentor_assigned',
                     title: ($intern->user?->name ?? 'Peserta').' ditempatkan ke pembimbing '.$mentor->user->name,
                     description: 'Divisi '.$mentor->division_name,
                     internId: $intern->id,
@@ -198,30 +317,58 @@ class MentorController extends Controller
             }
         });
 
-        return redirect()->route('dashboard', ['tab' => $request->input('redirect_tab', 'mentors')])
-            ->with('status', $count.' peserta magang berhasil dikelompokkan ke bimbingan '.$mentor->user->name.' ('.$mentor->division_name.').');
+        $count = count($assignedIds);
+        $skippedCount = count($skippedIds);
+
+        if ($count === 0) {
+            $errorMsg = $onlyUnassigned
+                ? 'Peserta yang dipilih sudah memiliki pembimbing lain atau tidak lagi berstatus aktif. Muat ulang daftar untuk melihat status terbaru.'
+                : 'Tidak ada peserta aktif baru yang berubah penempatannya.';
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => $errorMsg,
+                    'assigned_ids' => [],
+                    'skipped_ids' => $skippedIds,
+                ], 422);
+            }
+
+            return back()->withErrors(['assign' => $errorMsg]);
+        }
+
+        $message = $count.' peserta magang berhasil dikelompokkan ke bimbingan '.$mentor->user->name.' ('.$mentor->division_name.').';
+        if ($skippedCount > 0) {
+            $message .= ' '.$skippedCount.' peserta dilewati karena sudah berubah status atau ditempatkan.';
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'status' => 'ok',
+                'message' => $message,
+                'mentor_id' => $mentor->id,
+                'assigned_ids' => $assignedIds,
+                'skipped_ids' => $skippedIds,
+                'count' => $count,
+            ]);
+        }
+
+        if ($request->input('redirect_to') === 'mentor-detail') {
+            return redirect()->route('dashboard.mentors.show', ['mentor' => $mentor, 'section' => 'active_interns'])
+                ->with('status', $message);
+        }
+
+        return redirect()->route('dashboard', ['tab' => $request->input('redirect_tab', 'mentors'), 'view' => $request->input('redirect_view', 'grouping')])
+            ->with('status', $message);
     }
 
-    public function unassignInternFromMentor(Request $request, InternProfile $intern): RedirectResponse
+    public function unassignInternFromMentor(Request $request, InternProfile $intern): JsonResponse|RedirectResponse
     {
-        Gate::authorize('interns.manage');
+        $request->merge([
+            'mentor_id' => null,
+            'redirect_mentor_id' => $request->input('redirect_mentor_id', $intern->mentor_id),
+        ]);
 
-        $previousMentorId = $intern->mentor_id;
-        $previousMentor = $intern->mentor?->user?->name ?? 'pembimbing';
-        $intern->update(['mentor_id' => null]);
-
-        ActivityLogger::record(
-            category: 'INTERN',
-            action: 'mentor_unassigned',
-            title: ($intern->user?->name ?? 'Peserta').' dilepas dari bimbingan '.$previousMentor,
-            internId: $intern->id,
-            mentorId: $previousMentorId,
-            targetTab: 'mentors',
-            targetUrl: route('dashboard.interns.show', $intern),
-        );
-
-        return redirect()->route('dashboard', ['tab' => $request->input('redirect_tab', 'mentors')])
-            ->with('status', 'Peserta '.$intern->user->name.' dikeluarkan dari kelompok bimbingan '.$previousMentor.'.');
+        return $this->updatePlacement($request, $intern);
     }
 
     public function destroyMentor(Request $request, MentorProfile $mentor): RedirectResponse

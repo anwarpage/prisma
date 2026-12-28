@@ -92,23 +92,4 @@ class MentorProfile extends Model
             }
         };
     }
-
-    /** Data profil pembimbing yang aman ditampilkan ke peserta & staf (tanpa data privat). */
-    public function detailPayload(): array
-    {
-        return [
-            'name' => $this->user->name,
-            'email' => $this->user->email,
-            'phone' => $this->user->phone,
-            'photo_url' => $this->user->photo_url,
-            'nip' => $this->nip,
-            'division_id' => $this->division_id,
-            'division' => $this->division_name,
-            'position' => $this->position,
-            'last_education' => $this->last_education,
-            'expertise_tags' => $this->expertise_tags ?? [],
-            'role_label' => $this->user->shortRoleLabel(),
-            'is_dual_hat' => $this->user->isDualHatMentor(),
-        ];
-    }
 }

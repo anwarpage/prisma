@@ -45,7 +45,7 @@ class DivisionController extends Controller
             ]
         );
 
-        return redirect()->route('dashboard', ['tab' => $request->input('redirect_tab', 'mentors')])
+        return redirect()->route('dashboard', $this->redirectParams($request))
             ->with('status', 'Divisi/fungsi "'.$division->name.'" berhasil ditambahkan.');
     }
 
@@ -87,7 +87,7 @@ class DivisionController extends Controller
             ]
         );
 
-        return redirect()->route('dashboard', ['tab' => $request->input('redirect_tab', 'mentors')])
+        return redirect()->route('dashboard', $this->redirectParams($request))
             ->with('status', 'Divisi/fungsi "'.$division->name.'" berhasil diperbarui.');
     }
 
@@ -95,8 +95,10 @@ class DivisionController extends Controller
     {
         Gate::authorize('divisions.manage');
 
+        $redirectParams = $this->redirectParams($request);
+
         if ($division->is_active && ! $division->canBeArchived()) {
-            return redirect()->route('dashboard', ['tab' => $request->input('redirect_tab', 'mentors')])
+            return redirect()->route('dashboard', $redirectParams)
                 ->withErrors(['division' => 'Pindahkan terlebih dahulu seluruh pembimbing aktif dari divisi "'.$division->name.'" sebelum mengarsipkannya.']);
         }
 
@@ -111,7 +113,7 @@ class DivisionController extends Controller
             ]
         );
 
-        return redirect()->route('dashboard', ['tab' => $request->input('redirect_tab', 'mentors')])
+        return redirect()->route('dashboard', $redirectParams)
             ->with('status', 'Divisi/fungsi "'.$division->name.'" '.($nextState ? 'diaktifkan kembali.' : 'diarsipkan.'));
     }
 
@@ -119,8 +121,10 @@ class DivisionController extends Controller
     {
         Gate::authorize('divisions.manage');
 
+        $redirectParams = $this->redirectParams($request);
+
         if (! $division->canBeHardDeleted()) {
-            return redirect()->route('dashboard', ['tab' => $request->input('redirect_tab', 'mentors')])
+            return redirect()->route('dashboard', $redirectParams)
                 ->withErrors(['division' => 'Divisi "'.$division->name.'" sudah terhubung dengan data pembimbing. Gunakan Arsipkan Divisi agar riwayat tetap terjaga.']);
         }
 
@@ -136,7 +140,18 @@ class DivisionController extends Controller
             ]
         );
 
-        return redirect()->route('dashboard', ['tab' => $request->input('redirect_tab', 'mentors')])
+        return redirect()->route('dashboard', $redirectParams)
             ->with('status', 'Divisi/fungsi "'.$divName.'" berhasil dihapus permanen.');
+    }
+
+    /** @return array<string, mixed> */
+    private function redirectParams(Request $request): array
+    {
+        $params = ['tab' => $request->input('redirect_tab', 'settings')];
+        if ($params['tab'] === 'settings') {
+            $params['section'] = $request->input('redirect_section', 'office');
+        }
+
+        return $params;
     }
 }

@@ -51,7 +51,7 @@
 </div>
 @endif
 
-@if ($user->isOperationalManager() && in_array($activeTab, ['overview', 'settings'], true))
+@if ($user->isOperationalManager() && $activeTab === 'overview')
 <!-- MODAL: ATUR KUOTA KANTOR GLOBAL -->
 <div id="modalOfficeQuota" class="db-modal" onclick="if(event.target===this)closeModal('modalOfficeQuota')">
   <div class="db-modal__panel" style="max-width:420px;">
@@ -762,165 +762,6 @@
   </div>
 @endif
 
-@if ($user->isOperationalManager() && $activeTab === 'mentors')
-  <!-- MODAL: KELOLA MASTER DIVISI / FUNGSI DINAMIS -->
-  <div id="modalManageDivisions" class="db-modal" role="dialog" aria-modal="true" onclick="if(event.target===this)closeModal('modalManageDivisions')">
-    <div class="db-modal__panel db-modal__panel--wide">
-      <div class="db-card__head">
-        <div>
-          <h3 class="db-card__title">Kelola Divisi / Fungsi Penempatan</h3>
-          <div class="db-card__sub">Tambah, ubah nama, arsipkan, atau hapus divisi kosong untuk mengelompokkan pembimbing &amp; peserta magang.</div>
-        </div>
-        <button type="button" class="db-icon-btn" onclick="closeModal('modalManageDivisions')" aria-label="Tutup">
-          <x-ui.icon name="x" size="16" />
-        </button>
-      </div>
-
-      <div class="db-card__body" style="display:grid;gap:16px;">
-        <form action="{{ route('dashboard.divisions.store') }}" method="POST" style="display:grid;grid-template-columns:1fr 1.2fr auto;gap:8px;align-items:end;padding-bottom:14px;border-bottom:1px solid var(--u-line);">
-          @csrf
-          <input type="hidden" name="redirect_tab" value="mentors">
-          <div class="db-field">
-            <label class="db-label" for="newDivisionName">Nama Divisi Baru</label>
-            <input id="newDivisionName" type="text" name="name" required minlength="2" maxlength="120" placeholder="Contoh: Tim Sensus Ekonomi" class="db-input">
-          </div>
-          <div class="db-field">
-            <label class="db-label" for="newDivisionDesc">Keterangan Singkat (Opsional)</label>
-            <input id="newDivisionDesc" type="text" name="description" maxlength="255" placeholder="Ruang lingkup kegiatan magang..." class="db-input">
-          </div>
-          <button type="submit" class="db-btn db-btn--primary" style="height:36px;">Tambah</button>
-        </form>
-
-        <div style="display:grid;gap:8px;max-height:360px;overflow-y:auto;">
-          @forelse (($divisions ?? collect()) as $div)
-            <div style="display:grid;gap:8px;padding:10px 12px;border-radius:8px;border:1px solid var(--u-line-soft);background:var(--u-fill);">
-              <form action="{{ route('dashboard.divisions.update', $div) }}" method="POST" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-                @csrf
-                @method('PATCH')
-                <input type="hidden" name="redirect_tab" value="mentors">
-                <input type="text" name="name" value="{{ $div->name }}" required minlength="2" maxlength="120" class="db-input" style="flex:1;min-width:160px;height:32px;font-size:13px;" aria-label="Nama divisi">
-                <input type="text" name="description" value="{{ $div->description }}" maxlength="255" placeholder="Keterangan..." class="db-input" style="flex:1.4;min-width:180px;height:32px;font-size:12.5px;" aria-label="Deskripsi divisi">
-                <button type="submit" class="db-btn db-btn--sm">Simpan</button>
-              </form>
-              <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--u-muted);">
-                <div style="display:flex;align-items:center;gap:6px;">
-                  <span class="ui-chip {{ $div->is_active ? 'ui-chip--ok' : 'ui-chip--warn' }}" style="font-size:11px;">{{ $div->is_active ? 'Aktif' : 'Diarsipkan' }}</span>
-                  <span>{{ $div->active_mentors_count ?? 0 }} pembimbing aktif · {{ $div->mentors_count ?? 0 }} total</span>
-                </div>
-                <div style="display:flex;align-items:center;gap:6px;">
-                  <form action="{{ route('dashboard.divisions.toggle', $div) }}" method="POST">
-                    @csrf
-                    @method('PATCH')
-                    <input type="hidden" name="redirect_tab" value="mentors">
-                    <button type="submit" class="db-btn db-btn--sm">{{ $div->is_active ? 'Arsipkan' : 'Aktifkan' }}</button>
-                  </form>
-                  @if (($div->mentors_count ?? 0) === 0)
-                    <form action="{{ route('dashboard.divisions.destroy', $div) }}" method="POST" onsubmit="return openConfirmModal(this, {{ Js::from('Hapus permanen divisi "' . $div->name . '"?') }}, true)">
-                      @csrf
-                      @method('DELETE')
-                      <input type="hidden" name="redirect_tab" value="mentors">
-                      <button type="submit" class="db-btn db-btn--danger db-btn--sm">Hapus</button>
-                    </form>
-                  @endif
-                </div>
-              </div>
-            </div>
-          @empty
-            <div style="padding:16px;text-align:center;color:var(--u-muted);font-size:13px;">Belum ada divisi terdaftar.</div>
-          @endforelse
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL: PINDAH DIVISI PEMBIMBING -->
-  <div id="modalMentorDivision" class="db-modal" role="dialog" aria-modal="true" onclick="if(event.target===this)closeModal('modalMentorDivision')">
-    <div class="db-modal__panel" style="max-width:440px;">
-      <div class="db-card__head">
-        <div>
-          <h3 class="db-card__title">Pindah Divisi Pembimbing</h3>
-          <div class="db-card__sub" id="mentorDivModalSub">Pilih divisi/fungsi penempatan baru</div>
-        </div>
-        <button type="button" class="db-icon-btn" onclick="closeModal('modalMentorDivision')" aria-label="Tutup">
-          <x-ui.icon name="x" size="16" />
-        </button>
-      </div>
-      <form id="mentorDivisionForm" action="#" method="POST" class="db-card__body" style="display:grid;gap:14px;">
-        @csrf
-        @method('PATCH')
-        <input type="hidden" name="redirect_tab" value="mentors">
-        <div class="db-field">
-          <label class="db-label" for="mentorDivSelect">Divisi / Fungsi Tujuan</label>
-          <select id="mentorDivSelect" name="division_id" class="db-select">
-            <option value="">-- Belum ditetapkan --</option>
-            @foreach (($activeDivisions ?? collect()) as $div)
-              <option value="{{ $div->id }}">{{ $div->name }}</option>
-            @endforeach
-          </select>
-        </div>
-        <div style="display:flex;justify-content:flex-end;gap:8px;">
-          <button type="button" class="db-btn" onclick="closeModal('modalMentorDivision')">Batal</button>
-          <button type="submit" class="db-btn db-btn--primary">Simpan Divisi</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- MODAL: KELOMPOKKAN PESERTA KE PEMBIMBING (BULK / MULTI-ASSIGN) -->
-  <div id="modalAssignInterns" class="db-modal" onclick="if(event.target===this)closeModal('modalAssignInterns')">
-    <div class="db-modal__panel">
-      <div class="db-card__head">
-        <div>
-          <h3 class="db-card__title">Kelompokkan Mahasiswa ke Pembimbing</h3>
-          <div class="db-card__sub">Pilih pembimbing BPS dan centang peserta magang yang akan dikelompokkan</div>
-        </div>
-        <button type="button" class="db-icon-btn" onclick="closeModal('modalAssignInterns')" aria-label="Tutup">
-          <x-ui.icon name="x" size="16" />
-        </button>
-      </div>
-
-      <form action="{{ route('dashboard.mentors.assign') }}" method="POST" class="db-card__body" style="display:grid;gap:14px;">
-        @csrf
-        <input type="hidden" name="redirect_tab" value="mentors">
-
-        <div class="db-field">
-          <label class="db-label">Pembimbing Tujuan</label>
-          <select name="mentor_id" id="assignModalMentorSelect" required class="db-select">
-            @foreach ($mentors as $m)
-              <option value="{{ $m->id }}">{{ $m->division_name }} — {{ $m->user->name }} ({{ $m->active_interns_count }} aktif)</option>
-            @endforeach
-          </select>
-        </div>
-
-        <div class="db-field">
-          <label class="db-label">Pilih Peserta Magang (Bisa lebih dari satu)</label>
-          <div style="max-height:240px;overflow-y:auto;border:1px solid var(--u-line);border-radius:8px;padding:6px;display:grid;gap:4px;background:var(--u-fill);">
-            @foreach ($allInterns->where('is_current', true) as $int)
-              <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:6px;background:var(--p-surface);border:1px solid var(--u-line-soft);cursor:pointer;font-size:13px;">
-                <span style="display:flex;align-items:center;gap:9px;min-width:0;">
-                  <input type="checkbox" name="intern_ids[]" value="{{ $int->id }}" style="width:15px;height:15px;accent-color:var(--p-accent);">
-                  <span style="min-width:0;">
-                    <strong style="font-weight:500;display:block;">{{ $int->user->name }}</strong>
-                    <span style="font-size:11.5px;color:var(--u-muted);">{{ $int->institution?->canonical_name }} · {{ $int->major?->canonical_name }}</span>
-                  </span>
-                </span>
-                <span class="ui-chip" style="font-size:11px;flex-shrink:0;">
-                  {{ $int->mentor ? $int->mentor->division_name : 'Belum Ada Mentor' }}
-                </span>
-              </label>
-            @endforeach
-          </div>
-        </div>
-
-        <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:6px;">
-          <button type="button" class="db-btn" onclick="closeModal('modalAssignInterns')">Batal</button>
-          <button type="submit" class="db-btn db-btn--primary">Simpan Pengelompokan</button>
-        </div>
-      </form>
-    </div>
-  </div>
-@endif
-
 @if ($user->isSuperAdmin() && $activeTab === 'users')
   <!-- MODAL: TAMBAH AKUN PEJABAT / ADMIN (KEPALA_BPS, ADMIN, SUPER_ADMIN) -->
   <div id="modalAddStaffAccount" class="db-modal" role="dialog" aria-modal="true" onclick="if(event.target===this)closeModal('modalAddStaffAccount')">
@@ -1076,16 +917,6 @@
     if (form && data.url) form.action = data.url;
     if (sub && data.name) sub.textContent = 'Nonaktifkan akun ' + data.name + ' (sesi aktif langsung diputus)';
     openModal('modalDeactivateAccount');
-  }
-
-  function openMentorDivisionModal(data) {
-    const form = document.getElementById('mentorDivisionForm');
-    const sub = document.getElementById('mentorDivModalSub');
-    const sel = document.getElementById('mentorDivSelect');
-    if (form && data.url) form.action = data.url;
-    if (sub && data.name) sub.textContent = 'Pindahkan divisi penempatan untuk ' + data.name;
-    if (sel) sel.value = data.division_id ? String(data.division_id) : '';
-    openModal('modalMentorDivision');
   }
 
   function filterLetterInterns(q) {

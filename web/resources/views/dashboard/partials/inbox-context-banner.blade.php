@@ -16,8 +16,8 @@
       'unassigned' => [
           'tone' => 'warn',
           'title' => 'Tindak Lanjut: Peserta Belum Memiliki Pembimbing',
-          'desc' => 'Pilih pembimbing fungsi kerja BPS pada tabel di bawah untuk menetapkan penempatan peserta yang disorot.',
-          'reset_url' => route('dashboard', ['tab' => 'mentors']),
+          'desc' => 'Seret peserta dari panel "Belum Ada Pembimbing" di kiri ke kartu pembimbing tujuan di sebelah kanan.',
+          'reset_url' => route('dashboard', ['tab' => 'mentors', 'view' => 'grouping']),
       ],
       'pending_logbooks' => [
           'tone' => 'info',
@@ -88,8 +88,8 @@
       'quota' => [
           'tone' => 'warn',
           'title' => 'Tindak Lanjut: Kuota Kapasitas Magang Kantor Penuh',
-          'desc' => 'Gunakan tombol "Atur Kuota" pada kartu Kuota Kapasitas di bawah apabila ingin menambah batas kursi aktif.',
-          'reset_url' => route('dashboard', ['tab' => 'settings']),
+          'desc' => 'Ubah batas kapasitas kursi aktif pada bagian Kuota Kapasitas Magang Kantor di bawah apabila ingin menambah kuota.',
+          'reset_url' => route('dashboard', ['tab' => 'settings', 'section' => 'office']),
       ],
   ];
 

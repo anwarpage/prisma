@@ -354,7 +354,7 @@ class PrismaDashboardAndRbacTest extends TestCase
         $this->assertSame('0822-0000-1111', $intern->internProfile->fresh()->emergency_contact_phone);
         $this->assertNull($intern->fresh()->phone);
         $this->actingAs($intern)->get('/dashboard')->assertOk()
-            ->assertSee('openMentorDetailModal', false)
+            ->assertSee(route('dashboard.mentors.show', $mentor->mentorProfile), false)
             ->assertSee('Pranata Komputer Ahli Madya')
             ->assertSee('S2 Ilmu Komputer - UGM')
             ->assertSee('0811-1111-2222')
@@ -532,7 +532,7 @@ class PrismaDashboardAndRbacTest extends TestCase
             ['email' => 'andi.pratama@bps.go.id', 'hasAdminMentorMenus' => true, 'hasSistemGroup' => true],
             ['email' => 'ahmad.zaki@bps.go.id', 'hasAdminMentorMenus' => true, 'hasSistemGroup' => true],
             ['email' => 'siti.rahmawati@bps.go.id', 'hasAdminMentorMenus' => true, 'hasSistemGroup' => true],
-            ['email' => 'rina.wulandari@bps.go.id', 'hasAdminMentorMenus' => true, 'hasSistemGroup' => false],
+            ['email' => 'rina.wulandari@bps.go.id', 'hasAdminMentorMenus' => false, 'hasSistemGroup' => false],
             ['email' => 'kaspul.anwar@mhs.ulm.ac.id', 'hasAdminMentorMenus' => false, 'hasSistemGroup' => false],
         ];
 
@@ -648,24 +648,31 @@ class PrismaDashboardAndRbacTest extends TestCase
         $mentor = User::where('email', 'rina.wulandari@bps.go.id')->firstOrFail();
         $intern = User::where('email', 'kaspul.anwar@mhs.ulm.ac.id')->firstOrFail();
 
-        // Super Admin: tab pengguna, arsip, proyek, mentor, aspek evaluasi
-        foreach (['users', 'archives', 'projects', 'mentors'] as $tab) {
+        // Super Admin: tab pengguna, arsip, proyek, detail mentor (Hubungi), aspek evaluasi
+        foreach (['users', 'archives', 'projects'] as $tab) {
             $this->actingAs($admin)->get('/dashboard?tab='.$tab)
                 ->assertOk()
                 ->assertSee('data-action-menu', false)
                 ->assertSee('data-action-popover', false)
                 ->assertSee('db-action-item__label', false);
         }
+        $this->actingAs($admin)->get(route('dashboard.mentors.show', $mentor->mentorProfile))
+            ->assertOk()
+            ->assertSee('data-action-menu', false)
+            ->assertSee('db-action-item__label', false);
         $this->actingAs($admin)->get('/dashboard?tab=reviews&view=aspects')
             ->assertOk()
             ->assertSee('data-action-menu', false);
 
-        // Pembimbing BPS: tab arsip, proyek, kurikulum
-        foreach (['archives', 'projects', 'mentors'] as $tab) {
+        // Pembimbing BPS: tab arsip, proyek, detail profil pembimbing sendiri, kurikulum
+        foreach (['archives', 'projects'] as $tab) {
             $this->actingAs($mentor)->get('/dashboard?tab='.$tab)
                 ->assertOk()
                 ->assertSee('data-action-menu', false);
         }
+        $this->actingAs($mentor)->get(route('dashboard.mentors.show', $mentor->mentorProfile))
+            ->assertOk()
+            ->assertSee('data-action-menu', false);
         $this->actingAs($mentor)->get('/dashboard?tab=reviews&view=curriculum')
             ->assertOk()
             ->assertSee('data-action-menu', false);

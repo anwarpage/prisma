@@ -35,7 +35,6 @@ class AccountController extends Controller
             ];
         } elseif ($user->canMentor()) {
             $rules += [
-                'division_id' => ['nullable', 'integer', Rule::exists('divisions', 'id')->where('is_active', true)],
                 'position' => ['nullable', 'string', 'max:120'],
                 'last_education' => ['nullable', 'string', 'max:150'],
                 'expertise_raw' => ['nullable', 'string', 'max:255'],
@@ -61,13 +60,6 @@ class AccountController extends Controller
                     $user->update(Arr::only($data, ['name', 'phone']) + $photo);
                     if ($user->canMentor()) {
                         $mentorUpdates = Arr::only($data, ['position', 'last_education']);
-                        if (! empty($data['division_id'])) {
-                            $div = Division::find((int) $data['division_id']);
-                            if ($div) {
-                                $mentorUpdates['division_id'] = $div->id;
-                                $mentorUpdates['bps_division'] = $div->name;
-                            }
-                        }
                         if (array_key_exists('expertise_raw', $data)) {
                             $tags = array_values(array_filter(array_map('trim', explode(',', (string) ($data['expertise_raw'] ?? '')))));
                             $mentorUpdates['expertise_tags'] = $tags ?: null;
@@ -140,7 +132,13 @@ class AccountController extends Controller
 
         AppSetting::setOfficeQuota((int) $data['office_quota']);
 
-        return redirect()->route('dashboard', ['tab' => $request->input('redirect_tab', 'overview')])
+        $redirectTab = $request->input('redirect_tab', 'settings');
+        $redirectParams = ['tab' => $redirectTab];
+        if ($redirectTab === 'settings') {
+            $redirectParams['section'] = $request->input('redirect_section', 'office');
+        }
+
+        return redirect()->route('dashboard', $redirectParams)
             ->with('status', 'Kuota kantor BPS diperbarui menjadi '.$data['office_quota'].' kursi.');
     }
 

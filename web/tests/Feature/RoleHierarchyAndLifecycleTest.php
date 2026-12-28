@@ -377,9 +377,11 @@ class RoleHierarchyAndLifecycleTest extends TestCase
         $this->actingAs($superAdmin)->post(route('dashboard.accounts.store'), [
             'name' => 'Admin Arsip', 'email' => 'aarsip@bps.go.id', 'role' => User::ROLE_ADMIN, 'is_mentor_active' => true, 'division_id' => $archivedDiv->id,
         ])->assertSessionHasErrors('division_id');
+        $origRinaDivId = $mentorRina->mentorProfile->division_id;
         $this->actingAs($mentorRina)->post(route('dashboard.profile.update'), [
             'name' => $mentorRina->name, 'division_id' => $archivedDiv->id,
-        ])->assertSessionHasErrors('division_id');
+        ])->assertRedirect(route('dashboard', ['tab' => 'profile']));
+        $this->assertSame($origRinaDivId, $mentorRina->mentorProfile->fresh()->division_id);
 
         // 2. Dual-Hat baru yang belum onboarding mentor tidak mengunci akses tab kantor
         $freshAdmin = User::create([

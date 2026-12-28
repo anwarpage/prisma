@@ -60,15 +60,17 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
               'search' => strtolower($ci->user->name . ' ' . ($ci->nim_nisn ?? '') . ' ' . ($ci->institution?->canonical_name ?? '')),
           ];
       }
-      foreach ($mentors as $cm) {
-          $cmdItems[] = [
-              'group' => 'Pembimbing BPS',
-              'title' => $cm->user->name,
-              'meta' => $cm->division_name,
-              'tab' => 'mentors',
-              'query' => $cm->user->name,
-              'search' => strtolower($cm->user->name . ' ' . $cm->division_name . ' ' . ($cm->nip ?? '')),
-          ];
+      if ($user->canViewAllOfficeData()) {
+          foreach ($mentors as $cm) {
+              $cmdItems[] = [
+                  'group' => 'Pembimbing BPS',
+                  'title' => $cm->user->name,
+                  'meta' => $cm->division_name,
+                  'tab' => 'mentors',
+                  'query' => $cm->user->name,
+                  'search' => strtolower($cm->user->name . ' ' . $cm->division_name . ' ' . ($cm->nip ?? '')),
+              ];
+          }
       }
   }
   if ($showProjects) {
@@ -135,7 +137,11 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
 
           <div class="db-nav-group__items">
             @foreach ($group['items'] as $item)
-              @php $isActive = $activeTab === $item['id'] || ($item['id'] === 'interns' && in_array($activeTab, \App\Support\DashboardNavigation::INTERNS_SUB_TABS, true)); @endphp
+              @php
+                $isActive = $activeTab === $item['id']
+                    || ($item['id'] === 'interns' && in_array($activeTab, \App\Support\DashboardNavigation::INTERNS_SUB_TABS, true))
+                    || ($item['id'] === 'mentors' && in_array($activeTab, \App\Support\DashboardNavigation::MENTORS_SUB_TABS, true));
+              @endphp
               <button
                 type="button"
                 data-nav-id="{{ $item['id'] }}"
@@ -305,69 +311,6 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
         @include('dashboard.partials.active-content')
       </div>
     </main>
-  </div>
-</div>
-
-<!-- GLOBAL MODAL: PROFIL PEMBIMBING BPS (dilihat oleh peserta & staf) -->
-<div id="modalMentorDetail" class="db-modal" onclick="if(event.target===this)closeModal('modalMentorDetail')">
-  <div class="db-modal__panel" style="max-width:560px;">
-    <div class="db-card__head">
-      <div style="display:flex;align-items:center;gap:14px;min-width:0;">
-        <img id="mentorDetailPhoto" src="" alt="" onclick="openPhotoLightbox(this.src, this.alt)" title="Klik untuk memperbesar" style="width:84px;height:84px;border-radius:14px;object-fit:cover;border:1px solid var(--u-line);display:none;cursor:zoom-in;flex-shrink:0;">
-        <span id="mentorDetailInitials" class="ui-avatar" style="width:84px;height:84px;font-size:24px;border-radius:14px;flex-shrink:0;">P</span>
-        <div style="min-width:0;">
-          <h3 id="mentorDetailName" class="db-card__title" style="font-size:16px;">Profil Pembimbing</h3>
-          <div id="mentorDetailSub" class="db-card__sub" style="margin-top:2px;">Fungsi BPS</div>
-        </div>
-      </div>
-      <button type="button" class="db-icon-btn" onclick="closeModal('modalMentorDetail')" aria-label="Tutup">
-        <x-ui.icon name="x" size="16" />
-      </button>
-    </div>
-
-    <div class="db-card__body" style="display:grid;gap:14px;">
-      <div class="db-grid-2" style="padding:14px;border-radius:10px;background:var(--u-fill);border:1px solid var(--u-line-soft);font-size:12.5px;gap:12px 16px;">
-        <div>
-          <div style="color:var(--u-muted);font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">NIP</div>
-          <div style="display:flex;align-items:center;gap:6px;margin-top:2px;">
-            <span id="mentorDetailNip" style="font-family:var(--font-mono);font-weight:500;">-</span>
-            <button type="button" id="mentorDetailCopyNip" class="db-btn db-btn--sm" style="height:22px;padding:0 7px;font-size:11px;" onclick="copyCredential(this)">Salin</button>
-          </div>
-        </div>
-        <div>
-          <div style="color:var(--u-muted);font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">Fungsi / Tim Kerja</div>
-          <div id="mentorDetailDivision" style="font-weight:500;margin-top:2px;">-</div>
-        </div>
-        <div>
-          <div style="color:var(--u-muted);font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">Jabatan</div>
-          <div id="mentorDetailPosition" style="font-weight:500;margin-top:2px;">-</div>
-        </div>
-        <div>
-          <div style="color:var(--u-muted);font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">Pendidikan Terakhir</div>
-          <div id="mentorDetailEdu" style="font-weight:500;margin-top:2px;">-</div>
-        </div>
-        <div>
-          <div style="color:var(--u-muted);font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">Email Dinas</div>
-          <div id="mentorDetailEmail" style="font-weight:500;margin-top:2px;word-break:break-word;">-</div>
-        </div>
-        <div>
-          <div style="color:var(--u-muted);font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">No. WhatsApp</div>
-          <div id="mentorDetailPhone" style="font-family:var(--font-mono);margin-top:2px;">-</div>
-        </div>
-        <div id="mentorDetailTagsWrap" style="grid-column:1/-1;display:none;">
-          <div style="color:var(--u-muted);font-size:11px;text-transform:uppercase;letter-spacing:0.04em;margin-bottom:5px;">Bidang Keahlian</div>
-          <div id="mentorDetailTags" style="display:flex;flex-wrap:wrap;gap:5px;"></div>
-        </div>
-      </div>
-
-      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
-        <div style="display:flex;flex-wrap:wrap;gap:6px;">
-          <a id="mentorDetailWaBtn" href="#" target="_blank" rel="noopener noreferrer" class="db-btn db-btn--primary db-btn--sm" style="display:none;">Chat WhatsApp</a>
-          <a id="mentorDetailMailBtn" href="#" class="db-btn db-btn--sm" style="display:none;">Kirim Email</a>
-        </div>
-        <button type="button" class="db-btn db-btn--sm" onclick="closeModal('modalMentorDetail')">Tutup</button>
-      </div>
-    </div>
   </div>
 </div>
 
@@ -770,6 +713,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
   const cmdItems = @json($cmdItems);
   const tabMetaMap = @json($tabMeta);
   const internsSubTabs = @json(\App\Support\DashboardNavigation::INTERNS_SUB_TABS);
+  const mentorsSubTabs = @json(\App\Support\DashboardNavigation::MENTORS_SUB_TABS);
   let currentTab = @json($activeTab);
 
   // Floating Toast System dengan countdown progress bar & pause-on-hover
@@ -913,6 +857,14 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
           applyArchiveFilters();
         } else if (targetTab === 'interns' && typeof applyInternFilters === 'function') {
           applyInternFilters();
+        } else if (targetTab === 'mentors') {
+          if (input.id === 'assignLocalSearch' && typeof applyAssignFilters === 'function') {
+            applyAssignFilters();
+          } else if (typeof applyMentorFilters === 'function') {
+            applyMentorFilters();
+          } else {
+            filterTabRows(targetTab, input.value);
+          }
         } else {
           filterTabRows(targetTab, input.value);
         }
@@ -1130,6 +1082,9 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     if (u.pathname.startsWith(dashboardPathname + '/interns/')) {
       return 'intern-detail';
     }
+    if (u.pathname.startsWith(dashboardPathname + '/mentors/')) {
+      return 'mentor-detail';
+    }
     return u.searchParams.get('tab') || 'overview';
   }
 
@@ -1139,6 +1094,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
       if (u.origin !== window.location.origin) return false;
       if (u.pathname === dashboardPathname) return true;
       if (/^\/dashboard\/interns\/\d+\/?$/.test(u.pathname)) return true;
+      if (/^\/dashboard\/mentors\/\d+\/?$/.test(u.pathname)) return true;
       return false;
     } catch (_) {
       return false;
@@ -1228,7 +1184,9 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
   }
 
   function setOptimisticShellState(tabId, labelOverride, breadcrumbsOverride) {
-    const navMatchTab = internsSubTabs.includes(tabId) ? 'interns' : tabId;
+    const navMatchTab = internsSubTabs.includes(tabId)
+      ? 'interns'
+      : (mentorsSubTabs.includes(tabId) ? 'mentors' : tabId);
     document.querySelectorAll('[data-nav-id]').forEach(function (btn) {
       const hit = btn.getAttribute('data-nav-id') === navMatchTab;
       btn.classList.toggle('is-active', hit);
@@ -1278,7 +1236,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
         + '<div class="db-skel-toolbar"><div class="db-skel-box" style="width:240px;height:36px;border-radius:8px;"></div><div class="db-skel-box" style="width:140px;height:36px;border-radius:8px;"></div></div>'
         + '<div class="db-skel-grid-3">' + cards + '</div></div>';
     }
-    if (tabId === 'intern-detail' || tabId === 'profile' || tabId === 'settings') {
+    if (tabId === 'intern-detail' || tabId === 'mentor-detail' || tabId === 'profile' || tabId === 'settings') {
       return '<div class="db-skel-wrap" aria-busy="true" aria-label="Memuat detail...">'
         + '<div class="db-skel-card" style="display:flex;align-items:center;gap:14px;"><div class="db-skel-box" style="width:56px;height:56px;border-radius:12px;flex-shrink:0;"></div><div style="display:grid;gap:8px;flex:1;"><div class="db-skel-line" style="width:36%;"></div><div class="db-skel-line db-skel-line--sm" style="width:52%;"></div></div></div>'
         + '<div class="db-skel-grid-2">'
@@ -1303,6 +1261,10 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
       if (oldestKey) navCache.delete(oldestKey);
     }
   }
+
+  window.clearPrismaNavCache = function () {
+    navCache.clear();
+  };
 
   function getCachedPartialHtml(urlKey) {
     const entry = navCache.get(urlKey);
@@ -1413,8 +1375,8 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
           if (curItem.tagName === 'A' && incItem.hasAttribute('href')) {
             curItem.setAttribute('href', incItem.getAttribute('href'));
           }
-          if (curItem.textContent !== incItem.textContent) {
-            curItem.textContent = incItem.textContent;
+          if (curItem.innerHTML !== incItem.innerHTML) {
+            curItem.innerHTML = incItem.innerHTML;
           }
           curItem.classList.toggle('is-active', incItem.classList.contains('is-active'));
           if (incItem.hasAttribute('aria-current')) {
@@ -1427,6 +1389,23 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
       } else {
         curNav.innerHTML = incNav.innerHTML;
         syncSegNavIndicator(curNav, false);
+      }
+    });
+
+    // 1b. Sinkronkan .db-detail-tabs dan .db-settings-nav di luar [data-prisma-swap]
+    ['.db-detail-tabs > a', '.db-settings-nav__item'].forEach(function (sel) {
+      const curLinks = outsideSwap(mainContainer, sel);
+      const incLinks = outsideSwap(mainSlot, sel);
+      if (curLinks.length === incLinks.length) {
+        curLinks.forEach(function (curLink, i) {
+          const incLink = incLinks[i];
+          curLink.classList.toggle('is-active', incLink.classList.contains('is-active'));
+          if (incLink.hasAttribute('aria-current')) {
+            curLink.setAttribute('aria-current', incLink.getAttribute('aria-current'));
+          } else {
+            curLink.removeAttribute('aria-current');
+          }
+        });
       }
     });
 
@@ -1452,6 +1431,8 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
       window.setProjectView(localStorage.getItem('prisma_projects_view') || defaultProjView);
     } else if (resolvedTab === 'interns' && typeof window.setInternView === 'function') {
       window.setInternView(localStorage.getItem('prisma_interns_view') || 'list');
+    } else if (resolvedTab === 'mentors' && mainContainer.querySelector('#mentorsListView') && typeof window.setMentorView === 'function') {
+      window.setMentorView(localStorage.getItem('prisma_mentors_view') || 'list');
     }
 
     const urlHasQ = new URL(urlKey, window.location.origin).searchParams.has('q');
@@ -1833,59 +1814,6 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     if (!digits) return null;
     const normalized = digits.startsWith('0') ? '62' + digits.slice(1) : digits;
     return 'https://wa.me/' + normalized;
-  }
-
-  function openMentorDetailModal(data) {
-    if (!data) return;
-    const photoEl = document.getElementById('mentorDetailPhoto');
-    const initialsEl = document.getElementById('mentorDetailInitials');
-    if (data.photo_url) {
-      photoEl.src = data.photo_url;
-      photoEl.alt = data.name || '';
-      photoEl.style.display = 'block';
-      initialsEl.style.display = 'none';
-    } else {
-      photoEl.style.display = 'none';
-      initialsEl.style.display = 'inline-grid';
-      initialsEl.textContent = (data.name || 'P').split(' ').map(w => w[0]).slice(0, 2).join('');
-    }
-
-    document.getElementById('mentorDetailName').textContent = data.name || '-';
-    document.getElementById('mentorDetailSub').textContent = (data.position ? data.position + ' · ' : '') + 'Fungsi ' + (data.division || '-');
-    document.getElementById('mentorDetailNip').textContent = data.nip || '-';
-    const copyBtn = document.getElementById('mentorDetailCopyNip');
-    copyBtn.style.display = data.nip ? '' : 'none';
-    copyBtn.setAttribute('data-copy', data.nip || '');
-    copyBtn.textContent = 'Salin';
-    document.getElementById('mentorDetailDivision').textContent = 'Fungsi ' + (data.division || '-');
-    document.getElementById('mentorDetailPosition').textContent = data.position || 'Belum diisi';
-    document.getElementById('mentorDetailEdu').textContent = data.last_education || 'Belum diisi';
-    document.getElementById('mentorDetailEmail').textContent = data.email || '-';
-    document.getElementById('mentorDetailPhone').textContent = data.phone || 'Belum diisi';
-
-    const tagsWrap = document.getElementById('mentorDetailTagsWrap');
-    const tagsEl = document.getElementById('mentorDetailTags');
-    tagsEl.innerHTML = '';
-    const tags = Array.isArray(data.expertise_tags) ? data.expertise_tags.filter(Boolean) : [];
-    tagsWrap.style.display = tags.length ? '' : 'none';
-    tags.forEach(function (t) {
-      const chip = document.createElement('span');
-      chip.className = 'ui-chip';
-      chip.style.fontSize = '11.5px';
-      chip.textContent = t;
-      tagsEl.appendChild(chip);
-    });
-
-    const waBtn = document.getElementById('mentorDetailWaBtn');
-    const waHref = waUrl(data.phone);
-    waBtn.style.display = waHref ? '' : 'none';
-    if (waHref) waBtn.href = waHref;
-
-    const mailBtn = document.getElementById('mentorDetailMailBtn');
-    mailBtn.style.display = data.email ? '' : 'none';
-    if (data.email) mailBtn.href = 'mailto:' + data.email;
-
-    openModal('modalMentorDetail');
   }
 
   function openPhotoLightbox(src, caption) {

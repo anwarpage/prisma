@@ -61,8 +61,11 @@
     <div class="db-card__head">
       <div>
         <h2 class="db-card__title">Peserta Bimbingan Saya</h2>
-        <div class="db-card__sub">Fungsi {{ $user->mentorProfile?->bps_division ?? 'BPS' }} · {{ $summaryInterns->count() }} peserta</div>
+        <div class="db-card__sub">Fungsi {{ $user->mentorProfile?->division_name ?? 'BPS' }} · {{ $summaryInterns->count() }} peserta</div>
       </div>
+      @if ($user->mentorProfile)
+        <a href="{{ route('dashboard.mentors.show', $user->mentorProfile) }}" class="db-btn db-btn--sm">Profil &amp; Riwayat Bimbingan</a>
+      @endif
     </div>
 
     @if ($summaryInterns->isEmpty())

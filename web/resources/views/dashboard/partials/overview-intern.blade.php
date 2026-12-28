@@ -201,7 +201,7 @@
               <div class="db-card__sub">{{ $mentor ? 'Fungsi ' . $mentor->bps_division : 'Penempatan pembimbing' }}</div>
             </div>
             @if ($mentor)
-              <button type="button" onclick="openMentorDetailModal({{ Js::from($mentor->detailPayload()) }})" class="db-btn db-btn--sm">Profil</button>
+              <a href="{{ route('dashboard.mentors.show', $mentor) }}" class="db-btn db-btn--sm">Profil</a>
             @endif
           </div>
           <div class="db-card__body">

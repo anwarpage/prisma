@@ -53,10 +53,12 @@ Route::middleware(['auth', 'active', 'workflow'])->group(function () {
     Route::patch('/dashboard/projects/{project}/milestones/{milestone}', [ProjectController::class, 'updateMilestone'])->name('dashboard.projects.milestones.update');
     Route::delete('/dashboard/projects/{project}/milestones/{milestone}', [ProjectController::class, 'destroyMilestone'])->name('dashboard.projects.milestones.destroy');
 
+    Route::get('/dashboard/mentors/{mentor}', [DashboardController::class, 'showMentor'])->name('dashboard.mentors.show');
     Route::post('/dashboard/mentors', [MentorController::class, 'storeMentor'])->name('dashboard.mentors.store');
     Route::post('/dashboard/mentor-onboarding', [MentorController::class, 'submitMentorOnboarding'])->name('dashboard.mentor.onboarding');
     Route::patch('/dashboard/mentors/{mentor}/division', [MentorController::class, 'updateDivision'])->name('dashboard.mentors.division');
     Route::post('/dashboard/mentors/assign', [MentorController::class, 'assignInternsToMentor'])->name('dashboard.mentors.assign');
+    Route::patch('/dashboard/mentors/interns/{intern}/placement', [MentorController::class, 'updatePlacement'])->name('dashboard.mentors.placement');
     Route::patch('/dashboard/mentors/interns/{intern}/unassign', [MentorController::class, 'unassignInternFromMentor'])->name('dashboard.mentors.unassign');
     Route::delete('/dashboard/mentors/{mentor}', [MentorController::class, 'destroyMentor'])->name('dashboard.mentors.destroy');
 

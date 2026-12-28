@@ -43,7 +43,15 @@
         @endif
       </div>
     </div>
-    <x-db.role-tags :user="$user" size="md" />
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+      @if ($user->canMentor() && $user->mentorProfile)
+        <a href="{{ route('dashboard.mentors.show', $user->mentorProfile) }}" class="db-btn db-btn--sm">
+          <x-ui.icon name="id-card" size="15" />
+          <span>Halaman Profil Pembimbing</span>
+        </a>
+      @endif
+      <x-db.role-tags :user="$user" size="md" />
+    </div>
   </div>
 
   <!-- Profile Hero Summary Card -->
@@ -205,13 +213,8 @@
                 </div>
                 @if ($user->canMentor())
                   <div class="db-field">
-                    <label class="db-label" for="profileDivision">Divisi / Fungsi Penempatan</label>
-                    <select id="profileDivision" name="division_id" class="db-select">
-                      <option value="">-- Pilih Divisi / Fungsi --</option>
-                      @foreach (($activeDivisions ?? collect()) as $div)
-                        <option value="{{ $div->id }}" @selected((int) old('division_id', $user->mentorProfile->division_id) === (int) $div->id)>{{ $div->name }}</option>
-                      @endforeach
-                    </select>
+                    <label class="db-label" for="profilePosition">Jabatan (Opsional)</label>
+                    <input id="profilePosition" type="text" name="position" maxlength="120" value="{{ old('position', $user->mentorProfile->position) }}" placeholder="Contoh: Statistisi Ahli Muda" class="db-input">
                   </div>
                 @endif
               </div>
@@ -227,6 +230,20 @@
                     <input id="profileExpertise" type="text" name="expertise_raw" maxlength="255" value="{{ old('expertise_raw', implode(', ', $user->mentorProfile->expertise_tags ?? [])) }}" placeholder="Contoh: Statistika Sosial, Susenas" class="db-input">
                   </div>
                 </div>
+
+                <dl class="db-profile-readonly">
+                  <div>
+                    <dt>NIP</dt>
+                    <dd style="font-family:var(--font-mono);font-size:12.5px;">{{ $user->mentorProfile->nip ?: 'Belum diisi' }}</dd>
+                  </div>
+                  <div>
+                    <dt>Divisi / Fungsi Penempatan</dt>
+                    <dd>
+                      {{ $user->mentorProfile->division_name }}
+                      <div style="font-size:11px;color:var(--u-muted);font-weight:400;margin-top:2px;">Perubahan divisi diatur oleh Admin Administrasi saat rolling pegawai.</div>
+                    </dd>
+                  </div>
+                </dl>
               @endif
             @endif
           </div>
@@ -368,7 +385,7 @@
                     </div>
                   </div>
                   <div style="display:flex;gap:6px;flex-shrink:0;">
-                    <button type="button" onclick="openMentorDetailModal({{ Js::from($mentorOfIntern->detailPayload()) }})" class="db-btn db-btn--sm">Detail</button>
+                    <a href="{{ route('dashboard.mentors.show', $mentorOfIntern) }}" class="db-btn db-btn--sm">Detail</a>
                     @if ($mentorWa)
                       <a href="{{ $mentorWa }}" target="_blank" rel="noopener noreferrer" class="db-btn db-btn--primary db-btn--sm">WA</a>
                     @endif

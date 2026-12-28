@@ -45,7 +45,7 @@ final class DashboardNavigation
             'group' => 'Magang',
             'items' => [
                 ['id' => 'interns', 'label' => 'Data Peserta', 'icon' => 'users', 'roles' => self::STAFF_ROLES],
-                ['id' => 'mentors', 'label' => 'Data Mentor', 'icon' => 'folder-user', 'roles' => self::STAFF_ROLES],
+                ['id' => 'mentors', 'label' => 'Data Mentor', 'icon' => 'folder-user', 'roles' => self::DIRECTORY_ROLES],
                 ['id' => 'logbooks', 'label' => 'Logbook', 'icon' => 'folder-clock', 'roles' => self::ALL_ROLES, 'search' => 'absen presensi harian'],
                 ['id' => 'projects', 'label' => 'Proyek Akhir', 'icon' => 'folder-code', 'roles' => self::ALL_ROLES, 'requires_projects' => true],
                 ['id' => 'reviews', 'label' => 'Evaluasi', 'icon' => 'file-check', 'roles' => self::ALL_ROLES],
@@ -78,6 +78,13 @@ final class DashboardNavigation
      * @var list<string>
      */
     public const INTERNS_SUB_TABS = ['interns', 'intern-detail'];
+
+    /**
+     * Tab yang masih berada di bawah induk menu sidebar "Data Mentor".
+     *
+     * @var list<string>
+     */
+    public const MENTORS_SUB_TABS = ['mentors', 'mentor-detail'];
 
     private static function normalizeRole(string $role): string
     {
@@ -152,10 +159,14 @@ final class DashboardNavigation
      *
      * @return array<string, array{group: string, title: string, breadcrumbs: list<array{label: string, tab: ?string}>}>
      */
-    public static function tabMeta(?string $detailInternName = null, string $role = 'SUPER_ADMIN'): array
-    {
+    public static function tabMeta(
+        ?string $detailInternName = null,
+        string $role = 'SUPER_ADMIN',
+        ?string $detailMentorName = null
+    ): array {
         $normalizedRole = self::normalizeRole($role);
         $canAccessInternsList = in_array($normalizedRole, self::STAFF_ROLES, true);
+        $canAccessMentorsList = in_array($normalizedRole, self::DIRECTORY_ROLES, true);
 
         $meta = [];
         foreach (self::SIDEBAR_GROUPS as $group) {
@@ -181,6 +192,22 @@ final class DashboardNavigation
                                 'tab' => $canAccessInternsList ? $item['id'] : null,
                             ],
                             ['label' => $detailTitle, 'tab' => null],
+                        ],
+                    ];
+                }
+
+                if ($item['id'] === 'mentors') {
+                    $mentorTitle = $detailMentorName ?: 'Detail Mentor';
+                    $meta['mentor-detail'] = [
+                        'group' => $group['group'],
+                        'title' => $mentorTitle,
+                        'breadcrumbs' => [
+                            ['label' => $group['group'], 'tab' => null],
+                            [
+                                'label' => $canAccessMentorsList ? $item['label'] : 'Profil Pembimbing',
+                                'tab' => $canAccessMentorsList ? $item['id'] : null,
+                            ],
+                            ['label' => $mentorTitle, 'tab' => null],
                         ],
                     ];
                 }

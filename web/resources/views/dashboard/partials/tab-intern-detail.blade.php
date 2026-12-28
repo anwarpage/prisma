@@ -10,6 +10,68 @@
   $diGrade = $diAvg !== null ? EvaluationScale::gradeFromAverage($diAvg) : null;
   $periods = $detailEvalSummary['periods'];
   $backUrl = $user->isIntern() ? route('dashboard', ['tab' => 'overview']) : route('dashboard', ['tab' => 'interns']);
+
+  $internKpis = [];
+  if ($canViewEvaluations) {
+      $internKpis[] = [
+          'label' => 'Indeks Evaluasi',
+          'value' => $diAvg !== null ? number_format($diAvg, 2) : '–',
+          'suffix' => $diAvg !== null ? '(' . $diGrade . ')' : null,
+      ];
+      $internKpis[] = [
+          'label' => 'Evaluasi Bulanan',
+          'value' => (string) $detailEvalSummary['completed'],
+          'suffix' => '/' . $detailEvalSummary['total'] . ' bln',
+      ];
+      if ($canViewFeedback) {
+          $internKpis[] = [
+              'label' => 'Umpan Balik',
+              'value' => $di->mentorFeedback ? 'Terkirim' : 'Belum',
+          ];
+      }
+  }
+
+  $internTabs = [
+      [
+          'label' => 'Profil & Berkas',
+          'href' => route('dashboard.interns.show', ['intern' => $di, 'section' => 'profile']),
+          'active' => $detailSection === 'profile',
+      ],
+      [
+          'label' => 'Absen & Logbook',
+          'href' => route('dashboard.interns.show', ['intern' => $di, 'section' => 'logbooks']),
+          'active' => $detailSection === 'logbooks',
+          'count' => $detailLogbookTotalCount ?? 0,
+      ],
+  ];
+  if ($canViewEvaluations) {
+      $internTabs[] = [
+          'label' => 'Evaluasi Bulanan',
+          'href' => route('dashboard.interns.show', ['intern' => $di, 'section' => 'evaluations']),
+          'active' => $detailSection === 'evaluations',
+          'count' => $detailEvalSummary['completed'] . '/' . $detailEvalSummary['total'],
+      ];
+  }
+  if ($di->has_project) {
+      $internTabs[] = [
+          'label' => 'Proyek Akhir',
+          'href' => route('dashboard.interns.show', ['intern' => $di, 'section' => 'projects']),
+          'active' => $detailSection === 'projects',
+          'count' => $di->projects->count(),
+      ];
+  }
+  if ($canViewFeedback) {
+      $internTabs[] = [
+          'label' => 'Umpan Balik Pembimbing',
+          'href' => route('dashboard.interns.show', ['intern' => $di, 'section' => 'feedback']),
+          'active' => $detailSection === 'feedback',
+      ];
+  }
+  $canOpenMentorDetail = $di->mentor !== null && (
+      $user->canViewAllOfficeData()
+      || ($user->isMentor() && (int) $user->mentorProfile?->id === (int) $di->mentor_id)
+      || ($user->isIntern() && (int) $user->internProfile?->id === (int) $di->id)
+  );
 @endphp
 
 <div style="display:grid;gap:20px;">
@@ -20,166 +82,79 @@
   @endif
 
   <!-- Top Return & Action Strip -->
-  <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
-    <a href="{{ $backUrl }}" class="db-btn db-btn--sm">
-      <x-ui.icon name="chevron-left" size="14" />
-      <span>{{ $user->isIntern() ? 'Kembali ke Ringkasan' : 'Kembali ke Data Peserta' }}</span>
-    </a>
+  <x-db.detail-header
+    :back-url="$backUrl"
+    :back-label="$user->isIntern() ? 'Kembali ke Ringkasan' : 'Kembali ke Data Peserta'"
+    :contact-name="$di->user->name"
+    :whatsapp-url="$diWa"
+    :phone="$di->phone"
+    :email="$di->user?->email"
+  >
+    @if ($canSubmitEvaluation && $detailEvalSummary['next_due'])
+      <a href="{{ route('dashboard.interns.show', ['intern' => $di, 'section' => 'evaluations', 'period' => $detailEvalSummary['next_due']['period_number']]) }}" class="db-btn db-btn--primary db-btn--sm">
+        Nilai {{ $detailEvalSummary['next_due']['label'] }}
+      </a>
+    @endif
+  </x-db.detail-header>
 
-    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
-      @if ($diWa || $di->user?->email)
-        <x-db.action-menu label="Hubungi" :aria-label="'Hubungi ' . $di->user->name" width="244px">
-          @if ($diWa)
-            <x-db.action-item
-              :href="$diWa"
-              :external="true"
-              icon="message-circle"
-              label="Chat WhatsApp"
-              :description="$di->phone"
-            />
-          @endif
-          @if ($di->user?->email)
-            <x-db.action-item
-              :href="'mailto:' . $di->user->email"
-              icon="mail"
-              label="Kirim Email"
-              :description="$di->user->email"
-            />
-          @endif
-        </x-db.action-menu>
-      @endif
-      @if ($canSubmitEvaluation && $detailEvalSummary['next_due'])
-        <a href="{{ route('dashboard.interns.show', ['intern' => $di, 'section' => 'evaluations', 'period' => $detailEvalSummary['next_due']['period_number']]) }}" class="db-btn db-btn--primary db-btn--sm">
-          Nilai {{ $detailEvalSummary['next_due']['label'] }}
-        </a>
-      @endif
-    </div>
-  </div>
+  <!-- Profile Hero Card (Reusable Component) -->
+  <x-db.profile-hero
+    :name="$di->user->name"
+    :photo-url="$di->photo_url"
+    :initials="$diInitials"
+    :kpis="$internKpis"
+    kpis-label="Ringkasan evaluasi peserta"
+    :tabs="$internTabs"
+    tabs-label="Bagian detail peserta"
+  >
+    <x-slot:badges>
+      <span class="ui-chip {{ $diStageTone }}"><span class="ui-dot"></span>{{ \App\Models\InternProfile::STAGES[$di->stage] }}</span>
+    </x-slot:badges>
 
-  <!-- Profile Hero Card -->
-  <div class="db-card db-detail-card">
-    <div class="db-detail-hero">
-      <div class="db-detail-hero__who">
-        @if ($di->photo_url)
-          <button
-            type="button"
-            class="db-detail-photo"
-            onclick="const img=this.querySelector('img');if(img)openPhotoLightbox(img.src,img.alt)"
-            title="Klik untuk memperbesar foto"
-            aria-label="Perbesar foto {{ $di->user->name }}"
-          >
-            <img src="{{ $di->photo_url }}" alt="{{ $di->user->name }}">
-            <span class="db-detail-photo__zoom" aria-hidden="true">
-              <x-ui.icon name="search" size="13" />
-            </span>
-          </button>
-        @else
-          <div class="db-detail-photo db-detail-photo--empty" aria-hidden="true">
-            <span class="db-detail-photo__fallback">{{ $diInitials }}</span>
-          </div>
-        @endif
+    <x-slot:subtitle>
+      {{ $di->institution?->canonical_name ?? 'Institusi belum diisi' }}@if ($di->major)<span class="db-detail-identity__sep">·</span><span>{{ $di->major->canonical_name }}</span>@endif
+    </x-slot:subtitle>
 
-        <div class="db-detail-identity">
-          <div class="db-detail-identity__top">
-            <h1 class="db-detail-identity__name">{{ $di->user->name }}</h1>
-            <span class="ui-chip {{ $diStageTone }}"><span class="ui-dot"></span>{{ \App\Models\InternProfile::STAGES[$di->stage] }}</span>
-          </div>
-
-          <div class="db-detail-identity__org">
-            {{ $di->institution?->canonical_name ?? 'Institusi belum diisi' }}@if ($di->major)<span class="db-detail-identity__sep">·</span><span>{{ $di->major->canonical_name }}</span>@endif
-          </div>
-
-          <dl class="db-detail-meta-grid">
-            <div>
-              <dt>NIM / NISN</dt>
-              <dd style="font-family:var(--font-mono);">{{ $di->nim_nisn ?: 'Belum diisi' }}</dd>
-            </div>
-            <div>
-              <dt>Program</dt>
-              <dd>{{ $di->track_label }}</dd>
-            </div>
-            <div>
-              <dt>Pembimbing BPS</dt>
-              <dd>
-                {{ $di->mentor?->user?->name ?? 'Belum ditetapkan' }}
-                @if ($di->mentor)
-                  <span style="color:var(--u-muted);font-weight:400;">({{ $di->mentor->division_name }})</span>
-                @endif
-              </dd>
-            </div>
-            <div>
-              <dt>Periode Magang</dt>
-              <dd style="font-variant-numeric:tabular-nums;">
-                {{ $di->start_date?->format('d M Y') ?? '-' }} – {{ $di->end_date?->format('d M Y') ?? '-' }}
-                @if ($di->duration_days)
-                  <span style="color:var(--u-muted);font-weight:400;">({{ $di->duration_days }} hari)</span>
-                @endif
-              </dd>
-            </div>
-          </dl>
-        </div>
+    <x-slot:meta>
+      <div>
+        <dt>NIM / NISN</dt>
+        <dd style="font-family:var(--font-mono);">{{ $di->nim_nisn ?: 'Belum diisi' }}</dd>
       </div>
-
-      @if ($canViewEvaluations)
-        <div class="db-detail-hero__kpis" aria-label="Ringkasan evaluasi peserta">
-          <div class="db-detail-kpi">
-            <span>Indeks Evaluasi</span>
-            <strong>
-              @if ($diAvg !== null)
-                {{ number_format($diAvg, 2) }} <small>({{ $diGrade }})</small>
-              @else
-                –
-              @endif
-            </strong>
-          </div>
-          <div class="db-detail-kpi">
-            <span>Evaluasi Bulanan</span>
-            <strong>{{ $detailEvalSummary['completed'] }}<small>/{{ $detailEvalSummary['total'] }} bln</small></strong>
-          </div>
-          @if ($canViewFeedback)
-            <div class="db-detail-kpi">
-              <span>Umpan Balik</span>
-              <strong>{{ $di->mentorFeedback ? 'Terkirim' : 'Belum' }}</strong>
-            </div>
+      <div>
+        <dt>Program</dt>
+        <dd>{{ $di->track_label }}</dd>
+      </div>
+      <div>
+        <dt>Pembimbing BPS</dt>
+        <dd>
+          @if ($di->mentor && $canOpenMentorDetail)
+            <a href="{{ route('dashboard.mentors.show', $di->mentor) }}" style="color:var(--p-accent);text-decoration:none;font-weight:600;">{{ $di->mentor->user->name }}</a>
+            <span style="color:var(--u-muted);font-weight:400;">({{ $di->mentor->division_name }})</span>
+          @elseif ($di->mentor)
+            {{ $di->mentor->user->name }}
+            <span style="color:var(--u-muted);font-weight:400;">({{ $di->mentor->division_name }})</span>
+          @else
+            Belum ditetapkan
           @endif
-        </div>
-      @endif
-    </div>
+        </dd>
+      </div>
+      <div>
+        <dt>Periode Magang</dt>
+        <dd style="font-variant-numeric:tabular-nums;">
+          {{ $di->start_date?->format('d M Y') ?? '-' }} – {{ $di->end_date?->format('d M Y') ?? '-' }}
+          @if ($di->duration_days)
+            <span style="color:var(--u-muted);font-weight:400;">({{ $di->duration_days }} hari)</span>
+          @endif
+        </dd>
+      </div>
+    </x-slot:meta>
 
-    <!-- Underline Section Tabs -->
-    <div class="db-detail-tabs-wrap">
-      <nav aria-label="Bagian detail peserta" class="db-detail-tabs">
-        <a href="{{ route('dashboard.interns.show', ['intern' => $di, 'section' => 'profile']) }}" class="{{ $detailSection === 'profile' ? 'is-active' : '' }}" @if ($detailSection === 'profile') aria-current="page" @endif>
-          <span>Profil &amp; Berkas</span>
-        </a>
-        <a href="{{ route('dashboard.interns.show', ['intern' => $di, 'section' => 'logbooks']) }}" class="{{ $detailSection === 'logbooks' ? 'is-active' : '' }}" @if ($detailSection === 'logbooks') aria-current="page" @endif>
-          <span>Absen &amp; Logbook</span>
-          <span class="db-detail-tabs__count">{{ $detailLogbookTotalCount ?? 0 }}</span>
-        </a>
-        @if ($canViewEvaluations)
-          <a href="{{ route('dashboard.interns.show', ['intern' => $di, 'section' => 'evaluations']) }}" class="{{ $detailSection === 'evaluations' ? 'is-active' : '' }}" @if ($detailSection === 'evaluations') aria-current="page" @endif>
-            <span>Evaluasi Bulanan</span>
-            <span class="db-detail-tabs__count">{{ $detailEvalSummary['completed'] }}/{{ $detailEvalSummary['total'] }}</span>
-          </a>
-        @endif
-        @if ($di->has_project)
-          <a href="{{ route('dashboard.interns.show', ['intern' => $di, 'section' => 'projects']) }}" class="{{ $detailSection === 'projects' ? 'is-active' : '' }}" @if ($detailSection === 'projects') aria-current="page" @endif>
-            <span>Proyek Akhir</span>
-            <span class="db-detail-tabs__count">{{ $di->projects->count() }}</span>
-          </a>
-        @endif
-        @if ($canViewFeedback)
-          <a href="{{ route('dashboard.interns.show', ['intern' => $di, 'section' => 'feedback']) }}" class="{{ $detailSection === 'feedback' ? 'is-active' : '' }}" @if ($detailSection === 'feedback') aria-current="page" @endif>
-            <span>Umpan Balik Pembimbing</span>
-          </a>
-        @endif
-      </nav>
-
-      @if (! $canViewEvaluations)
+    @if (! $canViewEvaluations)
+      <x-slot:tabNote>
         <span style="font-size:12px;color:var(--u-muted);padding:10px 0;">Data evaluasi hanya dapat diakses oleh Super Admin, pembimbing terkait, dan peserta bersangkutan.</span>
-      @endif
-    </div>
-  </div>
+      </x-slot:tabNote>
+    @endif
+  </x-db.profile-hero>
 
   <div data-prisma-swap="body" style="display:grid;gap:20px;">
   <!-- SECTION 1: PROFIL & BERKAS -->

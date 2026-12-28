@@ -45,7 +45,11 @@
   <section data-tab-panel="intern-detail">
     @include('dashboard.partials.tab-intern-detail')
   </section>
-@elseif ($activeTab === 'mentors' && $user->isStaff())
+@elseif ($activeTab === 'mentor-detail' && isset($detailMentor))
+  <section data-tab-panel="mentor-detail">
+    @include('dashboard.partials.tab-mentor-detail')
+  </section>
+@elseif ($activeTab === 'mentors' && $user->canViewAllOfficeData())
   <section data-tab-panel="mentors">
     @include('dashboard.partials.tab-mentors')
   </section>

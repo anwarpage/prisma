@@ -109,6 +109,52 @@ class DashboardController extends Controller
         $dualHatScope = ($isDualHat && $request->query('scope') === 'mine') ? 'mine' : 'all';
         $scopeToOwnMentor = $isPureMentor || ($isDualHat && $dualHatScope === 'mine');
 
+        // Tab Data Mentor (2 sub-halaman: directory & grouping)
+        $mentorView = 'directory';
+        $mentorFilters = ['division' => '', 'load' => 'all'];
+        $filteredMentors = collect();
+        $unassignedActiveInterns = collect();
+        $unassignedActiveCount = 0;
+        if ($activeTab === 'mentors') {
+            $reqMentorView = (string) $request->query('view', $request->query('from_inbox') === 'unassigned' ? 'grouping' : 'directory');
+            $mentorView = in_array($reqMentorView, ['directory', 'grouping'], true) ? $reqMentorView : 'directory';
+
+            if ($mentorView === 'grouping') {
+                $unassignedActiveInterns = InternProfile::activeNow()
+                    ->whereNull('mentor_id')
+                    ->with([
+                        'user:id,name,email,photo_path',
+                        'institution:id,canonical_name',
+                        'major:id,canonical_name',
+                    ])
+                    ->orderByDesc('start_date')
+                    ->get();
+                $unassignedActiveCount = $unassignedActiveInterns->count();
+            } else {
+                $unassignedActiveCount = InternProfile::activeNow()
+                    ->whereNull('mentor_id')
+                    ->count();
+
+                $filterDiv = $request->filled('filter_division') ? (string) $request->integer('filter_division') : '';
+                $filterLoad = in_array($request->query('filter_load'), ['active', 'empty', 'all'], true)
+                    ? (string) $request->query('filter_load')
+                    : 'all';
+                $mentorFilters = ['division' => $filterDiv, 'load' => $filterLoad];
+
+                $filteredMentors = $base['mentors']
+                    ->when($filterDiv !== '', fn ($c) => $c->where('division_id', (int) $filterDiv))
+                    ->when($filterLoad === 'active', fn ($c) => $c->filter(fn (MentorProfile $m) => (int) $m->active_interns_count > 0))
+                    ->when($filterLoad === 'empty', fn ($c) => $c->filter(fn (MentorProfile $m) => (int) $m->active_interns_count === 0))
+                    ->values();
+            }
+        }
+
+        // Tab Pengaturan (Unicorn-Tech Settings Layout: appearance | office)
+        $canViewOfficeSettings = $user->canViewAllOfficeData();
+        $settingsSection = ($activeTab === 'settings' && $canViewOfficeSettings && ($request->query('section') === 'office' || $request->query('from_inbox') === 'quota'))
+            ? 'office'
+            : 'appearance';
+
         // Tab Data Peserta
         $internGroup = in_array($request->query('filter_group'), ['alumni', 'all'], true) ? $request->query('filter_group') : 'active';
         $internIssueFilter = in_array($request->query('filter_issue'), ['ending_soon', 'incomplete'], true)
@@ -692,6 +738,13 @@ class DashboardController extends Controller
             'dualHatScope',
             'activeTab',
             'overviewWidgets',
+            'mentorView',
+            'mentorFilters',
+            'filteredMentors',
+            'unassignedActiveInterns',
+            'unassignedActiveCount',
+            'settingsSection',
+            'canViewOfficeSettings',
             'interns',
             'internGroup',
             'internIssueFilter',
@@ -851,7 +904,7 @@ class DashboardController extends Controller
 
         $viewName = $isPartial ? 'dashboard.partial' : 'dashboard.index';
 
-        return view($viewName, array_merge($base, [
+        return view($viewName, array_merge($base, $this->defaultTabViewData($user), [
             'activeTab' => $activeTab,
             'detailIntern' => $intern,
             'detailSection' => $detailSection,
@@ -869,7 +922,155 @@ class DashboardController extends Controller
             'canViewFeedback' => $canViewFeedback,
             'isCurrentMentor' => $isCurrentMentor,
             'isFormerMentor' => $isFormerMentor,
-            // Default empty collections for unused tab variables
+        ]));
+    }
+
+    /** Halaman Detail Mentor Dedicated (Profil & Keahlian, Peserta Aktif, Riwayat & Alumni, Umpan Balik Zero-Trust). */
+    public function showMentor(Request $request, MentorProfile $mentor): View
+    {
+        $isPartial = $this->isPartialRequest($request);
+
+        /** @var User $user */
+        $user = $this->loadCurrentUser();
+
+        if ($user->isIntern()) {
+            abort_unless(
+                $user->internProfile && $user->internProfile->wasMentoredBy($mentor->id),
+                403,
+                'Anda hanya dapat melihat profil pembimbing Anda sendiri.'
+            );
+        } elseif ($user->isMentor()) {
+            abort_unless(
+                $user->mentorProfile && (int) $user->mentorProfile->id === (int) $mentor->id,
+                403,
+                'Anda hanya dapat melihat halaman detail pembimbing Anda sendiri.'
+            );
+        }
+
+        $mentor->load(['user', 'division', 'curriculumAspects']);
+
+        $showProjects = ! $user->isIntern() || (bool) $user->internProfile?->has_project;
+        $activeTab = 'mentor-detail';
+        $base = $this->buildBaseContext($user, $request, $activeTab, $showProjects, $isPartial, null, $mentor);
+
+        $isSelfMentor = $user->canMentor() && (int) $user->mentorProfile?->id === (int) $mentor->id;
+        $canViewInternGroups = $user->canViewAllOfficeData() || $isSelfMentor;
+        $canManageMentor = $user->isOperationalManager();
+        // Zero-Trust Blind Review: hanya KEPALA_BPS dan pembimbing yang bersangkutan yang dapat mengakses tab Umpan Balik
+        $canViewMentorFeedback = $user->isKepalaBps() || $isSelfMentor;
+
+        $detailMentorActiveInterns = collect();
+        $detailMentorAlumniEntries = collect();
+        if ($canViewInternGroups) {
+            $detailMentorActiveInterns = InternProfile::query()
+                ->where('mentor_id', $mentor->id)
+                ->activeNow()
+                ->with(['user', 'institution', 'major'])
+                ->orderByDesc('start_date')
+                ->get();
+
+            $activeIds = $detailMentorActiveInterns->pluck('id')->all();
+
+            $allPastInterns = InternProfile::query()
+                ->accessibleToMentor($mentor->id)
+                ->when($activeIds !== [], fn ($q) => $q->whereNotIn('id', $activeIds))
+                ->with([
+                    'user',
+                    'institution',
+                    'major',
+                    'mentor.user',
+                    'mentorHistories' => fn ($hq) => $hq->where('mentor_id', $mentor->id)->orderByDesc('assigned_at'),
+                ])
+                ->orderByDesc('end_date')
+                ->orderByDesc('start_date')
+                ->get();
+
+            $detailMentorAlumniEntries = $allPastInterns->map(function (InternProfile $intern) use ($mentor) {
+                $history = $intern->mentorHistories->first();
+                $stillAssignedHere = (int) $intern->mentor_id === (int) $mentor->id;
+                $isAlumni = ! $intern->is_current;
+
+                [$relationLabel, $relationTone] = match (true) {
+                    $isAlumni && $stillAssignedHere => ['Alumni', 'ui-chip--sky'],
+                    $isAlumni && ! $stillAssignedHere => ['Alumni · Mantan Bimbingan', 'ui-chip--sky'],
+                    default => ['Mantan Bimbingan (Aktif di Pembimbing Lain)', 'ui-chip--warn'],
+                };
+
+                return [
+                    'intern' => $intern,
+                    'history' => $history,
+                    'relation_label' => $relationLabel,
+                    'relation_tone' => $relationTone,
+                    'is_alumni' => $isAlumni,
+                ];
+            })->values();
+        }
+
+        $detailMentorFeedbacks = collect();
+        $detailMentorFeedbackUnlockedCount = 0;
+        $detailMentorFeedbackAvg = null;
+        if ($canViewMentorFeedback) {
+            $detailMentorFeedbacks = MentorFeedback::query()
+                ->where('mentor_id', $mentor->id)
+                ->with(['intern.user', 'intern.institution', 'intern.major', 'mentor.user'])
+                ->latest('submitted_at')
+                ->get();
+
+            $unlocked = $detailMentorFeedbacks->filter(fn (MentorFeedback $f) => $f->isUnlockedFor($user))->values();
+            $detailMentorFeedbackUnlockedCount = $unlocked->count();
+            if ($detailMentorFeedbackUnlockedCount > 0) {
+                $detailMentorFeedbackAvg = round((float) $unlocked->avg('score_avg'), 2);
+            }
+        }
+
+        $allowedSections = ['profile'];
+        if ($canViewInternGroups) {
+            $allowedSections[] = 'active_interns';
+            $allowedSections[] = 'alumni';
+        }
+        if ($canViewMentorFeedback) {
+            $allowedSections[] = 'feedback';
+        }
+
+        $detailMentorSection = (string) $request->query('section', 'profile');
+        if (! in_array($detailMentorSection, $allowedSections, true)) {
+            $detailMentorSection = 'profile';
+        }
+
+        $canDeleteMentor = $canManageMentor
+            && $mentor->user !== null
+            && $mentor->user->isMentor()
+            && $mentor->user->canBeHardDeleted();
+
+        $viewName = $isPartial ? 'dashboard.partial' : 'dashboard.index';
+
+        return view($viewName, array_merge($base, $this->defaultTabViewData($user), [
+            'activeTab' => $activeTab,
+            'detailMentor' => $mentor,
+            'detailMentorSection' => $detailMentorSection,
+            'detailMentorActiveInterns' => $detailMentorActiveInterns,
+            'detailMentorAlumniEntries' => $detailMentorAlumniEntries,
+            'detailMentorFeedbacks' => $detailMentorFeedbacks,
+            'detailMentorFeedbackUnlockedCount' => $detailMentorFeedbackUnlockedCount,
+            'detailMentorFeedbackAvg' => $detailMentorFeedbackAvg,
+            'isSelfMentor' => $isSelfMentor,
+            'canViewInternGroups' => $canViewInternGroups,
+            'canManageMentor' => $canManageMentor,
+            'canViewMentorFeedback' => $canViewMentorFeedback,
+            'canDeleteMentor' => $canDeleteMentor,
+        ]));
+    }
+
+    /**
+     * Variabel default kosong untuk tab dashboard lain saat merender halaman detail dedicated.
+     *
+     * @return array<string, mixed>
+     */
+    private function defaultTabViewData(User $user): array
+    {
+        $month = now()->format('Y-m');
+
+        return [
             'accounts' => collect(),
             'deletableUserIds' => [],
             'accountStats' => ['super_admin' => 0, 'kepala_bps' => 0, 'admin' => 0, 'mentor' => 0, 'intern' => 0, 'inactive' => 0],
@@ -878,6 +1079,13 @@ class DashboardController extends Controller
             'governanceLogs' => collect(),
             'activeKepalaBpsCount' => 1,
             'dualHatScope' => 'all',
+            'mentorView' => 'directory',
+            'mentorFilters' => ['division' => '', 'load' => 'all'],
+            'filteredMentors' => collect(),
+            'unassignedActiveInterns' => collect(),
+            'unassignedActiveCount' => 0,
+            'settingsSection' => 'appearance',
+            'canViewOfficeSettings' => $user->canViewAllOfficeData(),
             'interns' => collect(),
             'internGroup' => 'active',
             'internIssueFilter' => '',
@@ -894,9 +1102,9 @@ class DashboardController extends Controller
             'logbooks' => collect(),
             'logbookSummary' => ['total' => 0, 'hadir' => 0, 'dinas_luar' => 0, 'izin' => 0, 'sakit' => 0, 'pending' => 0, 'approved' => 0, 'revision' => 0],
             'ownPendingLogbookCount' => 0,
-            'logbookMonth' => now()->format('Y-m'),
+            'logbookMonth' => $month,
             'logbookMonthLabel' => now()->locale('id')->translatedFormat('F Y'),
-            'logbookFilters' => ['month' => now()->format('Y-m'), 'intern_id' => '', 'status' => ''],
+            'logbookFilters' => ['month' => $month, 'intern_id' => '', 'status' => ''],
             'logbookInterns' => collect(),
             'logbookAvailableMonths' => collect(),
             'todayLogbook' => null,
@@ -918,7 +1126,7 @@ class DashboardController extends Controller
             'myPeriods' => collect(),
             'myFeedbackState' => null,
             'reviewView' => '',
-        ]));
+        ];
     }
 
     private function isPartialRequest(Request $request): bool
@@ -959,15 +1167,15 @@ class DashboardController extends Controller
         bool $showProjects,
         bool $isPartial = false,
         ?InternProfile $detailIntern = null,
+        ?MentorProfile $detailMentor = null,
     ): array {
         $officeQuota = AppSetting::officeQuota();
         $officeActiveCount = InternProfile::activeNow()->count();
-        $showMentorAlumni = $request->boolean('show_alumni');
         $isPureMentor = $user->isMentor();
         $mentorId = $user->canMentor() ? ($user->mentorProfile?->id ?? 0) : null;
 
         $needsDivisions = ! $isPartial
-            || in_array($activeTab, ['mentors', 'users', 'projects', 'profile', 'overview'], true)
+            || in_array($activeTab, ['mentors', 'mentor-detail', 'settings', 'users', 'projects', 'profile', 'overview'], true)
             || $user->needsOnboarding();
 
         $divisions = collect();
@@ -979,10 +1187,13 @@ class DashboardController extends Controller
         }
 
         $needsMentors = ! $isPartial
-            || in_array($activeTab, ['overview', 'interns', 'mentors', 'projects', 'users', 'intern-detail'], true);
+            || in_array($activeTab, ['overview', 'interns', 'mentors', 'mentor-detail', 'projects', 'users', 'intern-detail'], true);
 
         $mentors = collect();
         if ($needsMentors) {
+            $isGroupingView = $activeTab === 'mentors'
+                && ($request->query('view') === 'grouping' || $request->query('from_inbox') === 'unassigned');
+
             $mentorsQuery = MentorProfile::with(['user', 'division'])
                 ->eligibleMentors()
                 ->when($isPureMentor, fn ($q) => $q->whereKey($mentorId ?? 0))
@@ -992,28 +1203,31 @@ class DashboardController extends Controller
                 ])
                 ->orderBy('bps_division');
 
-            if ($activeTab === 'mentors') {
+            if ($activeTab === 'mentors' && ! $isGroupingView) {
+                // Indeks Pembimbing (Zero-Trust): Kepala BPS melihat rata-rata semua ulasan;
+                // Admin & Super Admin hanya melihat angka rata-rata agregat dari ulasan Alumni (terbuka), tanpa akses isi/ulasan tersegel.
+                $feedbackScope = function (Builder $fq) use ($user) {
+                    if (! $user->isKepalaBps()) {
+                        $fq->whereHas('intern', fn (Builder $iq) => $iq
+                            ->where('status', '!=', 'ACTIVE')
+                            ->orWhereDate('end_date', '<', today()));
+                    }
+                };
+                $mentorsQuery
+                    ->withAvg(['mentorFeedbacks as feedback_avg' => $feedbackScope], 'score_avg')
+                    ->withCount(['mentorFeedbacks as feedback_count' => $feedbackScope]);
+            }
+
+            if ($isGroupingView) {
                 $mentorsQuery->with([
                     'interns' => fn ($q) => $q
-                        ->when(! $showMentorAlumni, fn ($iq) => $iq->activeNow())
-                        ->with(['user', 'institution', 'major', 'letters', 'mentor.user', 'mentor.division', 'monthlyEvaluations'])
+                        ->activeNow()
+                        ->with(['user:id,name,email,photo_path', 'institution:id,canonical_name', 'major:id,canonical_name'])
                         ->orderByDesc('start_date'),
                 ]);
             }
             $mentors = $mentorsQuery->get();
-
-            if ($activeTab === 'mentors' && $isPureMentor && $showMentorAlumni && $mentors->isNotEmpty()) {
-                $historyInterns = InternProfile::accessibleToMentor($mentorId ?? 0)
-                    ->with(['user', 'institution', 'major', 'letters', 'mentor.user', 'mentor.division', 'monthlyEvaluations'])
-                    ->orderByDesc('start_date')
-                    ->get();
-                $mentors->first()->setRelation('interns', $historyInterns);
-            }
         }
-
-        $deletableMentorUserIds = ($activeTab === 'mentors' && $user->isOperationalManager() && $mentors->isNotEmpty())
-            ? User::deletableIdsFor($mentors->pluck('user')->filter()->values())
-            : [];
 
         // Muat $allInterns & $summaryInterns HANYA sesuai kebutuhan tab aktif dan ketat sesuai RBAC
         $allInterns = collect();
@@ -1055,32 +1269,6 @@ class DashboardController extends Controller
                 if ($user->canMentor()) {
                     $mentorSupervised = $mySupervisedInterns;
                 }
-            }
-        } elseif ($activeTab === 'mentors') {
-            if ($user->canViewAllOfficeData()) {
-                $allInterns = InternProfile::activeNow()
-                    ->with([
-                        'user:id,name,email,photo_path',
-                        'institution:id,canonical_name',
-                        'major:id,canonical_name',
-                        'mentor:id,division_id,bps_division',
-                        'mentor.division:id,name',
-                    ])
-                    ->orderByDesc('start_date')
-                    ->get();
-                $summaryInterns = $allInterns;
-            } elseif ($isPureMentor) {
-                $allInterns = InternProfile::accessibleToMentor($mentorId ?? 0)
-                    ->with([
-                        'user:id,name,email,photo_path',
-                        'institution:id,canonical_name',
-                        'major:id,canonical_name',
-                        'mentor:id,division_id,bps_division',
-                        'mentor.division:id,name',
-                    ])
-                    ->orderByDesc('start_date')
-                    ->get();
-                $summaryInterns = $allInterns;
             }
         } elseif ($activeTab === 'archives' && $user->isOperationalManager()) {
             $allInterns = InternProfile::select(['id', 'user_id', 'institution_id', 'status', 'start_date', 'end_date'])
@@ -1156,7 +1344,7 @@ class DashboardController extends Controller
             ],
         };
 
-        $tabMeta = DashboardNavigation::tabMeta($detailIntern?->user?->name, $user->role);
+        $tabMeta = DashboardNavigation::tabMeta($detailIntern?->user?->name, $user->role, $detailMentor?->user?->name);
         $activeMeta = DashboardNavigation::resolveActiveMeta($tabMeta, $activeTab);
         $navGroups = $isPartial ? [] : DashboardNavigation::sidebarGroupsFor($user->role, $showProjects);
         $cmdNavItems = $isPartial ? [] : DashboardNavigation::commandPaletteNavItemsFor($user->role, $showProjects);
@@ -1213,11 +1401,9 @@ class DashboardController extends Controller
             'user',
             'officeQuota',
             'officeActiveCount',
-            'showMentorAlumni',
             'divisions',
             'activeDivisions',
             'mentors',
-            'deletableMentorUserIds',
             'allInterns',
             'summaryInterns',
             'showProjects',

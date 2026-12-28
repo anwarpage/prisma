@@ -162,7 +162,7 @@ class DashboardTodoService
                 'tab' => 'mentors',
                 'label' => 'Data Mentor',
                 'action_label' => $readOnly ? 'Lihat Penempatan' : 'Atur Pembimbing',
-                'url' => route('dashboard', ['tab' => 'mentors', 'from_inbox' => 'unassigned']),
+                'url' => route('dashboard', ['tab' => 'mentors', 'view' => 'grouping', 'from_inbox' => 'unassigned']),
             ]);
         }
 
@@ -223,7 +223,7 @@ class DashboardTodoService
                 'tab' => 'settings',
                 'label' => 'Pengaturan Kuota',
                 'action_label' => 'Atur Kuota',
-                'url' => route('dashboard', ['tab' => 'settings', 'from_inbox' => 'quota']),
+                'url' => route('dashboard', ['tab' => 'settings', 'section' => 'office', 'from_inbox' => 'quota']),
             ]);
         }
 

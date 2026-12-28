@@ -26,7 +26,7 @@ class DashboardNavigationTest extends TestCase
 
         $mentorGroups = DashboardNavigation::sidebarGroupsFor('MENTOR', true);
         $this->assertSame(['utama', 'magang'], array_column($mentorGroups, 'key'));
-        $this->assertSame(['interns', 'mentors', 'logbooks', 'projects', 'reviews', 'archives'], array_column($mentorGroups[1]['items'], 'id'));
+        $this->assertSame(['interns', 'logbooks', 'projects', 'reviews', 'archives'], array_column($mentorGroups[1]['items'], 'id'));
 
         $internWithProjects = DashboardNavigation::sidebarGroupsFor('INTERN', true);
         $this->assertSame(['utama', 'magang'], array_column($internWithProjects, 'key'));
@@ -48,7 +48,7 @@ class DashboardNavigationTest extends TestCase
             DashboardNavigation::allowedTabsFor('SUPER_ADMIN', true)
         );
         $this->assertSame(
-            ['overview', 'interns', 'mentors', 'logbooks', 'projects', 'reviews', 'archives', 'activities', 'profile', 'settings'],
+            ['overview', 'interns', 'logbooks', 'projects', 'reviews', 'archives', 'activities', 'profile', 'settings'],
             DashboardNavigation::allowedTabsFor('MENTOR', true)
         );
         $this->assertSame(
@@ -63,7 +63,7 @@ class DashboardNavigationTest extends TestCase
 
     public function test_tab_meta_and_active_meta_resolution_use_utama_group(): void
     {
-        $meta = DashboardNavigation::tabMeta('Rina Mawaddah', 'SUPER_ADMIN');
+        $meta = DashboardNavigation::tabMeta('Rina Mawaddah', 'SUPER_ADMIN', 'Rina Wulandari');
 
         $this->assertSame('Utama', $meta['overview']['group']);
         $this->assertSame('Ringkasan', $meta['overview']['title']);
@@ -76,6 +76,13 @@ class DashboardNavigationTest extends TestCase
         $this->assertSame('Aktivitas', $meta['activities']['title']);
         $this->assertSame('Magang', $meta['mentors']['group']);
         $this->assertSame('Data Mentor', $meta['mentors']['title']);
+        $this->assertSame('Magang', $meta['mentor-detail']['group']);
+        $this->assertSame('Rina Wulandari', $meta['mentor-detail']['title']);
+        $this->assertSame([
+            ['label' => 'Magang', 'tab' => null],
+            ['label' => 'Data Mentor', 'tab' => 'mentors'],
+            ['label' => 'Rina Wulandari', 'tab' => null],
+        ], $meta['mentor-detail']['breadcrumbs']);
 
         $this->assertSame('Magang', $meta['intern-detail']['group']);
         $this->assertSame('Rina Mawaddah', $meta['intern-detail']['title']);
