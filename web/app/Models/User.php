@@ -70,6 +70,18 @@ class User extends Authenticatable
         'Lainnya',
     ];
 
+    /** @var array<string, mixed> */
+    public const DEFAULT_PREFERENCES = [
+        'density' => 'comfortable',
+        'reduced_motion' => false,
+        'default_tab' => 'overview',
+        'default_per_page' => 12,
+        'default_view' => 'list',
+        'sidebar_collapsed' => false,
+        'activity_default_view' => 'auto',
+        'activity_auto_read' => true,
+    ];
+
     protected $fillable = [
         'name',
         'email',
@@ -83,6 +95,7 @@ class User extends Authenticatable
         'phone',
         'theme',
         'font_scale',
+        'preferences',
         'last_login_at',
         'deactivated_at',
         'deactivated_by',
@@ -105,7 +118,27 @@ class User extends Authenticatable
             'activities_read_before' => 'datetime',
             'last_login_at' => 'datetime',
             'deactivated_at' => 'datetime',
+            'preferences' => 'array',
         ];
+    }
+
+    /**
+     * Peta preferensi antarmuka & ruang kerja yang sudah digabung dengan nilai bawaan.
+     *
+     * @return array<string, mixed>
+     */
+    public function preferencesMap(): array
+    {
+        $stored = is_array($this->preferences) ? $this->preferences : [];
+
+        return array_merge(self::DEFAULT_PREFERENCES, $stored);
+    }
+
+    public function preference(string $key, mixed $default = null): mixed
+    {
+        $map = $this->preferencesMap();
+
+        return array_key_exists($key, $map) ? $map[$key] : $default;
     }
 
     public function getPhotoUrlAttribute(): ?string

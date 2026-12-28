@@ -548,7 +548,7 @@
 
     <script>
       if (typeof window.setArchiveView === 'function') {
-        window.setArchiveView(localStorage.getItem('prisma_archives_view') || 'list');
+        window.setArchiveView(localStorage.getItem('prisma_archives_view') || (window.__prismaPrefs && window.__prismaPrefs.default_view) || 'list');
       }
     </script>
   </div>
@@ -557,7 +557,7 @@
 <script>
   (function () {
     const VIEW_KEY = 'prisma_archives_view';
-    let activeView = localStorage.getItem(VIEW_KEY) || 'list';
+    let activeView = localStorage.getItem(VIEW_KEY) || (window.__prismaPrefs && window.__prismaPrefs.default_view) || 'list';
 
     const PDFJS_MODULE_URL = @json(asset('js/pdfjs/pdf.min.js'));
     const PDFJS_WORKER_URL = @json(asset('js/pdfjs/pdf.worker.min.js'));

@@ -7,6 +7,8 @@ use App\Models\Division;
 use App\Models\MentorProfile;
 use App\Models\User;
 use App\Services\GovernanceAuditor;
+use App\Support\DashboardNavigation;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -142,21 +144,161 @@ class AccountController extends Controller
             ->with('status', 'Kuota kantor BPS diperbarui menjadi '.$data['office_quota'].' kursi.');
     }
 
-    public function updateSettings(Request $request)
+    public function updateSettings(Request $request): RedirectResponse|JsonResponse
     {
+        /** @var User $user */
+        $user = Auth::user();
+        $showProjects = ! $user->isIntern() || (bool) $user->internProfile?->has_project;
+        $allowedLandingTabs = array_values(array_diff(
+            DashboardNavigation::allowedTabsFor($user->role, $showProjects),
+            ['profile', 'settings']
+        ));
+
         $data = $request->validate([
-            'theme' => ['required', 'in:light,dark,system'],
-            'font_scale' => ['required', 'in:normal,large,xlarge'],
+            'theme' => ['sometimes', 'required', 'in:light,dark,system'],
+            'font_scale' => ['sometimes', 'required', 'in:normal,large,xlarge'],
+            'density' => ['sometimes', 'required', 'in:comfortable,compact'],
+            'reduced_motion' => ['sometimes', 'boolean'],
+            'default_tab' => ['sometimes', 'required', Rule::in($allowedLandingTabs)],
+            'default_per_page' => ['sometimes', 'required', 'integer', 'in:12,24,48'],
+            'default_view' => ['sometimes', 'required', 'in:list,grid'],
+            'sidebar_collapsed' => ['sometimes', 'boolean'],
+            'activity_default_view' => ['sometimes', 'required', 'in:auto,todos,history'],
+            'activity_auto_read' => ['sometimes', 'boolean'],
+            'reset_preferences' => ['sometimes', 'boolean'],
+            'section' => ['sometimes', 'nullable', 'in:appearance,workspace,security,office'],
         ]);
 
-        Auth::user()->update($data);
+        $updates = [];
 
-        if ($request->expectsJson()) {
-            return response()->json(['status' => 'ok', 'theme' => $data['theme'], 'font_scale' => $data['font_scale']]);
+        if ($request->boolean('reset_preferences')) {
+            $updates['theme'] = 'light';
+            $updates['font_scale'] = 'normal';
+            $updates['preferences'] = User::DEFAULT_PREFERENCES;
+        } else {
+            if (array_key_exists('theme', $data)) {
+                $updates['theme'] = $data['theme'];
+            }
+            if (array_key_exists('font_scale', $data)) {
+                $updates['font_scale'] = $data['font_scale'];
+            }
+
+            $prefKeys = [
+                'density',
+                'reduced_motion',
+                'default_tab',
+                'default_per_page',
+                'default_view',
+                'sidebar_collapsed',
+                'activity_default_view',
+                'activity_auto_read',
+            ];
+            $prefChanges = [];
+            foreach ($prefKeys as $key) {
+                if (array_key_exists($key, $data)) {
+                    $prefChanges[$key] = in_array($key, ['reduced_motion', 'sidebar_collapsed', 'activity_auto_read'], true)
+                        ? (bool) $data[$key]
+                        : ($key === 'default_per_page' ? (int) $data[$key] : $data[$key]);
+                }
+            }
+
+            if ($prefChanges !== []) {
+                $updates['preferences'] = array_merge($user->preferencesMap(), $prefChanges);
+            }
         }
 
-        return redirect()->route('dashboard', ['tab' => 'settings'])
-            ->with('status', 'Pengaturan tampilan disimpan untuk akun Anda.');
+        if ($updates !== []) {
+            $user->update($updates);
+            $user->refresh();
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'status' => 'ok',
+                'theme' => $user->theme,
+                'font_scale' => $user->font_scale,
+                'preferences' => $user->preferencesMap(),
+            ]);
+        }
+
+        $redirectParams = ['tab' => 'settings'];
+        if (! empty($data['section']) && in_array($data['section'], ['appearance', 'workspace', 'security', 'office'], true)) {
+            $redirectParams['section'] = $data['section'];
+        }
+
+        return redirect()->route('dashboard', $redirectParams)
+            ->with('status', $request->boolean('reset_preferences')
+                ? 'Seluruh preferensi antarmuka dan ruang kerja dikembalikan ke bawaan.'
+                : 'Pengaturan tampilan dan ruang kerja disimpan untuk akun Anda.');
+    }
+
+    public function revokeOtherSessionsAction(Request $request): RedirectResponse|JsonResponse
+    {
+        /** @var User $user */
+        $user = Auth::user();
+        $currentId = $request->session()->getId();
+        $revoked = 0;
+
+        if (config('session.driver') === 'database') {
+            $revoked = DB::table('sessions')
+                ->where('user_id', $user->id)
+                ->where('id', '!=', $currentId)
+                ->delete();
+        }
+
+        $message = $revoked > 0
+            ? $revoked.' sesi pada perangkat lain berhasil diakhiri.'
+            : 'Tidak ada sesi aktif lain selain perangkat ini.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'status' => 'ok',
+                'revoked' => $revoked,
+                'message' => $message,
+            ]);
+        }
+
+        return redirect()->route('dashboard', ['tab' => 'settings', 'section' => 'security'])
+            ->with('status', $message);
+    }
+
+    public function revokeSingleSession(Request $request, string $sessionId): RedirectResponse|JsonResponse
+    {
+        /** @var User $user */
+        $user = Auth::user();
+        $currentId = $request->session()->getId();
+
+        if ($sessionId === $currentId) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Gunakan tombol Keluar untuk mengakhiri sesi perangkat saat ini.'], 422);
+            }
+
+            return redirect()->route('dashboard', ['tab' => 'settings', 'section' => 'security'])
+                ->withErrors(['session' => 'Gunakan tombol Keluar untuk mengakhiri sesi perangkat saat ini.']);
+        }
+
+        $deleted = 0;
+        if (config('session.driver') === 'database') {
+            $deleted = DB::table('sessions')
+                ->where('user_id', $user->id)
+                ->where('id', $sessionId)
+                ->delete();
+        }
+
+        $message = $deleted > 0
+            ? 'Sesi perangkat tersebut berhasil diakhiri.'
+            : 'Sesi sudah berakhir sebelumnya.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'status' => 'ok',
+                'revoked' => $deleted,
+                'message' => $message,
+            ]);
+        }
+
+        return redirect()->route('dashboard', ['tab' => 'settings', 'section' => 'security'])
+            ->with('status', $message);
     }
 
     /** Pembuatan akun struktural / pengelola (KEPALA_BPS, ADMIN, SUPER_ADMIN) — khusus SUPER_ADMIN. */

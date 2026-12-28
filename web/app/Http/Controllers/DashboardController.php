@@ -63,16 +63,24 @@ class DashboardController extends Controller
         return (int) end($options);
     }
 
-    private function resolveRequestedPerPage(Request $request): int
+    private function resolveRequestedPerPage(Request $request, ?User $user = null): int
     {
-        $requested = $request->integer('per_page');
+        if ($request->filled('per_page')) {
+            $requested = $request->integer('per_page');
 
-        return in_array($requested, self::PER_PAGE_OPTIONS, true) ? $requested : self::PER_PAGE_OPTIONS[0];
+            return in_array($requested, self::PER_PAGE_OPTIONS, true) ? $requested : self::PER_PAGE_OPTIONS[0];
+        }
+
+        $preferred = (int) ($user?->preference('default_per_page', self::PER_PAGE_OPTIONS[0]) ?? self::PER_PAGE_OPTIONS[0]);
+
+        return in_array($preferred, self::PER_PAGE_OPTIONS, true) ? $preferred : self::PER_PAGE_OPTIONS[0];
     }
 
     private function paginateAdaptive(Builder $query, Request $request): LengthAwarePaginator
     {
-        $requested = $this->resolveRequestedPerPage($request);
+        /** @var ?User $authUser */
+        $authUser = Auth::user();
+        $requested = $this->resolveRequestedPerPage($request, $authUser);
         $paginator = (clone $query)->paginate($requested)->withQueryString();
         $maxTier = self::maxPerPageOptionForTotal($paginator->total());
 
@@ -90,9 +98,15 @@ class DashboardController extends Controller
         /** @var User $user */
         $user = $this->loadCurrentUser();
 
-        $activeTab = $request->query('tab', 'overview');
         $showProjects = ! $user->isIntern() || (bool) $user->internProfile?->has_project;
         $allowedTabs = DashboardNavigation::allowedTabsFor($user->role, $showProjects);
+
+        if ($request->has('tab')) {
+            $activeTab = (string) $request->query('tab', 'overview');
+        } else {
+            $preferredTab = (string) $user->preference('default_tab', 'overview');
+            $activeTab = in_array($preferredTab, $allowedTabs, true) ? $preferredTab : 'overview';
+        }
 
         if ($user->must_change_password) {
             $activeTab = 'profile';
@@ -149,11 +163,39 @@ class DashboardController extends Controller
             }
         }
 
-        // Tab Pengaturan (Unicorn-Tech Settings Layout: appearance | office)
+        // Tab Pengaturan (Unicorn-Tech Settings Layout: appearance | workspace | security | office)
         $canViewOfficeSettings = $user->canViewAllOfficeData();
-        $settingsSection = ($activeTab === 'settings' && $canViewOfficeSettings && ($request->query('section') === 'office' || $request->query('from_inbox') === 'quota'))
-            ? 'office'
-            : 'appearance';
+        $allowedSettingsSections = $canViewOfficeSettings
+            ? ['appearance', 'workspace', 'security', 'office']
+            : ['appearance', 'workspace', 'security'];
+        $reqSettingsSection = (string) $request->query('section', '');
+        if ($canViewOfficeSettings && $request->query('from_inbox') === 'quota') {
+            $settingsSection = 'office';
+        } elseif (in_array($reqSettingsSection, $allowedSettingsSections, true)) {
+            $settingsSection = $reqSettingsSection;
+        } else {
+            $settingsSection = 'appearance';
+        }
+
+        $activeSessions = collect();
+        $defaultTabOptions = [];
+        if ($activeTab === 'settings') {
+            $activeSessions = $this->buildActiveSessions($user, $request);
+            foreach (DashboardNavigation::sidebarGroupsFor($user->role, $showProjects) as $navGroup) {
+                foreach ($navGroup['items'] as $navItem) {
+                    $defaultTabOptions[] = [
+                        'id' => $navItem['id'],
+                        'label' => $navItem['label'],
+                        'group' => $navGroup['group'],
+                    ];
+                }
+            }
+            $defaultTabOptions[] = [
+                'id' => 'activities',
+                'label' => 'Aktivitas & Tindak Lanjut',
+                'group' => 'Utama',
+            ];
+        }
 
         // Tab Data Peserta
         $internGroup = in_array($request->query('filter_group'), ['alumni', 'all'], true) ? $request->query('filter_group') : 'active';
@@ -504,9 +546,14 @@ class DashboardController extends Controller
         $activityInterns = collect();
         if ($activeTab === 'activities') {
             $reqView = (string) $request->query('view', '');
-            $activityView = in_array($reqView, ['todos', 'history'], true)
-                ? $reqView
-                : ($base['todos']->isNotEmpty() ? 'todos' : 'history');
+            if (in_array($reqView, ['todos', 'history'], true)) {
+                $activityView = $reqView;
+            } else {
+                $prefActView = (string) $user->preference('activity_default_view', 'auto');
+                $activityView = in_array($prefActView, ['todos', 'history'], true)
+                    ? $prefActView
+                    : ($base['todos']->isNotEmpty() ? 'todos' : 'history');
+            }
 
             if (! $user->isIntern()) {
                 $activityInterns = InternProfile::query()
@@ -751,6 +798,8 @@ class DashboardController extends Controller
             'unassignedActiveCount',
             'settingsSection',
             'canViewOfficeSettings',
+            'activeSessions',
+            'defaultTabOptions',
             'interns',
             'internGroup',
             'internIssueFilter',
@@ -1104,6 +1153,8 @@ class DashboardController extends Controller
             'unassignedActiveCount' => 0,
             'settingsSection' => 'appearance',
             'canViewOfficeSettings' => $user->canViewAllOfficeData(),
+            'activeSessions' => collect(),
+            'defaultTabOptions' => [],
             'interns' => collect(),
             'internGroup' => 'active',
             'internIssueFilter' => '',
@@ -1145,6 +1196,88 @@ class DashboardController extends Controller
             'myFeedbackState' => null,
             'reviewView' => '',
         ];
+    }
+
+    /**
+     * Daftar sesi login aktif untuk panel Keamanan & Sesi di Pengaturan.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function buildActiveSessions(User $user, Request $request): Collection
+    {
+        $currentId = $request->session()->getId();
+
+        if (config('session.driver') === 'database') {
+            try {
+                $rows = DB::table('sessions')
+                    ->where('user_id', $user->id)
+                    ->orderByDesc('last_activity')
+                    ->get(['id', 'ip_address', 'user_agent', 'last_activity']);
+
+                if ($rows->isNotEmpty()) {
+                    return $rows->map(function (object $row) use ($currentId): array {
+                        $parsed = $this->parseUserAgent((string) ($row->user_agent ?? ''));
+                        $lastAt = Carbon::createFromTimestamp((int) $row->last_activity);
+
+                        return [
+                            'id' => (string) $row->id,
+                            'is_current' => (string) $row->id === $currentId,
+                            'browser' => $parsed['browser'],
+                            'platform' => $parsed['platform'],
+                            'device' => $parsed['device'],
+                            'ip_address' => (string) ($row->ip_address ?: '—'),
+                            'last_active_human' => $lastAt->locale('id')->diffForHumans(),
+                            'last_active_formatted' => $lastAt->locale('id')->translatedFormat('d M Y, H:i'),
+                        ];
+                    })->sortByDesc('is_current')->values();
+                }
+            } catch (\Throwable) {
+                // Fallback ke sesi saat ini bila driver atau tabel tidak tersedia
+            }
+        }
+
+        $parsed = $this->parseUserAgent((string) $request->userAgent());
+
+        return collect([[
+            'id' => $currentId,
+            'is_current' => true,
+            'browser' => $parsed['browser'],
+            'platform' => $parsed['platform'],
+            'device' => $parsed['device'],
+            'ip_address' => (string) ($request->ip() ?: '—'),
+            'last_active_human' => 'Aktif sekarang',
+            'last_active_formatted' => now()->locale('id')->translatedFormat('d M Y, H:i'),
+        ]]);
+    }
+
+    /**
+     * @return array{browser: string, platform: string, device: string}
+     */
+    private function parseUserAgent(string $ua): array
+    {
+        $browser = match (true) {
+            str_contains($ua, 'Edg/') => 'Microsoft Edge',
+            str_contains($ua, 'OPR/') || str_contains($ua, 'Opera') => 'Opera',
+            str_contains($ua, 'Firefox/') => 'Mozilla Firefox',
+            str_contains($ua, 'Chrome/') && ! str_contains($ua, 'Chromium') => 'Google Chrome',
+            str_contains($ua, 'Safari/') && ! str_contains($ua, 'Chrome/') => 'Safari',
+            default => 'Peramban Web',
+        };
+
+        $platform = match (true) {
+            str_contains($ua, 'Windows') => 'Windows',
+            str_contains($ua, 'iPhone') || str_contains($ua, 'iPad') => 'iOS',
+            str_contains($ua, 'Android') => 'Android',
+            str_contains($ua, 'Macintosh') || str_contains($ua, 'Mac OS') => 'macOS',
+            str_contains($ua, 'Linux') => 'Linux',
+            default => 'Perangkat',
+        };
+
+        $device = (str_contains($ua, 'Mobile') || str_contains($ua, 'Android') || str_contains($ua, 'iPhone'))
+            ? 'mobile'
+            : 'desktop';
+
+        return ['browser' => $browser, 'platform' => $platform, 'device' => $device];
     }
 
     private function isPartialRequest(Request $request): bool

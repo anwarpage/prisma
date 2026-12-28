@@ -505,7 +505,7 @@
 <script>
   (function () {
     const VIEW_KEY = 'prisma_projects_view';
-    const defaultView = @json($user->isIntern() ? 'grid' : 'list');
+    const defaultView = (window.__prismaPrefs && window.__prismaPrefs.default_view) || @json($user->isIntern() ? 'grid' : 'list');
     let activeView = localStorage.getItem(VIEW_KEY) || defaultView;
 
     window.setProjectView = function (mode) {

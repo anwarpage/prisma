@@ -83,6 +83,8 @@ Route::middleware(['auth', 'active', 'workflow'])->group(function () {
     Route::post('/dashboard/profile', [AccountController::class, 'updateProfile'])->name('dashboard.profile.update');
     Route::post('/dashboard/profile/credentials', [AccountController::class, 'updateCredentials'])->name('dashboard.credentials.update');
     Route::post('/dashboard/settings', [AccountController::class, 'updateSettings'])->name('dashboard.settings.update');
+    Route::post('/dashboard/settings/sessions/revoke-others', [AccountController::class, 'revokeOtherSessionsAction'])->name('dashboard.settings.sessions.revoke-others');
+    Route::delete('/dashboard/settings/sessions/{sessionId}', [AccountController::class, 'revokeSingleSession'])->name('dashboard.settings.sessions.destroy');
     Route::patch('/dashboard/office-quota', [AccountController::class, 'updateOfficeQuota'])->name('dashboard.office-quota.update');
     Route::post('/dashboard/accounts', [AccountController::class, 'storeStaffAccount'])->name('dashboard.accounts.store');
     Route::patch('/dashboard/accounts/{account}', [AccountController::class, 'updateAccount'])->name('dashboard.accounts.update');

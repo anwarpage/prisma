@@ -1,17 +1,32 @@
+@php
+  $userPrefs = $user->preferencesMap();
+  $prismaPrefsPayload = array_merge($userPrefs, [
+      'theme' => $user->theme,
+      'font_scale' => $user->font_scale,
+  ]);
+@endphp
 <!doctype html>
-<html lang="id" data-type="software" data-radius="soft" data-buttons="tonal" data-role="{{ $user->role }}" data-theme="{{ $user->theme }}" data-font="{{ $user->font_scale }}">
+<html lang="id" data-type="software" data-radius="soft" data-buttons="tonal" data-role="{{ $user->role }}" data-theme="{{ $user->theme }}" data-font="{{ $user->font_scale }}" data-theme-pref="{{ $user->theme }}" data-density="{{ $userPrefs['density'] ?? 'comfortable' }}" data-motion="{{ ! empty($userPrefs['reduced_motion']) ? 'reduced' : 'normal' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Dashboard — PRISMA BPS Kabupaten Banjar</title>
 <meta name="description" content="Workspace manajemen magang terpadu BPS Kabupaten Banjar.">
 <link rel="icon" href="{{ asset('bps.avif') }}" type="image/avif">
-<meta name="theme-color" content="#f1f3f6">
+<meta name="theme-color" id="prismaThemeColorMeta" content="#f1f3f6">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Public+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
 <script>/* "Ikuti perangkat" diputuskan sebelum render agar tidak berkedip */
-if (document.documentElement.dataset.theme === 'system') document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+(function () {
+  var root = document.documentElement;
+  var resolved = root.dataset.themePref === 'system'
+    ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+    : root.dataset.themePref;
+  root.dataset.theme = resolved === 'dark' ? 'dark' : 'light';
+  var meta = document.getElementById('prismaThemeColorMeta');
+  if (meta) meta.setAttribute('content', root.dataset.theme === 'dark' ? '#070d18' : '#f1f3f6');
+})();
 window.__prismaTabAbort = new AbortController();
 window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
 <link rel="stylesheet" href="{{ asset('assets/system.css') }}">
@@ -531,9 +546,13 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
 <script>
   const SIDEBAR_MOBILE_MAX_WIDTH = 1080;
   const isMobileSidebarViewport = () => window.innerWidth <= SIDEBAR_MOBILE_MAX_WIDTH;
+  window.__prismaPrefs = @json($prismaPrefsPayload);
 
   (function () {
-    const savedCollapsed = localStorage.getItem('prisma_sidebar_collapsed') === '1';
+    const rawSaved = localStorage.getItem('prisma_sidebar_collapsed');
+    const savedCollapsed = rawSaved !== null
+      ? rawSaved === '1'
+      : Boolean(window.__prismaPrefs && window.__prismaPrefs.sidebar_collapsed);
     if (savedCollapsed && !isMobileSidebarViewport()) {
       document.body.classList.add('is-collapsed');
     }
@@ -1424,15 +1443,16 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
   }
 
   function applySwappedViewAndSearch(mainContainer, resolvedTab, urlKey) {
+    const prefView = (window.__prismaPrefs && window.__prismaPrefs.default_view) || 'list';
     if (resolvedTab === 'archives' && typeof window.setArchiveView === 'function') {
-      window.setArchiveView(localStorage.getItem('prisma_archives_view') || 'list');
+      window.setArchiveView(localStorage.getItem('prisma_archives_view') || prefView);
     } else if (resolvedTab === 'projects' && typeof window.setProjectView === 'function') {
-      const defaultProjView = document.documentElement.dataset.role === 'INTERN' ? 'grid' : 'list';
+      const defaultProjView = prefView || (document.documentElement.dataset.role === 'INTERN' ? 'grid' : 'list');
       window.setProjectView(localStorage.getItem('prisma_projects_view') || defaultProjView);
     } else if (resolvedTab === 'interns' && typeof window.setInternView === 'function') {
-      window.setInternView(localStorage.getItem('prisma_interns_view') || 'list');
+      window.setInternView(localStorage.getItem('prisma_interns_view') || prefView);
     } else if (resolvedTab === 'mentors' && mainContainer.querySelector('#mentorsListView') && typeof window.setMentorView === 'function') {
-      window.setMentorView(localStorage.getItem('prisma_mentors_view') || 'list');
+      window.setMentorView(localStorage.getItem('prisma_mentors_view') || prefView);
     }
 
     const urlHasQ = new URL(urlKey, window.location.origin).searchParams.has('q');
@@ -2015,8 +2035,9 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     updateActivityModalReadUi(currentActivityDetail.is_read);
     openModal('modalActivityDetail');
 
-    // Otomatis tandai sudah dibaca ketika pengguna membuka detail aktivitas baru
-    if (!currentActivityDetail.is_read && payload.toggle_url) {
+    // Otomatis tandai sudah dibaca ketika pengguna membuka detail aktivitas baru (sesuai preferensi akun)
+    const shouldAutoRead = !window.__prismaPrefs || window.__prismaPrefs.activity_auto_read !== false;
+    if (shouldAutoRead && !currentActivityDetail.is_read && payload.toggle_url) {
       currentActivityDetail.is_read = true;
       updateActivityModalReadUi(true);
       syncActivityRowVisual(payload.id, true);
@@ -2111,6 +2132,244 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
   }
   window.applyInboxHighlight = applyInboxHighlight;
   applyInboxHighlight(window.location.href);
+
+  // =========================================================================
+  // Realtime Appearance & Workspace Preferences Engine (Instant Apply + Auto-Save)
+  // =========================================================================
+  const prismaSettingsUrl = @json(route('dashboard.settings.update'));
+  const prismaDarkMedia = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  let settingsSaveSeq = 0;
+  let settingsPillTimer = null;
+
+  function applyPrismaTheme(pref) {
+    const normalized = ['light', 'dark', 'system'].includes(pref) ? pref : 'light';
+    const root = document.documentElement;
+    root.dataset.themePref = normalized;
+    const resolved = normalized === 'system'
+      ? (prismaDarkMedia && prismaDarkMedia.matches ? 'dark' : 'light')
+      : normalized;
+    root.dataset.theme = resolved;
+    const meta = document.getElementById('prismaThemeColorMeta');
+    if (meta) meta.setAttribute('content', resolved === 'dark' ? '#070d18' : '#f1f3f6');
+  }
+  window.applyPrismaTheme = applyPrismaTheme;
+
+  if (prismaDarkMedia) {
+    const onSystemThemeChange = function () {
+      if (document.documentElement.dataset.themePref === 'system') {
+        applyPrismaTheme('system');
+      }
+    };
+    if (typeof prismaDarkMedia.addEventListener === 'function') {
+      prismaDarkMedia.addEventListener('change', onSystemThemeChange);
+    } else if (typeof prismaDarkMedia.addListener === 'function') {
+      prismaDarkMedia.addListener(onSystemThemeChange);
+    }
+  }
+
+  function applyPrismaFontScale(scale) {
+    const normalized = ['normal', 'large', 'xlarge'].includes(scale) ? scale : 'normal';
+    document.documentElement.dataset.font = normalized;
+    requestAnimationFrame(function () {
+      initSegNavIndicators(document);
+    });
+  }
+  window.applyPrismaFontScale = applyPrismaFontScale;
+
+  function applyPrismaDensity(density) {
+    document.documentElement.dataset.density = density === 'compact' ? 'compact' : 'comfortable';
+    requestAnimationFrame(function () {
+      initSegNavIndicators(document);
+    });
+  }
+  window.applyPrismaDensity = applyPrismaDensity;
+
+  function applyPrismaMotion(reduced) {
+    document.documentElement.dataset.motion = reduced ? 'reduced' : 'normal';
+  }
+  window.applyPrismaMotion = applyPrismaMotion;
+
+  function setSettingsSavePill(state, text) {
+    const pill = document.getElementById('settingsAutoSavePill');
+    const label = document.getElementById('settingsAutoSaveText');
+    if (!pill || !label) return;
+    clearTimeout(settingsPillTimer);
+    pill.dataset.state = state;
+    label.textContent = text;
+    if (state === 'saved') {
+      settingsPillTimer = setTimeout(function () {
+        if (pill.dataset.state === 'saved') {
+          pill.dataset.state = 'idle';
+          label.textContent = 'Perubahan disimpan otomatis';
+        }
+      }, 2400);
+    }
+  }
+
+  function applyPrefsToDom(prefs) {
+    if (!prefs) return;
+    applyPrismaTheme(prefs.theme);
+    applyPrismaFontScale(prefs.font_scale);
+    applyPrismaDensity(prefs.density);
+    applyPrismaMotion(Boolean(prefs.reduced_motion));
+  }
+
+  function syncSettingsControlsToPrefs(prefs) {
+    if (!prefs) return;
+    document.querySelectorAll('[data-setting-group]').forEach(function (btn) {
+      const group = btn.getAttribute('data-setting-group');
+      const val = btn.getAttribute('data-setting-value');
+      if (!group || !(group in prefs)) return;
+      const isMatch = String(prefs[group]) === String(val);
+      btn.classList.toggle('is-active', isMatch);
+      btn.setAttribute('aria-checked', isMatch ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-setting-toggle]').forEach(function (input) {
+      const key = input.getAttribute('data-setting-toggle');
+      if (key && key in prefs) {
+        input.checked = Boolean(prefs[key]);
+      }
+    });
+    document.querySelectorAll('[data-setting-select]').forEach(function (select) {
+      const key = select.getAttribute('data-setting-select');
+      if (key && key in prefs && String(select.value) !== String(prefs[key])) {
+        select.value = String(prefs[key]);
+      }
+    });
+  }
+
+  async function updatePrismaSetting(patch) {
+    if (!patch || typeof patch !== 'object') return;
+    const prevSnapshot = Object.assign({}, window.__prismaPrefs);
+    const nextPrefs = Object.assign({}, prevSnapshot, patch);
+    window.__prismaPrefs = nextPrefs;
+
+    // 1. Optimistic instant apply (<16ms)
+    if ('theme' in patch) applyPrismaTheme(patch.theme);
+    if ('font_scale' in patch) applyPrismaFontScale(patch.font_scale);
+    if ('density' in patch) applyPrismaDensity(patch.density);
+    if ('reduced_motion' in patch) applyPrismaMotion(Boolean(patch.reduced_motion));
+    if ('sidebar_collapsed' in patch) {
+      const collapsed = Boolean(patch.sidebar_collapsed);
+      localStorage.setItem('prisma_sidebar_collapsed', collapsed ? '1' : '0');
+      if (!isMobileSidebarViewport()) {
+        document.body.classList.toggle('is-collapsed', collapsed);
+      }
+    }
+    if ('default_view' in patch) {
+      ['prisma_archives_view', 'prisma_projects_view', 'prisma_interns_view', 'prisma_mentors_view'].forEach(function (k) {
+        localStorage.removeItem(k);
+      });
+    }
+    syncSettingsControlsToPrefs(nextPrefs);
+
+    const seq = ++settingsSaveSeq;
+    setSettingsSavePill('saving', 'Menyimpan...');
+
+    try {
+      const res = await fetch(prismaSettingsUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-CSRF-TOKEN': prismaCsrfToken,
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify(patch),
+      });
+      if (!res.ok) {
+        let errMsg = 'Gagal menyimpan pengaturan.';
+        try {
+          const errData = await res.json();
+          if (errData && errData.message) errMsg = errData.message;
+        } catch (_) {}
+        throw new Error(errMsg);
+      }
+      const data = await res.json();
+      if (seq === settingsSaveSeq) {
+        window.__prismaPrefs = Object.assign({}, data.preferences || {}, {
+          theme: data.theme || nextPrefs.theme,
+          font_scale: data.font_scale || nextPrefs.font_scale,
+        });
+        navCache.clear();
+        setSettingsSavePill('saved', 'Tersimpan otomatis');
+      }
+    } catch (err) {
+      if (seq === settingsSaveSeq) {
+        window.__prismaPrefs = prevSnapshot;
+        applyPrefsToDom(prevSnapshot);
+        syncSettingsControlsToPrefs(prevSnapshot);
+        setSettingsSavePill('error', 'Gagal menyimpan');
+        showToast(err?.message || 'Gagal menyimpan pengaturan.', 'err', 4600);
+      }
+    }
+  }
+  window.updatePrismaSetting = updatePrismaSetting;
+
+  async function resetPrismaPreferences() {
+    const seq = ++settingsSaveSeq;
+    setSettingsSavePill('saving', 'Mengembalikan bawaan...');
+    try {
+      const res = await fetch(prismaSettingsUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-CSRF-TOKEN': prismaCsrfToken,
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({ reset_preferences: true }),
+      });
+      if (!res.ok) throw new Error('Gagal mengatur ulang preferensi.');
+      const data = await res.json();
+      const restored = Object.assign({}, data.preferences || {}, {
+        theme: data.theme || 'light',
+        font_scale: data.font_scale || 'normal',
+      });
+      window.__prismaPrefs = restored;
+      ['prisma_archives_view', 'prisma_projects_view', 'prisma_interns_view', 'prisma_mentors_view', 'prisma_sidebar_collapsed'].forEach(function (k) {
+        localStorage.removeItem(k);
+      });
+      if (!isMobileSidebarViewport()) {
+        document.body.classList.remove('is-collapsed');
+      }
+      applyPrefsToDom(restored);
+      syncSettingsControlsToPrefs(restored);
+      navCache.clear();
+      if (seq === settingsSaveSeq) {
+        setSettingsSavePill('saved', 'Dikembalikan ke bawaan');
+      }
+      showToast('Seluruh preferensi antarmuka dan ruang kerja dikembalikan ke bawaan.', 'ok', 3600);
+    } catch (err) {
+      setSettingsSavePill('error', 'Gagal mengatur ulang');
+      showToast(err?.message || 'Gagal mengatur ulang preferensi.', 'err', 4600);
+    }
+  }
+  window.resetPrismaPreferences = resetPrismaPreferences;
+
+  function toggleDivisionEditRow(divId, forceOpen) {
+    const targetForm = document.getElementById('divEditForm-' + divId);
+    const targetBtn = document.querySelector('[data-div-edit-btn="' + divId + '"]');
+    if (!targetForm) return;
+    const willOpen = typeof forceOpen === 'boolean' ? forceOpen : targetForm.hidden;
+
+    document.querySelectorAll('.db-div-row__edit').forEach(function (formEl) {
+      formEl.hidden = true;
+    });
+    document.querySelectorAll('[data-div-edit-btn]').forEach(function (btnEl) {
+      btnEl.setAttribute('aria-expanded', 'false');
+    });
+
+    if (willOpen) {
+      targetForm.hidden = false;
+      if (targetBtn) targetBtn.setAttribute('aria-expanded', 'true');
+      const firstInput = targetForm.querySelector('input[name="name"]');
+      if (firstInput) firstInput.focus();
+    }
+  }
+  window.toggleDivisionEditRow = toggleDivisionEditRow;
 
   // =========================================================================
   // Smooth Logout Flow (Konfirmasi ringan + 3-state morph + shell exit)

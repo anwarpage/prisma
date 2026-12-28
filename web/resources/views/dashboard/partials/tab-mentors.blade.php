@@ -245,7 +245,7 @@
       <script>
         (function () {
           const VIEW_KEY = 'prisma_mentors_view';
-          let activeView = localStorage.getItem(VIEW_KEY) || 'list';
+          let activeView = localStorage.getItem(VIEW_KEY) || (window.__prismaPrefs && window.__prismaPrefs.default_view) || 'list';
 
           window.setMentorView = function (mode) {
             activeView = mode === 'grid' ? 'grid' : 'list';
