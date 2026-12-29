@@ -112,9 +112,8 @@
           $missingDocs[] = 'surat pengajuan/penerimaan';
       }
 
-      $projectApproved = $me->projects->contains('status', 'APPROVED');
-      $projectRevision = $me->projects->contains('status', 'REVISION');
-      $projectSubmitted = $me->projects->isNotEmpty();
+      $myProjectCount = $me->projects->pluck('id')->merge($me->teamProjects->pluck('id'))->unique()->count();
+      $hasAnyProject = $myProjectCount > 0;
 
       $evalAllDone = $meEvalSum['total'] > 0
           && $meEvalSum['completed'] >= $meEvalSum['total']
@@ -157,21 +156,17 @@
                   ? ['logbooks', 'Logbook', 'Isi Logbook']
                   : null,
           ],
-          $me->has_project ? [
-              'title' => 'Proyek Akhir Magang',
-              'desc' => $projectApproved
-                  ? 'Proyek akhir Anda telah ditinjau dan disetujui oleh pembimbing.'
-                  : ($projectRevision
-                      ? 'Pembimbing meminta revisi pada proyek akhir. Segera perbarui sesuai catatan.'
-                      : ($projectSubmitted
-                          ? 'Proyek sudah diajukan dan sedang menunggu peninjauan pembimbing.'
-                          : 'Ajukan judul, milestone, dan laporan proyek akhir selama masa magang.')),
-              'state' => $state($projectApproved, (bool) $me->submitted_at),
-              'badge' => $projectApproved ? 'Disetujui' : ($projectRevision ? 'Perlu Revisi' : ($projectSubmitted ? 'Menunggu Review' : 'Belum Diajukan')),
-              'action' => (! $projectApproved && $me->submitted_at && ! $isLockedIntern)
-                  ? ['projects', 'Proyek Akhir', $projectRevision ? 'Revisi Proyek' : ($projectSubmitted ? 'Lihat Proyek' : 'Tambah Proyek')]
+          [
+              'title' => 'Proyek Akhir (Opsional)',
+              'desc' => $hasAnyProject
+                  ? $myProjectCount . ' proyek terdokumentasi pada portofolio magang Anda.'
+                  : 'Dokumentasikan proyek akhir atau proyek sukarela Anda selama magang (individu maupun tim).',
+              'state' => $state($hasAnyProject, false),
+              'badge' => $hasAnyProject ? 'Terdokumentasi' : 'Opsional',
+              'action' => ($me->submitted_at && ! $isLockedIntern)
+                  ? ['projects', 'Proyek Akhir', $hasAnyProject ? 'Lihat Proyek' : 'Buka Proyek']
                   : null,
-          ] : null,
+          ],
           [
               'title' => 'Evaluasi & Umpan Balik',
               'desc' => $meEvalSum['completed'] . ' dari ' . $meEvalSum['total'] . ' evaluasi bulanan tercatat · '
@@ -201,7 +196,6 @@
       $activityFeed = ($overviewActivities ?? collect())->map(fn ($a) => [$a->created_at, $a->title]);
       $legacyFeed = collect()
           ->merge($summaryInterns->filter(fn ($i) => $i->submitted_at)->map(fn ($i) => [$i->submitted_at, $i->user->name . ' melengkapi data pendaftaran']))
-          ->merge($summaryInterns->flatMap(fn ($i) => $i->projects->where('status', 'APPROVED')->filter(fn ($p) => $p->reviewed_at)->map(fn ($p) => [$p->reviewed_at, 'Proyek akhir ' . $i->user->name . ' disetujui'])))
           ->merge($visibleMonthlyEvaluations->map(fn ($e) => [$e->submitted_at ?? $e->created_at, ($e->mentor?->user?->name ?? 'Pembimbing') . ' menilai Bulan ' . $e->period_number . ' untuk ' . $e->intern?->user?->name . ' (' . $e->grade_summary . ')']))
           ->merge($visibleMentorFeedbacks->map(fn ($f) => [$f->submitted_at ?? $f->created_at, $f->intern?->user?->name . ' mengirim evaluasi akhir pembimbing']))
           ->merge($letters->map(fn ($l) => [$l->uploaded_at ?? $l->created_at, (\App\Models\InternshipLetter::TYPES[$l->type] ?? 'Surat') . ' ' . $l->letter_number . ' diarsipkan']));

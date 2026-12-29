@@ -100,7 +100,7 @@ class DashboardController extends Controller
         /** @var User $user */
         $user = $this->loadCurrentUser();
 
-        $showProjects = ! $user->isIntern() || (bool) $user->internProfile?->has_project;
+        $showProjects = true;
         $allowedTabs = DashboardNavigation::allowedTabsFor($user->role, $showProjects);
 
         if ($request->has('tab')) {
@@ -374,61 +374,85 @@ class DashboardController extends Controller
             }
         }
 
-        // Proyek Akhir + Milestone & Riwayat
+        // Proyek Akhir (Portofolio Individu & Tim + Kategori + Catatan Diskusi)
         $projects = collect();
-        $projectStats = ['total' => 0, 'submitted' => 0, 'approved' => 0, 'revision' => 0];
-        $projectFilters = ['status' => '', 'category' => '', 'division' => '', 'issue' => ''];
+        $projectStats = ['total' => 0, 'team' => 0, 'solo' => 0, 'contributors' => 0, 'notes' => 0];
+        $projectCategoryCounts = collect();
+        $projectFilters = ['category' => '', 'team' => '', 'division' => ''];
         if ($showProjects && $activeTab === 'projects') {
             $projectsBase = InternProject::query()
-                ->when($user->isIntern(), fn ($q) => $q->where('intern_id', $user->internProfile?->id ?? 0))
-                ->when($scopeToOwnMentor, fn ($q) => $q->whereHas('intern', fn ($iq) => $iq->accessibleToMentor($mentorId ?? 0)));
+                ->when($user->isIntern(), fn ($q) => $q->forIntern((int) ($user->internProfile?->id ?? 0)))
+                ->when($scopeToOwnMentor, fn ($q) => $q->forMentor((int) ($mentorId ?? 0)));
 
-            $byStatus = (clone $projectsBase)->selectRaw('status, COUNT(*) as c')->groupBy('status')->pluck('c', 'status');
+            $baseIds = (clone $projectsBase)->pluck('id');
+            $projectCategoryCounts = (clone $projectsBase)
+                ->selectRaw('category, COUNT(*) as c')
+                ->groupBy('category')
+                ->pluck('c', 'category');
+
+            $memberCountsByProject = $baseIds->isNotEmpty()
+                ? DB::table('intern_project_members')
+                    ->whereIn('project_id', $baseIds)
+                    ->selectRaw('project_id, COUNT(*) as c')
+                    ->groupBy('project_id')
+                    ->pluck('c', 'project_id')
+                : collect();
+
+            $teamCount = $baseIds->filter(fn ($pid) => (int) ($memberCountsByProject[$pid] ?? 1) > 1)->count();
+            $totalBase = $baseIds->count();
+            $contributorsCount = $baseIds->isNotEmpty()
+                ? (int) DB::table('intern_project_members')->whereIn('project_id', $baseIds)->distinct()->count('intern_id')
+                : 0;
+            $notesCount = $baseIds->isNotEmpty()
+                ? (int) DB::table('project_milestones')->whereIn('project_id', $baseIds)->count()
+                : 0;
+
             $projectStats = [
-                'total' => (int) $byStatus->sum(),
-                'submitted' => (int) ($byStatus['SUBMITTED'] ?? 0),
-                'approved' => (int) ($byStatus['APPROVED'] ?? 0),
-                'revision' => (int) ($byStatus['REVISION'] ?? 0),
+                'total' => $totalBase,
+                'team' => $teamCount,
+                'solo' => max(0, $totalBase - $teamCount),
+                'contributors' => $contributorsCount,
+                'notes' => $notesCount,
             ];
 
-            $filterStatus = in_array($request->query('filter_status'), array_keys(InternProject::STATUSES), true)
-                ? (string) $request->query('filter_status')
-                : '';
             $filterCategory = in_array($request->query('filter_category'), array_keys(InternProject::CATEGORIES), true)
                 ? (string) $request->query('filter_category')
+                : '';
+            $filterTeam = in_array($request->query('filter_team'), ['team', 'solo'], true)
+                ? (string) $request->query('filter_team')
                 : '';
             $filterDivision = ($user->canViewAllOfficeData() && ! $scopeToOwnMentor && is_string($request->query('filter_division')))
                 ? trim((string) $request->query('filter_division'))
                 : '';
-            $filterIssue = $request->query('filter_issue') === 'overdue_milestone'
-                ? 'overdue_milestone'
-                : '';
             $projectFilters = [
-                'status' => $filterStatus,
                 'category' => $filterCategory,
+                'team' => $filterTeam,
                 'division' => $filterDivision,
-                'issue' => $filterIssue,
             ];
 
             $projectsQuery = (clone $projectsBase)
-                ->when($filterStatus !== '', fn ($q) => $q->where('status', $filterStatus))
                 ->when($filterCategory !== '', fn ($q) => $q->where('category', $filterCategory))
-                ->when($filterDivision !== '', fn ($q) => $q->whereHas('intern.mentor', fn ($mq) => $mq
-                    ->where('bps_division', $filterDivision)
-                    ->orWhereHas('division', fn ($dq) => $dq->where('name', $filterDivision))))
-                ->when($filterIssue === 'overdue_milestone', fn ($q) => $q->whereHas('milestones', fn ($mq) => $mq
-                    ->where('status', '!=', 'DONE')
-                    ->whereNotNull('target_date')
-                    ->whereDate('target_date', '<', today())))
+                ->when($filterTeam === 'team', fn ($q) => $q->has('members', '>=', 2))
+                ->when($filterTeam === 'solo', fn ($q) => $q->has('members', '<=', 1))
+                ->when($filterDivision !== '', fn ($q) => $q->where(function (Builder $dq) use ($filterDivision) {
+                    $dq->whereHas('members.mentor', fn (Builder $mq) => $mq
+                        ->where('bps_division', $filterDivision)
+                        ->orWhereHas('division', fn (Builder $dv) => $dv->where('name', $filterDivision)))
+                        ->orWhereHas('intern.mentor', fn (Builder $mq) => $mq
+                            ->where('bps_division', $filterDivision)
+                            ->orWhereHas('division', fn (Builder $dv) => $dv->where('name', $filterDivision)));
+                }))
                 ->with([
-                    'intern.user',
-                    'intern.institution',
-                    'intern.mentor.user',
-                    'intern.mentor.division',
-                    'reviewer',
-                    'milestones',
-                    'histories.actor:id,name',
+                    'intern.user:id,name,photo_path',
+                    'intern.institution:id,canonical_name',
+                    'intern.mentor.user:id,name',
+                    'intern.mentor.division:id,name',
+                    'members.user:id,name,photo_path',
+                    'members.institution:id,canonical_name',
+                    'members.mentor.user:id,name',
+                    'members.mentor.division:id,name',
                 ])
+                ->withCount('milestones')
                 ->latest('updated_at');
             $projects = $this->paginateAdaptive($projectsQuery, $request);
         }
@@ -874,6 +898,7 @@ class DashboardController extends Controller
             'archiveFilters',
             'projects',
             'projectStats',
+            'projectCategoryCounts',
             'projectFilters',
             'logbooks',
             'logbookSummary',
@@ -937,15 +962,23 @@ class DashboardController extends Controller
                 ->withCount('interns')
                 ->orderByRaw('COALESCE(letter_date, CAST(uploaded_at AS DATE), CAST(created_at AS DATE)) DESC')
                 ->orderByDesc('id'),
-            'projects.reviewer',
-            'projects.milestones',
-            'projects.histories.actor:id,name',
             'monthlyEvaluations.scores',
             'monthlyEvaluations.mentor.user',
             'mentorFeedback.mentor.user',
         ]);
 
-        $showProjects = ! $user->isIntern() || (bool) $user->internProfile?->has_project;
+        $detailInternProjects = InternProject::query()
+            ->forIntern($intern->id)
+            ->with([
+                'members.user:id,name,photo_path',
+                'members.institution:id,canonical_name',
+                'intern.user:id,name',
+            ])
+            ->withCount('milestones')
+            ->latest('updated_at')
+            ->get();
+
+        $showProjects = true;
         $activeTab = 'intern-detail';
         $base = $this->buildBaseContext($user, $request, $activeTab, $showProjects, $isPartial, $intern);
 
@@ -976,12 +1009,9 @@ class DashboardController extends Controller
         $detailEvalSummary = EvaluationScheduleService::summaryFor($intern);
         $periods = $detailEvalSummary['periods'];
 
-        $allowedSections = ['profile', 'logbooks'];
+        $allowedSections = ['profile', 'logbooks', 'projects'];
         if ($canViewEvaluations) {
             $allowedSections[] = 'evaluations';
-        }
-        if ($intern->has_project) {
-            $allowedSections[] = 'projects';
         }
         if ($canViewFeedback) {
             $allowedSections[] = 'feedback';
@@ -1034,6 +1064,7 @@ class DashboardController extends Controller
         return view($viewName, array_merge($base, $this->defaultTabViewData($user), [
             'activeTab' => $activeTab,
             'detailIntern' => $intern,
+            'detailInternProjects' => $detailInternProjects,
             'detailSection' => $detailSection,
             'detailEvalSummary' => $detailEvalSummary,
             'detailSelectedSlot' => $selectedSlot,
@@ -1078,7 +1109,7 @@ class DashboardController extends Controller
 
         $mentor->load(['user', 'division', 'curriculumAspects']);
 
-        $showProjects = ! $user->isIntern() || (bool) $user->internProfile?->has_project;
+        $showProjects = true;
         $activeTab = 'mentor-detail';
         $base = $this->buildBaseContext($user, $request, $activeTab, $showProjects, $isPartial, null, $mentor);
 
@@ -1190,6 +1221,124 @@ class DashboardController extends Controller
         ]));
     }
 
+    /** Halaman Detail Proyek Akhir Dedicated (Deskripsi, Tim & Peran, Tautan Dinamis, User Guide PDF, Catatan Diskusi). */
+    public function showProject(Request $request, InternProject $project): View
+    {
+        $isPartial = $this->isPartialRequest($request);
+
+        /** @var User $user */
+        $user = $this->loadCurrentUser();
+
+        $project->load([
+            'intern.user',
+            'intern.institution',
+            'intern.major',
+            'intern.mentor.user',
+            'intern.mentor.division',
+            'members.user',
+            'members.institution',
+            'members.major',
+            'members.mentor.user',
+            'members.mentor.division',
+            'milestones.creator:id,name,role',
+            'histories.actor:id,name',
+        ]);
+
+        abort_unless($project->canBeViewedBy($user), 403, 'Anda tidak memiliki akses ke detail proyek ini.');
+
+        $activeTab = 'project-detail';
+        $base = $this->buildBaseContext($user, $request, $activeTab, true, $isPartial, null, null, $project);
+        $viewName = $isPartial ? 'dashboard.partial' : 'dashboard.index';
+
+        return view($viewName, array_merge($base, $this->defaultTabViewData($user), [
+            'activeTab' => $activeTab,
+            'detailProject' => $project,
+        ]));
+    }
+
+    /** Halaman Tambah Proyek Akhir Dedicated (Full-width Studio: Kategori, Tim & Role, Tautan Dinamis, User Guide PDF). */
+    public function createProject(Request $request): View
+    {
+        $isPartial = $this->isPartialRequest($request);
+
+        /** @var User $user */
+        $user = $this->loadCurrentUser();
+
+        $canCreate = $user->isOperationalManager()
+            || ($user->isIntern() && $user->internProfile?->status === 'ACTIVE' && ! $user->internProfile?->is_locked);
+        abort_unless($canCreate, 403, 'Proyek hanya dapat ditambahkan oleh peserta aktif atau pengelola magang.');
+
+        $activeTab = 'project-create';
+        $base = $this->buildBaseContext($user, $request, $activeTab, true, $isPartial);
+        $viewName = $isPartial ? 'dashboard.partial' : 'dashboard.index';
+
+        return view($viewName, array_merge($base, $this->defaultTabViewData($user), [
+            'activeTab' => $activeTab,
+            'editingProject' => null,
+            'eligibleTeammates' => $this->loadEligibleTeammates($user),
+            'preselectedInternId' => $request->integer('intern_id') ?: null,
+        ]));
+    }
+
+    /** Halaman Edit Proyek Akhir Dedicated. */
+    public function editProject(Request $request, InternProject $project): View
+    {
+        $isPartial = $this->isPartialRequest($request);
+
+        /** @var User $user */
+        $user = $this->loadCurrentUser();
+
+        $project->load([
+            'intern.user',
+            'intern.institution',
+            'intern.mentor.user',
+            'intern.mentor.division',
+            'members.user',
+            'members.institution',
+            'members.mentor.division',
+        ]);
+        abort_unless($project->canBeEditedBy($user), 403, 'Anda hanya dapat mengubah proyek yang Anda ikuti selama masa magang aktif.');
+
+        $activeTab = 'project-edit';
+        $base = $this->buildBaseContext($user, $request, $activeTab, true, $isPartial, null, null, $project);
+        $viewName = $isPartial ? 'dashboard.partial' : 'dashboard.index';
+
+        return view($viewName, array_merge($base, $this->defaultTabViewData($user), [
+            'activeTab' => $activeTab,
+            'detailProject' => $project,
+            'editingProject' => $project,
+            'eligibleTeammates' => $this->loadEligibleTeammates($user, $project),
+            'preselectedInternId' => $project->intern_id,
+        ]));
+    }
+
+    /** Daftar peserta yang bisa dipilih sebagai anggota tim (peserta aktif untuk intern, seluruh peserta untuk Admin). */
+    private function loadEligibleTeammates(User $user, ?InternProject $editingProject = null): Collection
+    {
+        $query = InternProfile::query()
+            ->select(['id', 'user_id', 'institution_id', 'mentor_id', 'status', 'start_date', 'end_date'])
+            ->with([
+                'user:id,name',
+                'institution:id,canonical_name',
+                'mentor:id,division_id,bps_division',
+                'mentor.division:id,name',
+            ]);
+
+        if ($user->isIntern()) {
+            $existingIds = $editingProject
+                ? $editingProject->members->pluck('id')->push($editingProject->intern_id)->unique()->all()
+                : [];
+            $query->where(function (Builder $q) use ($existingIds) {
+                $q->activeNow();
+                if ($existingIds !== []) {
+                    $q->orWhereIn('id', $existingIds);
+                }
+            });
+        }
+
+        return $query->orderByDesc('start_date')->get();
+    }
+
     /**
      * Variabel default kosong untuk tab dashboard lain saat merender halaman detail dedicated.
      *
@@ -1234,8 +1383,9 @@ class DashboardController extends Controller
             'letterTotalCount' => 0,
             'archiveFilters' => ['type' => '', 'institution' => '', 'year' => '', 'mode' => ''],
             'projects' => collect(),
-            'projectStats' => ['total' => 0, 'submitted' => 0, 'approved' => 0, 'revision' => 0],
-            'projectFilters' => ['status' => '', 'category' => '', 'division' => '', 'issue' => ''],
+            'projectStats' => ['total' => 0, 'team' => 0, 'solo' => 0, 'contributors' => 0, 'notes' => 0],
+            'projectCategoryCounts' => collect(),
+            'projectFilters' => ['category' => '', 'team' => '', 'division' => ''],
             'logbooks' => collect(),
             'logbookSummary' => ['total' => 0, 'hadir' => 0, 'dinas_luar' => 0, 'izin' => 0, 'sakit' => 0, 'pending' => 0, 'approved' => 0, 'revision' => 0],
             'ownPendingLogbookCount' => 0,
@@ -1380,8 +1530,8 @@ class DashboardController extends Controller
                 'internProfile.mentor.division',
                 'internProfile.mentorHistories.mentor.user',
                 'internProfile.letters',
-                'internProfile.projects.reviewer',
-                'internProfile.projects.milestones',
+                'internProfile.projects',
+                'internProfile.teamProjects',
                 'internProfile.monthlyEvaluations.scores',
                 'internProfile.monthlyEvaluations.mentor.user',
                 'internProfile.mentorFeedback',
@@ -1401,6 +1551,7 @@ class DashboardController extends Controller
         bool $isPartial = false,
         ?InternProfile $detailIntern = null,
         ?MentorProfile $detailMentor = null,
+        ?InternProject $detailProject = null,
     ): array {
         $officeQuota = AppSetting::officeQuota();
         $officeActiveCount = InternProfile::activeNow()->count();
@@ -1476,7 +1627,8 @@ class DashboardController extends Controller
                 'major:id,canonical_name',
                 'mentor.user:id,name,email,photo_path,phone',
                 'mentor.division:id,name',
-                'projects:id,intern_id,status,reviewed_at',
+                'projects:id,intern_id',
+                'teamProjects:id',
             ];
             if ($user->canMentor() || $user->isIntern()) {
                 $internRelations[] = 'monthlyEvaluations:id,intern_id,mentor_id,period_number,score_avg,grade_summary,submitted_at';
@@ -1547,31 +1699,17 @@ class DashboardController extends Controller
                     ->get();
                 $summaryInterns = $allInterns;
             }
+        } elseif ($activeTab === 'project-create' && $user->isOperationalManager()) {
+            $allInterns = InternProfile::select(['id', 'user_id', 'institution_id', 'status', 'start_date', 'end_date'])
+                ->with([
+                    'user:id,name',
+                    'institution:id,canonical_name',
+                ])
+                ->orderByDesc('start_date')
+                ->get();
+            $summaryInterns = $allInterns;
         } elseif ($activeTab === 'projects') {
-            if ($user->canViewAllOfficeData()) {
-                $allInterns = InternProfile::select(['id', 'user_id', 'institution_id', 'mentor_id', 'status', 'admission_track', 'start_date', 'end_date', 'has_project'])
-                    ->with([
-                        'user:id,name',
-                        'institution:id,canonical_name',
-                        'mentor.user:id,name',
-                        'projects:id,intern_id,status',
-                    ])
-                    ->orderByDesc('start_date')
-                    ->get();
-                $summaryInterns = $allInterns;
-            } elseif ($isPureMentor) {
-                $allInterns = InternProfile::activeNow()
-                    ->where('mentor_id', $mentorId ?? 0)
-                    ->with([
-                        'user:id,name',
-                        'institution:id,canonical_name',
-                        'mentor.user:id,name',
-                        'projects:id,intern_id,status',
-                    ])
-                    ->orderByDesc('start_date')
-                    ->get();
-                $summaryInterns = $allInterns;
-            }
+            $summaryInterns = collect();
         } elseif ($activeTab === 'reviews' && $user->canMentor()) {
             $mentorSupervised = InternProfile::accessibleToMentor($mentorId ?? 0)
                 ->with([
@@ -1612,7 +1750,12 @@ class DashboardController extends Controller
             ],
         };
 
-        $tabMeta = DashboardNavigation::tabMeta($detailIntern?->user?->name, $user->role, $detailMentor?->user?->name);
+        $tabMeta = DashboardNavigation::tabMeta(
+            $detailIntern?->user?->name,
+            $user->role,
+            $detailMentor?->user?->name,
+            $detailProject?->title
+        );
         $activeMeta = DashboardNavigation::resolveActiveMeta($tabMeta, $activeTab);
         $navGroups = $isPartial ? [] : DashboardNavigation::sidebarGroupsFor($user->role, $showProjects);
         $cmdNavItems = $isPartial ? [] : DashboardNavigation::commandPaletteNavItemsFor($user->role, $showProjects);
@@ -1647,10 +1790,10 @@ class DashboardController extends Controller
             }
             if ($showProjects) {
                 $cmdProjects = InternProject::query()
-                    ->select(['id', 'intern_id', 'title'])
-                    ->when($user->isIntern(), fn ($q) => $q->where('intern_id', $user->internProfile?->id ?? 0))
-                    ->when($isPureMentor, fn ($q) => $q->whereHas('intern', fn ($iq) => $iq->accessibleToMentor($mentorId ?? 0)))
-                    ->with('intern.user:id,name')
+                    ->select(['id', 'intern_id', 'title', 'category'])
+                    ->when($user->isIntern(), fn ($q) => $q->forIntern((int) ($user->internProfile?->id ?? 0)))
+                    ->when($isPureMentor, fn ($q) => $q->forMentor((int) ($mentorId ?? 0)))
+                    ->with(['intern.user:id,name', 'members.user:id,name'])
                     ->latest('updated_at')
                     ->take(40)
                     ->get();

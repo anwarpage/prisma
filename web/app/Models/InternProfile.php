@@ -122,6 +122,7 @@ class InternProfile extends Model
         if (str_starts_with($this->photo_path, 'private/photos/')) {
             return route('dashboard.photos.show', ['type' => 'intern', 'id' => $this->id]);
         }
+
         return str_starts_with($this->photo_path, 'http') || str_starts_with($this->photo_path, 'data:')
             ? $this->photo_path
             : asset($this->photo_path);
@@ -250,5 +251,13 @@ class InternProfile extends Model
     public function projects(): HasMany
     {
         return $this->hasMany(InternProject::class, 'intern_id')->latest('updated_at');
+    }
+
+    public function teamProjects(): BelongsToMany
+    {
+        return $this->belongsToMany(InternProject::class, 'intern_project_members', 'intern_id', 'project_id')
+            ->withPivot(['role_name', 'is_lead', 'sort_order'])
+            ->withTimestamps()
+            ->latest('intern_projects.updated_at');
     }
 }

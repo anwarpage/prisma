@@ -121,6 +121,7 @@ class InternWorkflowTest extends TestCase
 
         $this->actingAs($intern)->post(route('dashboard.projects.store'), [
             'title' => 'Proyek Kedua', 'category' => 'DASHBOARD_BI', 'description' => 'Deskripsi proyek 2',
+            'links' => [['label' => 'Demo', 'url' => 'https://demo.example.com/2']],
         ])->assertSessionHasNoErrors();
 
         $this->assertSame(2, $p->projects()->count());
@@ -129,40 +130,43 @@ class InternWorkflowTest extends TestCase
         $this->assertSame(['Laravel', 'PostgreSQL'], $proj1->tech_stack);
         $this->assertNotNull($proj1->document_path);
 
-        // Preview PDF proyek milik sendiri OK; mentor tidak bisa store proyek; pembimbing lain & admin tidak bisa approve
+        // Preview PDF proyek milik sendiri OK; mentor tidak bisa store proyek; pembimbing lain tidak bisa lihat proyek
         $this->actingAs($intern)->get(route('dashboard.archives.preview', ['type' => 'project', 'id' => $proj1->id]))->assertOk();
         $this->actingAs($mentor)->post(route('dashboard.projects.store'), ['intern_id' => $p->id, 'title' => 'HACK', 'category' => 'LAINNYA', 'description' => 'x'])->assertForbidden();
         $other = $this->u('rina.wulandari@bps.go.id');
-        $this->actingAs($other)->patch(route('dashboard.projects.review', $proj1), ['status' => 'APPROVED'])->assertForbidden();
-        $this->actingAs($admin)->patch(route('dashboard.projects.review', $proj1), ['status' => 'APPROVED'])->assertForbidden();
+        $this->actingAs($other)->get(route('dashboard.projects.show', $proj1))->assertForbidden();
 
-        // Pembimbing minta revisi (wajib catatan) lalu setujui
-        $this->actingAs($mentor)->patch(route('dashboard.projects.review', $proj1), ['status' => 'REVISION'])->assertSessionHasErrors('reviewer_note');
-        $this->actingAs($mentor)->patch(route('dashboard.projects.review', $proj1), ['status' => 'REVISION', 'reviewer_note' => 'Tambahkan diagram ERD'])->assertSessionHasNoErrors();
-        $this->assertSame('REVISION', $proj1->fresh()->status);
+        // Pembimbing dapat menambahkan catatan diskusi langsung pada proyek peserta bimbingannya
+        $this->actingAs($mentor)->post(route('dashboard.projects.milestones.store', $proj1), [
+            'title' => 'Bimbingan perdana struktur ERD',
+            'description' => 'Tambahkan relasi tabel kecamatan pada diagram ERD.',
+        ])->assertSessionHasNoErrors();
 
-        // Peserta edit & hapus proyek selama magang aktif; edit mengembalikan status ke SUBMITTED
+        // Peserta edit & hapus proyek selama magang aktif
         $this->actingAs($intern)->patch(route('dashboard.projects.update', $proj1), [
             'title' => 'Proyek Pertama (Revisi)', 'category' => 'APLIKASI_WEB', 'description' => 'Sudah ditambah ERD',
+            'links' => [['label' => 'GitHub', 'url' => 'https://github.com/x/1']],
         ])->assertSessionHasNoErrors();
-        $this->assertSame('SUBMITTED', $proj1->fresh()->status);
+        $this->assertSame('Proyek Pertama (Revisi)', $proj1->fresh()->title);
 
-        $this->actingAs($mentor)->patch(route('dashboard.projects.review', $proj1), ['status' => 'APPROVED', 'reviewer_note' => 'Mantap'])->assertSessionHasNoErrors();
-        $this->assertSame('APPROVED', $proj1->fresh()->status);
-        $this->assertNotNull($proj1->fresh()->reviewed_at);
-
-        $this->actingAs($intern)->delete(route('dashboard.projects.destroy', $proj2))->assertSessionHasNoErrors();
+        $this->actingAs($intern)->delete(route('dashboard.projects.destroy', $proj2), [
+            'confirm_title' => $proj2->title,
+        ])->assertSessionHasNoErrors();
         $this->assertSame(1, $p->projects()->count());
 
         // Admin bisa kelola proyek peserta (tambah, edit, hapus)
         $this->actingAs($admin)->post(route('dashboard.projects.store'), [
             'intern_id' => $p->id, 'title' => 'Proyek Oleh Admin', 'category' => 'KAJIAN_LAPORAN', 'description' => 'Diinput admin',
+            'links' => [['label' => 'Google Drive', 'url' => 'https://drive.google.com/file/d/admin1/view']],
         ])->assertSessionHasNoErrors();
         $adminProj = $p->projects()->where('title', 'Proyek Oleh Admin')->firstOrFail();
         $this->actingAs($admin)->patch(route('dashboard.projects.update', $adminProj), [
             'title' => 'Proyek Oleh Admin (Edited)', 'category' => 'KAJIAN_LAPORAN', 'description' => 'Diperbarui admin',
+            'links' => [['label' => 'Google Drive', 'url' => 'https://drive.google.com/file/d/admin1/view']],
         ])->assertSessionHasNoErrors();
-        $this->actingAs($admin)->delete(route('dashboard.projects.destroy', $adminProj))->assertSessionHasNoErrors();
+        $this->actingAs($admin)->delete(route('dashboard.projects.destroy', $adminProj), [
+            'confirm_title' => $adminProj->fresh()->title,
+        ])->assertSessionHasNoErrors();
 
         // 4. Evaluasi akhir pembimbing belum terbuka di awal periode (H-14 sebelum selesai), namun terbuka saat mendekati akhir magang
         $fbGrades = ['responsivitas' => 'SB', 'arahan' => 'B', 'umpan_balik' => 'SB', 'lingkungan' => 'B'];
@@ -487,7 +491,7 @@ class InternWorkflowTest extends TestCase
         Storage::disk('local')->assertMissing($firstPhoto);
         Storage::disk('local')->assertExists($activeIntern->fresh()->photo_path);
 
-        // 5. Persetujuan proyek akhir tercatat di Pusat Aktivitas (Riwayat Semua Aktivitas)
+        // 5. Catatan diskusi proyek akhir tercatat di Pusat Aktivitas (Riwayat Semua Aktivitas)
         $this->travelTo('2026-11-16');
         $kaspul = $this->u('kaspul.anwar@mhs.ulm.ac.id');
         $mentor = $this->u('andi.pratama@bps.go.id');
@@ -495,13 +499,13 @@ class InternWorkflowTest extends TestCase
             'title' => 'Sistem Uji Feed',
             'category' => 'APLIKASI_WEB',
             'description' => 'Deskripsi uji feed aktivitas',
-            'status' => 'SUBMITTED',
+            'status' => 'PUBLISHED',
         ]);
-        $this->actingAs($mentor)->patch(route('dashboard.projects.review', $project), [
-            'status' => 'APPROVED',
+        $this->actingAs($mentor)->post(route('dashboard.projects.milestones.store', $project), [
+            'title' => 'Diskusi arsitektur modul laporan',
         ])->assertSessionHasNoErrors();
         $this->actingAs($admin)->get('/dashboard?tab=activities&view=history')->assertOk()
             ->assertSee('Sistem Uji Feed')
-            ->assertSee($kaspul->name);
+            ->assertSee($mentor->name);
     }
 }

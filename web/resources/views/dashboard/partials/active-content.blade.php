@@ -57,9 +57,17 @@
   <section data-tab-panel="archives">
     @include('dashboard.partials.tab-archives')
   </section>
-@elseif ($activeTab === 'projects' && $showProjects)
+@elseif ($activeTab === 'projects')
   <section data-tab-panel="projects">
     @include('dashboard.partials.tab-projects')
+  </section>
+@elseif ($activeTab === 'project-detail' && isset($detailProject))
+  <section data-tab-panel="project-detail">
+    @include('dashboard.partials.tab-project-detail')
+  </section>
+@elseif (in_array($activeTab, ['project-create', 'project-edit'], true))
+  <section data-tab-panel="{{ $activeTab }}">
+    @include('dashboard.partials.tab-project-form')
   </section>
 @elseif ($activeTab === 'reviews')
   <section data-tab-panel="reviews">

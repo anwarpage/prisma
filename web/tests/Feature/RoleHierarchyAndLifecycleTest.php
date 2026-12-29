@@ -76,7 +76,7 @@ class RoleHierarchyAndLifecycleTest extends TestCase
         $logKaspul = DailyLogbook::where('intern_id', $kaspul->id)->firstOrFail();
         $this->actingAs($kepala)->patch(route('dashboard.logbooks.review', $logKaspul), ['approval_status' => 'APPROVED'])->assertForbidden();
         $projKaspul = InternProject::where('intern_id', $kaspul->id)->firstOrFail();
-        $this->actingAs($kepala)->patch(route('dashboard.projects.review', $projKaspul), ['status' => 'APPROVED'])->assertForbidden();
+        $this->actingAs($kepala)->post(route('dashboard.projects.milestones.store', $projKaspul), ['title' => 'Catatan Kepala'])->assertForbidden();
         $anyDiv = Division::firstOrFail();
         $this->actingAs($kepala)->delete(route('dashboard.divisions.destroy', $anyDiv))->assertForbidden();
         $anyLetter = InternshipLetter::firstOrFail();

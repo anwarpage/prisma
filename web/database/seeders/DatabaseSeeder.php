@@ -510,29 +510,71 @@ class DatabaseSeeder extends Seeder
             $internProfiles[$item['email']]->letters()->sync([$item['letter_id']]);
 
             if ($hasProject && ! empty($item['project_title'])) {
+                // Kaspul & Fauzil mengerjakan PRISMA bersama sebagai proyek tim; lewati duplikat pada iterasi Fauzil
+                if ($item['email'] === 'fauzil.adhiem@mhs.ulm.ac.id') {
+                    continue;
+                }
+
+                $isPrismaTeam = $item['email'] === 'kaspul.anwar@mhs.ulm.ac.id';
+                $title = $isPrismaTeam
+                    ? 'PRISMA — Platform Manajemen Magang BPS Kabupaten Banjar'
+                    : $item['project_title'];
+                $desc = $isPrismaTeam
+                    ? 'Membangun platform manajemen magang terpadu untuk BPS Kabupaten Banjar: penempatan peserta, absen & logbook harian, evaluasi bulanan, arsip surat, hingga portofolio proyek.'
+                    : ($item['project_description'] ?? '-');
                 $cat = match ($item['email']) {
-                    'kaspul.anwar@mhs.ulm.ac.id', 'fauzil.adhiem@mhs.ulm.ac.id' => 'APLIKASI_WEB',
+                    'kaspul.anwar@mhs.ulm.ac.id' => 'APLIKASI_WEB',
                     'salsabila@uniska-bjm.ac.id' => 'ANALISIS_DATA',
-                    default => 'LAINNYA',
+                    default => 'OTOMASI_SCRIPT',
                 };
                 $stack = match ($item['email']) {
-                    'kaspul.anwar@mhs.ulm.ac.id' => ['Laravel', 'PostgreSQL', 'PHP', 'Blade'],
-                    'fauzil.adhiem@mhs.ulm.ac.id' => ['CSS', 'Figma', 'Blade', 'JavaScript'],
+                    'kaspul.anwar@mhs.ulm.ac.id' => ['Laravel', 'PostgreSQL', 'Blade', 'CSS', 'JavaScript'],
                     'salsabila@uniska-bjm.ac.id' => ['Excel', 'SPSS', 'PDRB'],
-                    default => [],
+                    default => ['Python', 'Excel'],
                 };
-                InternProject::updateOrCreate(
-                    ['intern_id' => $internProfiles[$item['email']]->id, 'title' => $item['project_title']],
+                $links = $isPrismaTeam
+                    ? [
+                        ['label' => 'GitHub', 'url' => 'https://github.com/bps-banjar/prisma-monorepo'],
+                        ['label' => 'Live Demo', 'url' => 'https://prisma.bpsbanjar.go.id'],
+                    ]
+                    : [
+                        ['label' => 'Repositori / Tautan', 'url' => $item['project_url_or_file'] ?: 'https://banjarkab.bps.go.id'],
+                    ];
+
+                $proj = InternProject::updateOrCreate(
+                    ['intern_id' => $internProfiles[$item['email']]->id, 'title' => $title],
                     [
                         'category' => $cat,
-                        'description' => $item['project_description'] ?? '-',
+                        'description' => $desc,
                         'tech_stack' => $stack,
-                        'repo_url' => $item['project_url_or_file'],
-                        'status' => $item['status'] === 'COMPLETED' ? 'APPROVED' : 'SUBMITTED',
-                        'reviewed_by' => $item['status'] === 'COMPLETED' ? $item['mentor']->user_id : null,
-                        'reviewed_at' => $item['status'] === 'COMPLETED' ? now() : null,
+                        'links' => $links,
+                        'repo_url' => $links[0]['url'] ?? null,
+                        'demo_url' => $links[1]['url'] ?? null,
+                        'status' => 'PUBLISHED',
                     ]
                 );
+
+                $proj->members()->syncWithoutDetaching([
+                    $internProfiles[$item['email']]->id => [
+                        'role_name' => $isPrismaTeam ? 'Backend & Arsitektur' : 'Data Analyst',
+                        'is_lead' => true,
+                        'sort_order' => 1,
+                    ],
+                ]);
+            }
+        }
+
+        // Lampirkan Achmad Fauzil Adhiem sebagai anggota tim pada proyek PRISMA
+        if (isset($internProfiles['kaspul.anwar@mhs.ulm.ac.id'], $internProfiles['fauzil.adhiem@mhs.ulm.ac.id'])) {
+            $prismaProject = InternProject::where('intern_id', $internProfiles['kaspul.anwar@mhs.ulm.ac.id']->id)->first();
+            if ($prismaProject) {
+                $prismaProject->members()->syncWithoutDetaching([
+                    $internProfiles['fauzil.adhiem@mhs.ulm.ac.id']->id => [
+                        'role_name' => 'Frontend & UI/UX',
+                        'is_lead' => false,
+                        'sort_order' => 2,
+                    ],
+                ]);
             }
         }
 
@@ -717,29 +759,31 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        foreach (InternProject::with(['intern.user', 'reviewer'])->get() as $seededProj) {
+        foreach (InternProject::with(['intern.user', 'intern.mentor.user'])->get() as $seededProj) {
             if ($seededProj->milestones()->doesntExist()) {
                 ProjectMilestone::create([
                     'project_id' => $seededProj->id,
-                    'title' => 'Analisis Kebutuhan & Desain Arsitektur',
-                    'description' => 'Penyusunan ERD, alur peran, dan spesifikasi luaran bersama pembimbing.',
+                    'title' => 'Diskusi ruang lingkup & struktur data bersama pembimbing',
+                    'description' => 'Menyepakati alur peran utama, skema database, dan format luaran yang dibutuhkan tim kantor.',
+                    'note_date' => '2026-11-10',
                     'target_date' => '2026-11-10',
                     'status' => 'DONE',
                     'progress_percent' => 100,
-                    'completed_at' => Carbon::parse('2026-11-09 15:00:00'),
+                    'completed_at' => Carbon::parse('2026-11-10 15:00:00'),
                     'sort_order' => 1,
                     'created_by' => $seededProj->intern?->user_id,
                 ]);
                 ProjectMilestone::create([
                     'project_id' => $seededProj->id,
-                    'title' => 'Implementasi Modul Inti & Pengujian',
-                    'description' => 'Pengembangan fitur utama, validasi keamanan, serta pengujian bersama fungsi terkait.',
-                    'target_date' => '2026-12-20',
-                    'status' => $seededProj->status === 'APPROVED' ? 'DONE' : 'IN_PROGRESS',
-                    'progress_percent' => $seededProj->status === 'APPROVED' ? 100 : 70,
-                    'completed_at' => $seededProj->status === 'APPROVED' ? Carbon::parse('2026-12-05 14:00:00') : null,
+                    'title' => 'Masukan bimbingan: sederhanakan alur tampilan & lengkapi panduan pengguna',
+                    'description' => 'Pembimbing menyarankan agar tautan demo dan berkas User Guide PDF diletakkan di bagian atas halaman detail agar mudah diakses saat presentasi.',
+                    'note_date' => '2026-12-04',
+                    'target_date' => '2026-12-04',
+                    'status' => 'DONE',
+                    'progress_percent' => 100,
+                    'completed_at' => Carbon::parse('2026-12-04 14:00:00'),
                     'sort_order' => 2,
-                    'created_by' => $seededProj->intern?->user_id,
+                    'created_by' => $seededProj->intern?->mentor?->user_id ?? $seededProj->intern?->user_id,
                 ]);
             }
 
@@ -747,19 +791,10 @@ class DatabaseSeeder extends Seeder
                 $seededProj->histories()->create([
                     'actor_id' => $seededProj->intern?->user_id,
                     'event_type' => 'CREATED',
-                    'title' => 'Proyek "'.$seededProj->title.'" diajukan',
+                    'title' => 'Proyek "'.$seededProj->title.'" ditambahkan',
                     'note' => 'Kategori: '.$seededProj->category_label,
                     'created_at' => $seededProj->created_at ?? now()->subDays(10),
                 ]);
-                if ($seededProj->reviewed_at) {
-                    $seededProj->histories()->create([
-                        'actor_id' => $seededProj->reviewed_by,
-                        'event_type' => $seededProj->status === 'APPROVED' ? 'REVIEW_APPROVED' : 'REVIEW_REVISION',
-                        'title' => 'Proyek '.($seededProj->status === 'APPROVED' ? 'disetujui' : 'dikembalikan untuk revisi').' oleh '.($seededProj->reviewer?->name ?? 'Pembimbing'),
-                        'note' => $seededProj->reviewer_note,
-                        'created_at' => $seededProj->reviewed_at,
-                    ]);
-                }
             }
         }
 

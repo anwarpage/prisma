@@ -161,7 +161,8 @@ window.__prismaTabSignal = window.__prismaTabAbort.signal;</script>
               @php
                 $isActive = $activeTab === $item['id']
                     || ($item['id'] === 'interns' && in_array($activeTab, \App\Support\DashboardNavigation::INTERNS_SUB_TABS, true))
-                    || ($item['id'] === 'mentors' && in_array($activeTab, \App\Support\DashboardNavigation::MENTORS_SUB_TABS, true));
+                    || ($item['id'] === 'mentors' && in_array($activeTab, \App\Support\DashboardNavigation::MENTORS_SUB_TABS, true))
+                    || ($item['id'] === 'projects' && in_array($activeTab, \App\Support\DashboardNavigation::PROJECTS_SUB_TABS, true));
               @endphp
               <button
                 type="button"
@@ -739,6 +740,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
   const tabMetaMap = @json($tabMeta);
   const internsSubTabs = @json(\App\Support\DashboardNavigation::INTERNS_SUB_TABS);
   const mentorsSubTabs = @json(\App\Support\DashboardNavigation::MENTORS_SUB_TABS);
+  const projectsSubTabs = @json(\App\Support\DashboardNavigation::PROJECTS_SUB_TABS);
   let currentTab = @json($activeTab);
 
   // Floating Toast System dengan countdown progress bar & pause-on-hover
@@ -1211,7 +1213,9 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
   function setOptimisticShellState(tabId, labelOverride, breadcrumbsOverride) {
     const navMatchTab = internsSubTabs.includes(tabId)
       ? 'interns'
-      : (mentorsSubTabs.includes(tabId) ? 'mentors' : tabId);
+      : (mentorsSubTabs.includes(tabId)
+        ? 'mentors'
+        : (projectsSubTabs.includes(tabId) ? 'projects' : tabId));
     document.querySelectorAll('[data-nav-id]').forEach(function (btn) {
       const hit = btn.getAttribute('data-nav-id') === navMatchTab;
       btn.classList.toggle('is-active', hit);

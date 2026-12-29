@@ -500,10 +500,20 @@ class ArchiveController extends Controller
         if ($type === 'intern') {
             $intern = InternProfile::findOrFail($id);
             if ($user->isIntern() && $user->internProfile?->id !== $intern->id) {
-                abort(403);
+                $ownId = (int) ($user->internProfile?->id ?? 0);
+                $sharesProject = $ownId > 0 && InternProject::query()
+                    ->forIntern($ownId)
+                    ->whereHas('members', fn ($q) => $q->where('intern_profiles.id', $intern->id))
+                    ->exists();
+                abort_unless($sharesProject, 403);
             }
             if ($user->isMentor() && ! $intern->wasMentoredBy($user->mentorProfile?->id)) {
-                abort(403);
+                $mentorId = (int) ($user->mentorProfile?->id ?? 0);
+                $sharesProjectWithMentee = $mentorId > 0 && InternProject::query()
+                    ->forMentor($mentorId)
+                    ->forIntern($intern->id)
+                    ->exists();
+                abort_unless($sharesProjectWithMentee, 403);
             }
             $path = $intern->photo_path;
         } elseif ($type === 'user') {
@@ -573,13 +583,8 @@ class ArchiveController extends Controller
             $filename = 'CV-'.preg_replace('/[^A-Za-z0-9\-]/', '_', $intern->user->name).'.pdf';
             $path = $intern->cv_file_path;
         } elseif ($type === 'project') {
-            $project = InternProject::with('intern.user')->findOrFail($id);
-            if ($user->isIntern() && $user->internProfile?->id !== $project->intern_id) {
-                abort(403, 'Anda hanya diizinkan mengakses berkas proyek milik Anda sendiri.');
-            }
-            if ($user->isMentor() && ! $project->intern?->wasMentoredBy($user->mentorProfile?->id)) {
-                abort(403, 'Anda hanya diizinkan mengakses berkas proyek peserta yang pernah atau sedang Anda bimbing.');
-            }
+            $project = InternProject::with(['intern.mentor', 'members.mentor'])->findOrFail($id);
+            abort_unless($project->canBeViewedBy($user), 403, 'Anda tidak diizinkan mengakses berkas proyek ini.');
             abort_unless($project->document_path && Storage::disk('local')->exists($project->document_path), 404, 'Berkas laporan proyek tidak ditemukan.');
 
             $filename = 'Proyek-'.preg_replace('/[^A-Za-z0-9\-]/', '_', $project->title).'.pdf';

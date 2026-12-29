@@ -224,7 +224,7 @@ class AccountController extends Controller
     {
         /** @var User $user */
         $user = Auth::user();
-        $showProjects = ! $user->isIntern() || (bool) $user->internProfile?->has_project;
+        $showProjects = true;
         $allowedLandingTabs = array_values(array_diff(
             DashboardNavigation::allowedTabsFor($user->role, $showProjects),
             ['profile', 'settings']

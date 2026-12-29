@@ -12,12 +12,13 @@ class ProjectHistory extends Model
     public const EVENT_LABELS = [
         'CREATED' => 'Proyek Dibuat',
         'UPDATED' => 'Proyek Diperbarui',
-        'REVIEW_APPROVED' => 'Proyek Disetujui',
-        'REVIEW_REVISION' => 'Diminta Revisi',
-        'MILESTONE_ADDED' => 'Milestone Ditambahkan',
-        'MILESTONE_UPDATED' => 'Milestone Diperbarui',
-        'MILESTONE_COMPLETED' => 'Milestone Selesai',
-        'MILESTONE_DELETED' => 'Milestone Dihapus',
+        'NOTE_ADDED' => 'Catatan Ditambahkan',
+        'NOTE_UPDATED' => 'Catatan Diperbarui',
+        'NOTE_DELETED' => 'Catatan Dihapus',
+        'MILESTONE_ADDED' => 'Catatan Ditambahkan',
+        'MILESTONE_UPDATED' => 'Catatan Diperbarui',
+        'MILESTONE_COMPLETED' => 'Catatan Diperbarui',
+        'MILESTONE_DELETED' => 'Catatan Dihapus',
     ];
 
     protected $fillable = [

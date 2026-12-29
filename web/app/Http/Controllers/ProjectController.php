@@ -10,8 +10,10 @@ use App\Services\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ProjectController extends Controller
 {
@@ -21,106 +23,128 @@ class ProjectController extends Controller
         $user = Auth::user();
         abort_unless($user->isOperationalManager() || $user->isIntern(), 403, 'Hanya peserta aktif atau pengelola magang yang dapat menambahkan proyek.');
 
+        $ownIntern = null;
         if ($user->isIntern()) {
-            $intern = $user->internProfile;
-            abort_unless($intern && $intern->has_project, 403, 'Peserta ini tidak memiliki kewajiban proyek akhir.');
-            abort_unless($intern->status === 'ACTIVE' && ! $intern->is_locked, 403, 'Proyek hanya bisa ditambahkan selama magang aktif.');
+            $ownIntern = $user->internProfile;
+            abort_unless($ownIntern && $ownIntern->status === 'ACTIVE' && ! $ownIntern->is_locked, 403, 'Proyek hanya bisa ditambahkan selama masa magang aktif.');
         }
 
-        $data = $this->validateProject($request, requireInternId: $user->isOperationalManager());
+        $data = $this->validateProject($request, $user, existingProject: null);
+        $memberRows = $this->resolveMemberRows($data, $user, $ownIntern, existingProject: null);
+        $leadInternId = (int) $memberRows[0]['intern_id'];
+        $leadIntern = InternProfile::with('user:id,name')->findOrFail($leadInternId);
 
-        if ($user->isOperationalManager()) {
-            $intern = InternProfile::findOrFail($data['intern_id']);
-            if (! $intern->has_project) {
-                $intern->update(['has_project' => true]);
-            }
+        $docPath = null;
+        $docName = null;
+        if ($request->hasFile('document_file')) {
+            $file = $request->file('document_file');
+            $docPath = $file->store('private/pdfs', 'local');
+            $docName = self::cleanDocumentName($file->getClientOriginalName());
         }
 
-        $docPath = $request->hasFile('document_file')
-            ? $request->file('document_file')->store('private/pdfs', 'local')
-            : null;
+        $links = $data['resolved_links'];
 
-        $project = InternProject::create([
-            'intern_id' => $intern->id,
-            'title' => $data['title'],
-            'category' => $data['category'],
-            'description' => $data['description'],
-            'tech_stack' => self::parseTechStack($data['tech_stack_raw'] ?? null),
-            'repo_url' => $data['repo_url'] ?? null,
-            'demo_url' => $data['demo_url'] ?? null,
-            'document_path' => $docPath,
-            'status' => 'SUBMITTED',
-        ]);
+        $project = DB::transaction(function () use ($leadIntern, $data, $links, $docPath, $docName, $memberRows): InternProject {
+            $project = InternProject::create([
+                'intern_id' => $leadIntern->id,
+                'title' => trim($data['title']),
+                'category' => $data['category'] ?? 'LAINNYA',
+                'description' => trim($data['description']),
+                'tech_stack' => self::parseTechStack($data['tech_stack_raw'] ?? null),
+                'links' => $links,
+                'repo_url' => $links[0]['url'] ?? null,
+                'demo_url' => $links[1]['url'] ?? null,
+                'document_path' => $docPath,
+                'document_name' => $docName,
+                'status' => 'PUBLISHED',
+            ]);
 
+            $this->syncMembers($project, $memberRows);
+
+            return $project;
+        });
+
+        $teamSuffix = count($memberRows) > 1 ? ' · Tim '.count($memberRows).' orang' : '';
         $project->recordHistory(
             'CREATED',
-            'Proyek "'.$project->title.'" diajukan',
-            'Kategori: '.$project->category_label,
+            'Proyek "'.$project->title.'" ditambahkan',
+            $project->category_label.' · '.count($links).' tautan'.($docPath ? ' + PDF' : '').$teamSuffix,
         );
 
         ActivityLogger::record(
             category: 'PROJECT',
             action: 'project_created',
-            title: ($intern->user?->name ?? 'Peserta').' mengajukan proyek "'.$project->title.'"',
-            description: $project->category_label,
-            internId: $intern->id,
-            mentorId: $intern->mentor_id,
+            title: ($leadIntern->user?->name ?? 'Peserta').' menambahkan proyek "'.$project->title.'"',
+            description: $project->category_label.$teamSuffix,
+            internId: $leadIntern->id,
+            mentorId: $leadIntern->mentor_id,
             targetTab: 'projects',
-            targetUrl: route('dashboard', ['tab' => 'projects', 'q' => $project->title]),
+            targetUrl: route('dashboard.projects.show', $project),
         );
 
-        return redirect()->route('dashboard', ['tab' => 'projects'])
-            ->with('status', 'Proyek "'.$data['title'].'" berhasil ditambahkan dan menunggu review pembimbing.');
+        return redirect()->route('dashboard.projects.show', $project)
+            ->with('status', 'Proyek "'.$project->title.'" berhasil disimpan.');
     }
 
     public function update(Request $request, InternProject $project): RedirectResponse
     {
         /** @var User $user */
         $user = Auth::user();
-        $this->authorizeManage($user, $project);
+        $project->loadMissing('members');
+        abort_unless($project->canBeEditedBy($user), 403, 'Anda hanya dapat mengubah proyek yang Anda ikuti selama masa magang aktif.');
 
-        $data = $this->validateProject($request, requireInternId: false);
+        $ownIntern = $user->isIntern() ? $user->internProfile : null;
+        $hasMembersPayload = $request->has('members') || $request->filled('intern_id');
+        $data = $this->validateProject($request, $user, existingProject: $project);
+        $memberRows = $hasMembersPayload
+            ? $this->resolveMemberRows($data, $user, $ownIntern, existingProject: $project)
+            : null;
+
+        $links = $data['resolved_links'];
 
         $updates = [
-            'title' => $data['title'],
-            'category' => $data['category'],
-            'description' => $data['description'],
+            'title' => trim($data['title']),
+            'category' => $data['category'] ?? ($project->category ?: 'LAINNYA'),
+            'description' => trim($data['description']),
             'tech_stack' => self::parseTechStack($data['tech_stack_raw'] ?? null),
-            'repo_url' => $data['repo_url'] ?? null,
-            'demo_url' => $data['demo_url'] ?? null,
+            'links' => $links,
+            'repo_url' => $links[0]['url'] ?? null,
+            'demo_url' => $links[1]['url'] ?? null,
         ];
+
+        if ($memberRows !== null) {
+            $leadRow = collect($memberRows)->firstWhere('is_lead', true) ?? $memberRows[0];
+            $updates['intern_id'] = (int) $leadRow['intern_id'];
+        }
 
         $oldPath = $project->document_path;
         $shouldDeleteOld = false;
 
         if ($request->boolean('remove_document') && $oldPath) {
             $updates['document_path'] = null;
+            $updates['document_name'] = null;
             $shouldDeleteOld = true;
         }
 
         if ($request->hasFile('document_file')) {
-            $updates['document_path'] = $request->file('document_file')->store('private/pdfs', 'local');
+            $file = $request->file('document_file');
+            $updates['document_path'] = $file->store('private/pdfs', 'local');
+            $updates['document_name'] = self::cleanDocumentName($file->getClientOriginalName());
             $shouldDeleteOld = (bool) $oldPath;
         }
 
-        // Perubahan dari peserta mengembalikan status ke Menunggu Review agar pembimbing meninjau versi terbaru
-        if ($user->isIntern()) {
-            $updates['status'] = 'SUBMITTED';
-            $updates['reviewed_by'] = null;
-            $updates['reviewed_at'] = null;
-        }
+        DB::transaction(function () use ($project, $updates, $memberRows): void {
+            $project->update($updates);
+            if ($memberRows !== null) {
+                $this->syncMembers($project, $memberRows);
+            }
+        });
 
-        $project->update($updates);
         if ($shouldDeleteOld && $oldPath) {
             self::deleteFileIfUnused($oldPath, $project->id);
         }
 
-        $project->recordHistory(
-            'UPDATED',
-            $user->isIntern()
-                ? 'Proyek diperbarui & diajukan ulang untuk review'
-                : 'Detail proyek diperbarui oleh '.$user->name,
-        );
+        $project->recordHistory('UPDATED', 'Detail proyek diperbarui oleh '.$user->name);
 
         ActivityLogger::record(
             category: 'PROJECT',
@@ -129,21 +153,26 @@ class ProjectController extends Controller
             internId: $project->intern_id,
             mentorId: $project->intern?->mentor_id,
             targetTab: 'projects',
-            targetUrl: route('dashboard', ['tab' => 'projects', 'q' => $project->title]),
+            targetUrl: route('dashboard.projects.show', $project),
         );
 
-        $msg = $user->isIntern()
-            ? 'Proyek "'.$project->title.'" diperbarui dan diajukan ulang ke pembimbing.'
-            : 'Proyek "'.$project->title.'" berhasil diperbarui.';
-
-        return redirect()->route('dashboard', ['tab' => 'projects'])->with('status', $msg);
+        return redirect()->route('dashboard.projects.show', $project)
+            ->with('status', 'Perubahan proyek "'.$project->title.'" berhasil disimpan.');
     }
 
-    public function destroy(InternProject $project): RedirectResponse
+    public function destroy(Request $request, InternProject $project): RedirectResponse
     {
         /** @var User $user */
         $user = Auth::user();
-        $this->authorizeManage($user, $project);
+        $project->loadMissing('members');
+        abort_unless($project->canBeDeletedBy($user), 403, 'Hanya koordinator proyek atau pengelola magang yang dapat menghapus proyek ini.');
+
+        $confirmTitle = trim((string) $request->input('confirm_title', ''));
+        if ($confirmTitle === '' || $confirmTitle !== trim((string) $project->title)) {
+            throw ValidationException::withMessages([
+                'confirm_title' => 'Ketik judul proyek "'.$project->title.'" dengan persis untuk mengonfirmasi penghapusan.',
+            ]);
+        }
 
         $title = $project->title;
         $projectId = $project->id;
@@ -169,117 +198,56 @@ class ProjectController extends Controller
             ->with('status', 'Proyek "'.$title.'" berhasil dihapus.');
     }
 
-    public function review(Request $request, InternProject $project): RedirectResponse
-    {
-        /** @var User $user */
-        $user = Auth::user();
-        abort_unless(
-            $user->supervisesIntern($project->intern),
-            403,
-            'Hanya pembimbing peserta ini yang berwenang menyetujui atau meminta revisi proyek.'
-        );
-
-        $data = $request->validate([
-            'status' => ['required', Rule::in(array_keys(InternProject::STATUSES))],
-            'reviewer_note' => [
-                Rule::requiredIf(fn () => $request->input('status') === 'REVISION'),
-                'nullable',
-                'string',
-                'max:1000',
-            ],
-        ], [
-            'reviewer_note.required' => 'Tuliskan catatan revisi agar peserta tahu bagian mana yang perlu diperbaiki.',
-        ]);
-
-        $project->update([
-            'status' => $data['status'],
-            'reviewer_note' => $data['reviewer_note'] ?? null,
-            'reviewed_by' => $data['status'] === 'SUBMITTED' ? null : $user->id,
-            'reviewed_at' => $data['status'] === 'SUBMITTED' ? null : now(),
-        ]);
-
-        $eventType = match ($data['status']) {
-            'APPROVED' => 'REVIEW_APPROVED',
-            'REVISION' => 'REVIEW_REVISION',
-            default => 'UPDATED',
-        };
-        $label = match ($data['status']) {
-            'APPROVED' => 'disetujui',
-            'REVISION' => 'dikembalikan untuk revisi',
-            default => 'dikembalikan ke status menunggu review',
-        };
-
-        $project->recordHistory(
-            $eventType,
-            'Proyek '.$label.' oleh '.$user->name,
-            $data['reviewer_note'] ?? null,
-        );
-
-        ActivityLogger::record(
-            category: 'PROJECT',
-            action: 'project_reviewed_'.strtolower($data['status']),
-            title: 'Proyek "'.$project->title.'" ('.($project->intern?->user?->name ?? 'peserta').') '.$label,
-            description: $data['reviewer_note'] ?? null,
-            internId: $project->intern_id,
-            mentorId: $user->mentorProfile->id,
-            targetTab: 'projects',
-            targetUrl: route('dashboard', ['tab' => 'projects', 'filter_status' => $data['status'], 'q' => $project->title]),
-        );
-
-        return redirect()->route('dashboard', ['tab' => 'projects'])
-            ->with('status', 'Proyek "'.$project->title.'" '.$label.'.');
-    }
-
     public function storeMilestone(Request $request, InternProject $project): RedirectResponse
     {
         /** @var User $user */
         $user = Auth::user();
-        $this->authorizeMilestoneManage($user, $project);
+        $project->loadMissing('members.mentor', 'intern.mentor');
+        abort_unless($project->canManageMilestonesBy($user), 403, 'Anda tidak berwenang menambah catatan diskusi pada proyek ini.');
 
         $data = $request->validate([
             'title' => ['required', 'string', 'min:3', 'max:180'],
-            'description' => ['nullable', 'string', 'max:1000'],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'note_date' => ['nullable', 'date'],
             'target_date' => ['nullable', 'date'],
-            'status' => ['nullable', Rule::in(array_keys(ProjectMilestone::STATUSES))],
-            'progress_percent' => ['nullable', 'integer', 'min:0', 'max:100'],
+        ], [
+            'title.required' => 'Tuliskan topik atau ringkasan singkat catatan diskusi.',
+            'title.min' => 'Topik catatan minimal 3 karakter.',
         ]);
 
-        $status = $data['status'] ?? 'TODO';
-        $progress = $status === 'DONE'
-            ? 100
-            : ($status === 'TODO' ? 0 : (int) ($data['progress_percent'] ?? 50));
-
+        $noteDate = $data['note_date'] ?? $data['target_date'] ?? today()->toDateString();
         $nextOrder = (int) ($project->milestones()->max('sort_order') ?? 0) + 1;
 
-        $milestone = $project->milestones()->create([
+        $note = $project->milestones()->create([
             'title' => trim($data['title']),
             'description' => ! empty($data['description']) ? trim($data['description']) : null,
-            'target_date' => $data['target_date'] ?? null,
-            'status' => $status,
-            'progress_percent' => $progress,
-            'completed_at' => $status === 'DONE' ? now() : null,
+            'note_date' => $noteDate,
+            'target_date' => $noteDate,
+            'status' => 'DONE',
+            'progress_percent' => 100,
+            'completed_at' => now(),
             'sort_order' => $nextOrder,
             'created_by' => $user->id,
         ]);
 
         $project->recordHistory(
-            'MILESTONE_ADDED',
-            'Milestone ditambahkan: '.$milestone->title,
-            $milestone->target_date ? 'Target: '.$milestone->target_date->format('d M Y') : null,
+            'NOTE_ADDED',
+            'Catatan diskusi ditambahkan: '.$note->title,
+            $note->description ? mb_substr($note->description, 0, 180) : null,
         );
 
         ActivityLogger::record(
-            category: 'MILESTONE',
-            action: 'milestone_added',
-            title: 'Milestone "'.$milestone->title.'" ditambahkan pada proyek "'.$project->title.'"',
-            description: $milestone->target_date ? 'Target selesai: '.$milestone->target_date->format('d M Y') : null,
+            category: 'PROJECT',
+            action: 'project_note_added',
+            title: $user->name.' menulis catatan "'.$note->title.'" pada proyek "'.$project->title.'"',
+            description: $note->description ? mb_substr($note->description, 0, 140) : null,
             internId: $project->intern_id,
             mentorId: $project->intern?->mentor_id,
             targetTab: 'projects',
-            targetUrl: route('dashboard', ['tab' => 'projects', 'q' => $project->title]),
+            targetUrl: route('dashboard.projects.show', $project),
         );
 
-        return $this->redirectAfterMilestone($request, $project, 'Milestone "'.$milestone->title.'" berhasil ditambahkan.');
+        return $this->redirectAfterMilestone($request, $project, 'Catatan diskusi berhasil ditambahkan.');
     }
 
     public function updateMilestone(Request $request, InternProject $project, ProjectMilestone $milestone): RedirectResponse
@@ -287,59 +255,40 @@ class ProjectController extends Controller
         /** @var User $user */
         $user = Auth::user();
         abort_unless($milestone->project_id === $project->id, 404);
-        $this->authorizeMilestoneManage($user, $project);
+        $project->loadMissing('members.mentor', 'intern.mentor');
+        abort_unless($milestone->canBeEditedBy($user, $project), 403, 'Anda hanya dapat mengubah catatan diskusi yang Anda tulis sendiri.');
 
         $data = $request->validate([
             'title' => ['sometimes', 'required', 'string', 'min:3', 'max:180'],
-            'description' => ['sometimes', 'nullable', 'string', 'max:1000'],
+            'description' => ['sometimes', 'nullable', 'string', 'max:2000'],
+            'note_date' => ['sometimes', 'nullable', 'date'],
             'target_date' => ['sometimes', 'nullable', 'date'],
-            'status' => ['sometimes', 'required', Rule::in(array_keys(ProjectMilestone::STATUSES))],
-            'progress_percent' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:100'],
-            'note' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $oldStatus = $milestone->status;
-        $newStatus = $data['status'] ?? $milestone->status;
-        $progress = array_key_exists('progress_percent', $data) && $data['progress_percent'] !== null
-            ? (int) $data['progress_percent']
-            : $milestone->progress_percent;
-
-        if ($newStatus === 'DONE') {
-            $progress = 100;
-        } elseif ($newStatus === 'TODO' && ! array_key_exists('progress_percent', $data)) {
-            $progress = 0;
-        } elseif ($newStatus === 'IN_PROGRESS' && $progress === 0) {
-            $progress = 50;
-        }
+        $resolvedDate = array_key_exists('note_date', $data)
+            ? ($data['note_date'] ?: today()->toDateString())
+            : (array_key_exists('target_date', $data) ? ($data['target_date'] ?: $milestone->note_date) : $milestone->note_date);
 
         $milestone->update([
             'title' => array_key_exists('title', $data) ? trim($data['title']) : $milestone->title,
             'description' => array_key_exists('description', $data) ? ($data['description'] ? trim($data['description']) : null) : $milestone->description,
-            'target_date' => array_key_exists('target_date', $data) ? $data['target_date'] : $milestone->target_date,
-            'status' => $newStatus,
-            'progress_percent' => $progress,
-            'completed_at' => $newStatus === 'DONE' ? ($milestone->completed_at ?? now()) : null,
+            'note_date' => $resolvedDate,
+            'target_date' => $resolvedDate,
         ]);
 
-        $becameDone = $oldStatus !== 'DONE' && $newStatus === 'DONE';
-        $project->recordHistory(
-            $becameDone ? 'MILESTONE_COMPLETED' : 'MILESTONE_UPDATED',
-            ($becameDone ? 'Milestone selesai: ' : 'Milestone diperbarui: ').$milestone->title.' ('.$milestone->status_label.' · '.$milestone->progress_percent.'%)',
-            ! empty($data['note']) ? trim($data['note']) : null,
-        );
+        $project->recordHistory('NOTE_UPDATED', 'Catatan diskusi diperbarui: '.$milestone->title);
 
         ActivityLogger::record(
-            category: 'MILESTONE',
-            action: $becameDone ? 'milestone_completed' : 'milestone_updated',
-            title: ($becameDone ? 'Milestone selesai: "' : 'Progres milestone "').$milestone->title.'" ('.$milestone->progress_percent.'%) — '.$project->title,
-            description: ! empty($data['note']) ? trim($data['note']) : null,
+            category: 'PROJECT',
+            action: 'project_note_updated',
+            title: $user->name.' memperbarui catatan "'.$milestone->title.'" — '.$project->title,
             internId: $project->intern_id,
             mentorId: $project->intern?->mentor_id,
             targetTab: 'projects',
-            targetUrl: route('dashboard', ['tab' => 'projects', 'q' => $project->title]),
+            targetUrl: route('dashboard.projects.show', $project),
         );
 
-        return $this->redirectAfterMilestone($request, $project, 'Milestone "'.$milestone->title.'" diperbarui ('.$milestone->status_label.').');
+        return $this->redirectAfterMilestone($request, $project, 'Catatan diskusi berhasil diperbarui.');
     }
 
     public function destroyMilestone(Request $request, InternProject $project, ProjectMilestone $milestone): RedirectResponse
@@ -347,27 +296,25 @@ class ProjectController extends Controller
         /** @var User $user */
         $user = Auth::user();
         abort_unless($milestone->project_id === $project->id, 404);
-        $this->authorizeMilestoneManage($user, $project);
+        $project->loadMissing('members.mentor', 'intern.mentor');
+        abort_unless($milestone->canBeEditedBy($user, $project), 403, 'Anda hanya dapat menghapus catatan diskusi yang Anda tulis sendiri.');
 
         $title = $milestone->title;
         $milestone->delete();
 
-        $project->recordHistory(
-            'MILESTONE_DELETED',
-            'Milestone dihapus: '.$title,
-        );
+        $project->recordHistory('NOTE_DELETED', 'Catatan diskusi dihapus: '.$title);
 
         ActivityLogger::record(
-            category: 'MILESTONE',
-            action: 'milestone_deleted',
-            title: 'Milestone "'.$title.'" dihapus dari proyek "'.$project->title.'"',
+            category: 'PROJECT',
+            action: 'project_note_deleted',
+            title: 'Catatan diskusi "'.$title.'" dihapus dari proyek "'.$project->title.'"',
             internId: $project->intern_id,
             mentorId: $project->intern?->mentor_id,
             targetTab: 'projects',
-            targetUrl: route('dashboard', ['tab' => 'projects', 'q' => $project->title]),
+            targetUrl: route('dashboard.projects.show', $project),
         );
 
-        return $this->redirectAfterMilestone($request, $project, 'Milestone "'.$title.'" berhasil dihapus.');
+        return $this->redirectAfterMilestone($request, $project, 'Catatan diskusi berhasil dihapus.');
     }
 
     private function redirectAfterMilestone(Request $request, InternProject $project, string $status): RedirectResponse
@@ -377,54 +324,220 @@ class ProjectController extends Controller
                 ->with('status', $status);
         }
 
-        return redirect()->route('dashboard', ['tab' => 'projects'])
+        return redirect()->route('dashboard.projects.show', $project)
             ->with('status', $status);
     }
 
-    private function authorizeMilestoneManage(User $user, InternProject $project): void
+    /**
+     * Validasi proyek dengan kategori, tautan dinamis (min. 1), dan daftar anggota tim opsional.
+     *
+     * @return array<string, mixed>
+     */
+    private function validateProject(Request $request, User $user, ?InternProject $existingProject): array
     {
-        if ($user->isOperationalManager()) {
-            return;
+        $rawLinks = $request->input('links');
+        $normalizedLinks = [];
+
+        if (is_array($rawLinks)) {
+            foreach ($rawLinks as $item) {
+                if (! is_array($item)) {
+                    continue;
+                }
+                $label = trim((string) ($item['label'] ?? ''));
+                $url = trim((string) ($item['url'] ?? ''));
+                if ($label === '' && $url === '') {
+                    continue;
+                }
+                $normalizedLinks[] = [
+                    'label' => $label,
+                    'url' => $url,
+                ];
+            }
+        } else {
+            // Kompatibilitas payload legacy (repo_url / demo_url)
+            $repo = trim((string) $request->input('repo_url', ''));
+            $demo = trim((string) $request->input('demo_url', ''));
+            if ($repo !== '') {
+                $normalizedLinks[] = ['label' => 'GitHub / Repositori', 'url' => $repo];
+            }
+            if ($demo !== '') {
+                $normalizedLinks[] = ['label' => 'Demo / Presentasi', 'url' => $demo];
+            }
         }
 
-        if ($user->supervisesIntern($project->intern)) {
-            return;
+        $rawMembers = $request->input('members');
+        $normalizedMembers = [];
+        if (is_array($rawMembers)) {
+            foreach ($rawMembers as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $iid = (int) ($row['intern_id'] ?? 0);
+                if ($iid <= 0) {
+                    continue;
+                }
+                $normalizedMembers[] = [
+                    'intern_id' => $iid,
+                    'role_name' => trim((string) ($row['role_name'] ?? '')),
+                ];
+            }
         }
 
-        $this->authorizeManage($user, $project);
-    }
-
-    private function authorizeManage(User $user, InternProject $project): void
-    {
-        if ($user->isOperationalManager()) {
-            return;
-        }
-
-        $intern = $user->isIntern() ? $user->internProfile : null;
-        abort_unless(
-            $intern
-            && $project->intern_id === $intern->id
-            && $intern->has_project
-            && $intern->status === 'ACTIVE'
-            && ! $intern->is_locked,
-            403,
-            'Anda hanya dapat mengubah atau menghapus proyek milik Anda sendiri selama masa magang aktif.'
-        );
-    }
-
-    private function validateProject(Request $request, bool $requireInternId): array
-    {
-        return $request->validate([
-            'intern_id' => [$requireInternId ? 'required' : 'nullable', 'exists:intern_profiles,id'],
-            'title' => ['required', 'string', 'max:255'],
-            'category' => ['required', Rule::in(array_keys(InternProject::CATEGORIES))],
-            'description' => ['required', 'string', 'max:2000'],
-            'tech_stack_raw' => ['nullable', 'string', 'max:300'],
-            'repo_url' => ['nullable', 'url:http,https', 'max:255'],
-            'demo_url' => ['nullable', 'url:http,https', 'max:255'],
-            'document_file' => ['nullable', 'file', 'mimes:pdf', 'max:5120'],
-            'remove_document' => ['nullable', 'boolean'],
+        $request->merge([
+            'links' => $normalizedLinks,
+            'members' => $normalizedMembers,
         ]);
+
+        $requireOwner = $existingProject === null && $user->isOperationalManager() && $normalizedMembers === [];
+
+        $data = $request->validate([
+            'intern_id' => [$requireOwner ? 'required' : 'nullable', 'exists:intern_profiles,id'],
+            'members' => ['nullable', 'array', 'max:12'],
+            'members.*.intern_id' => ['required', 'integer', 'exists:intern_profiles,id'],
+            'members.*.role_name' => ['nullable', 'string', 'max:80'],
+            'title' => ['required', 'string', 'max:255'],
+            'category' => ['nullable', Rule::in(array_keys(InternProject::CATEGORIES))],
+            'description' => ['required', 'string', 'max:4000'],
+            'tech_stack_raw' => ['nullable', 'string', 'max:300'],
+            'links' => ['required', 'array', 'min:1', 'max:10'],
+            'links.*.label' => ['required', 'string', 'max:80'],
+            'links.*.url' => ['required', 'url:http,https', 'max:500'],
+            'repo_url' => ['nullable', 'url:http,https', 'max:500'],
+            'demo_url' => ['nullable', 'url:http,https', 'max:500'],
+            'document_file' => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
+            'remove_document' => ['nullable', 'boolean'],
+        ], [
+            'intern_id.required' => 'Pilih minimal 1 peserta untuk proyek ini.',
+            'members.max' => 'Maksimal 12 anggota per proyek.',
+            'links.required' => 'Tambahkan minimal 1 tautan lampiran proyek (misalnya GitHub, Demo YouTube, atau Google Drive).',
+            'links.min' => 'Tambahkan minimal 1 tautan lampiran proyek.',
+            'links.*.label.required' => 'Isi nama/label untuk setiap tautan lampiran.',
+            'links.*.url.required' => 'Isi URL untuk setiap tautan lampiran.',
+            'links.*.url.url' => 'Setiap tautan lampiran harus berupa URL http:// atau https:// yang valid.',
+        ]);
+
+        $data['resolved_links'] = array_values(array_map(
+            fn (array $item) => [
+                'label' => trim($item['label']),
+                'url' => trim($item['url']),
+            ],
+            $data['links']
+        ));
+
+        return $data;
+    }
+
+    /**
+     * Normalisasi dan validasi aturan keanggotaan tim (menjaga koordinator & mencegah penambahan alumni oleh peserta).
+     *
+     * @param  array<string, mixed>  $data
+     * @return list<array{intern_id: int, role_name: ?string, is_lead: bool}>
+     */
+    private function resolveMemberRows(array $data, User $user, ?InternProfile $ownIntern, ?InternProject $existingProject): array
+    {
+        $raw = $data['members'] ?? [];
+        $unique = [];
+        foreach ($raw as $row) {
+            $iid = (int) $row['intern_id'];
+            if (isset($unique[$iid])) {
+                continue;
+            }
+            $role = trim((string) ($row['role_name'] ?? ''));
+            $unique[$iid] = [
+                'intern_id' => $iid,
+                'role_name' => $role !== '' ? $role : null,
+                'is_lead' => false,
+            ];
+        }
+
+        if ($user->isIntern() && $ownIntern) {
+            $leadId = $existingProject ? (int) $existingProject->intern_id : (int) $ownIntern->id;
+            $existingMemberIds = $existingProject
+                ? $existingProject->members->pluck('id')->push($existingProject->intern_id)->map(fn ($v) => (int) $v)->unique()->all()
+                : [];
+
+            // Pastikan diri sendiri tetap ada di tim
+            if (! isset($unique[(int) $ownIntern->id])) {
+                $unique[(int) $ownIntern->id] = [
+                    'intern_id' => (int) $ownIntern->id,
+                    'role_name' => null,
+                    'is_lead' => (int) $ownIntern->id === $leadId,
+                ];
+            }
+
+            // Jika non-lead mengedit proyek tim, pastikan koordinator lama tidak terhapus
+            if ($existingProject && ! isset($unique[$leadId])) {
+                $oldLeadPivot = $existingProject->members->firstWhere('id', $leadId)?->pivot;
+                $unique[$leadId] = [
+                    'intern_id' => $leadId,
+                    'role_name' => $oldLeadPivot?->role_name ?: null,
+                    'is_lead' => true,
+                ];
+            }
+
+            // Anggota baru yang ditambahkan oleh peserta harus peserta magang yang masih aktif
+            $newlyAddedIds = array_values(array_diff(array_keys($unique), $existingMemberIds, [(int) $ownIntern->id]));
+            if ($newlyAddedIds !== []) {
+                $activeCount = InternProfile::activeNow()->whereIn('id', $newlyAddedIds)->count();
+                if ($activeCount !== count($newlyAddedIds)) {
+                    throw ValidationException::withMessages([
+                        'members' => 'Rekan tim yang ditambahkan harus peserta magang yang sedang aktif.',
+                    ]);
+                }
+            }
+
+            // Tempatkan lead di urutan pertama
+            $ordered = [];
+            if (isset($unique[$leadId])) {
+                $lead = $unique[$leadId];
+                $lead['is_lead'] = true;
+                $ordered[] = $lead;
+                unset($unique[$leadId]);
+            }
+            foreach ($unique as $entry) {
+                $entry['is_lead'] = false;
+                $ordered[] = $entry;
+            }
+
+            return $ordered;
+        }
+
+        // Pengelola magang (Admin / Super Admin)
+        if ($unique === [] && ! empty($data['intern_id'])) {
+            $iid = (int) $data['intern_id'];
+            $unique[$iid] = [
+                'intern_id' => $iid,
+                'role_name' => null,
+                'is_lead' => true,
+            ];
+        }
+
+        if ($unique === []) {
+            throw ValidationException::withMessages([
+                'members' => 'Pilih minimal 1 peserta untuk proyek ini.',
+            ]);
+        }
+
+        $ordered = array_values($unique);
+        $ordered[0]['is_lead'] = true;
+
+        return $ordered;
+    }
+
+    /**
+     * @param  list<array{intern_id: int, role_name: ?string, is_lead: bool}>  $memberRows
+     */
+    private function syncMembers(InternProject $project, array $memberRows): void
+    {
+        $syncData = [];
+        foreach (array_values($memberRows) as $idx => $row) {
+            $syncData[(int) $row['intern_id']] = [
+                'role_name' => $row['role_name'],
+                'is_lead' => (bool) $row['is_lead'],
+                'sort_order' => $idx + 1,
+            ];
+        }
+        $project->members()->sync($syncData);
     }
 
     private static function parseTechStack(?string $raw): array
@@ -440,6 +553,13 @@ class ProjectController extends Controller
             ->take(12)
             ->values()
             ->all();
+    }
+
+    private static function cleanDocumentName(string $originalName): string
+    {
+        $base = trim(basename($originalName));
+
+        return $base !== '' ? mb_substr($base, 0, 200) : 'User-Guide.pdf';
     }
 
     private static function deleteFileIfUnused(string $path, int $ignoreProjectId): void

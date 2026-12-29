@@ -86,6 +86,13 @@ final class DashboardNavigation
      */
     public const MENTORS_SUB_TABS = ['mentors', 'mentor-detail'];
 
+    /**
+     * Tab yang masih berada di bawah induk menu sidebar "Proyek Akhir".
+     *
+     * @var list<string>
+     */
+    public const PROJECTS_SUB_TABS = ['projects', 'project-detail', 'project-create', 'project-edit'];
+
     private static function normalizeRole(string $role): string
     {
         return in_array($role, self::ALL_ROLES, true) ? $role : 'INTERN';
@@ -96,7 +103,7 @@ final class DashboardNavigation
      *
      * @return list<array{key: string, group: string, items: list<array{id: string, label: string, icon: string}>}>
      */
-    public static function sidebarGroupsFor(string $role, bool $showProjects): array
+    public static function sidebarGroupsFor(string $role, bool $showProjects = true): array
     {
         $normalizedRole = self::normalizeRole($role);
         $groups = [];
@@ -135,7 +142,7 @@ final class DashboardNavigation
      *
      * @return list<string>
      */
-    public static function allowedTabsFor(string $role, bool $showProjects): array
+    public static function allowedTabsFor(string $role, bool $showProjects = true): array
     {
         $normalizedRole = self::normalizeRole($role);
         $tabs = [];
@@ -162,7 +169,8 @@ final class DashboardNavigation
     public static function tabMeta(
         ?string $detailInternName = null,
         string $role = 'SUPER_ADMIN',
-        ?string $detailMentorName = null
+        ?string $detailMentorName = null,
+        ?string $detailProjectTitle = null
     ): array {
         $normalizedRole = self::normalizeRole($role);
         $canAccessInternsList = in_array($normalizedRole, self::STAFF_ROLES, true);
@@ -211,6 +219,37 @@ final class DashboardNavigation
                         ],
                     ];
                 }
+
+                if ($item['id'] === 'projects') {
+                    $projTitle = $detailProjectTitle ?: 'Detail Proyek';
+                    $meta['project-detail'] = [
+                        'group' => $group['group'],
+                        'title' => $projTitle,
+                        'breadcrumbs' => [
+                            ['label' => $group['group'], 'tab' => null],
+                            ['label' => $item['label'], 'tab' => $item['id']],
+                            ['label' => $projTitle, 'tab' => null],
+                        ],
+                    ];
+                    $meta['project-create'] = [
+                        'group' => $group['group'],
+                        'title' => 'Tambah Proyek',
+                        'breadcrumbs' => [
+                            ['label' => $group['group'], 'tab' => null],
+                            ['label' => $item['label'], 'tab' => $item['id']],
+                            ['label' => 'Tambah Proyek', 'tab' => null],
+                        ],
+                    ];
+                    $meta['project-edit'] = [
+                        'group' => $group['group'],
+                        'title' => 'Edit Proyek',
+                        'breadcrumbs' => [
+                            ['label' => $group['group'], 'tab' => null],
+                            ['label' => $item['label'], 'tab' => $item['id']],
+                            ['label' => $projTitle, 'tab' => null],
+                        ],
+                    ];
+                }
             }
         }
 
@@ -244,7 +283,7 @@ final class DashboardNavigation
      *
      * @return list<array{group: string, title: string, meta: string, tab: string, search: string}>
      */
-    public static function commandPaletteNavItemsFor(string $role, bool $showProjects): array
+    public static function commandPaletteNavItemsFor(string $role, bool $showProjects = true): array
     {
         $normalizedRole = self::normalizeRole($role);
         $items = [];

@@ -2,21 +2,17 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ProjectMilestone extends Model
 {
-    public const STATUSES = [
-        'TODO' => 'Belum Mulai',
-        'IN_PROGRESS' => 'Sedang Dikerjakan',
-        'DONE' => 'Selesai',
-    ];
-
     protected $fillable = [
         'project_id',
         'title',
         'description',
+        'note_date',
         'target_date',
         'status',
         'progress_percent',
@@ -28,6 +24,7 @@ class ProjectMilestone extends Model
     protected function casts(): array
     {
         return [
+            'note_date' => 'date',
             'target_date' => 'date',
             'progress_percent' => 'integer',
             'sort_order' => 'integer',
@@ -45,25 +42,41 @@ class ProjectMilestone extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
-    public function getStatusLabelAttribute(): string
+    public function getEffectiveDateAttribute(): ?Carbon
     {
-        return self::STATUSES[$this->status] ?? $this->status;
+        return $this->note_date ?? $this->target_date ?? $this->created_at;
     }
 
-    public function getStatusToneAttribute(): string
+    public function getAuthorRoleLabelAttribute(): string
     {
-        return match ($this->status) {
-            'DONE' => 'ui-chip--ok',
-            'IN_PROGRESS' => 'ui-chip--sky',
-            default => '',
+        $role = $this->creator?->role;
+
+        return match (true) {
+            $role === User::ROLE_MENTOR => 'Pembimbing',
+            in_array($role, [User::ROLE_ADMIN, User::ROLE_SUPER_ADMIN], true) => 'Pengelola',
+            $role === User::ROLE_KEPALA_BPS => 'Kepala BPS',
+            default => 'Peserta',
         };
     }
 
-    public function getIsOverdueAttribute(): bool
+    public function isMentorNote(): bool
     {
-        return $this->status !== 'DONE'
-            && $this->target_date !== null
-            && $this->target_date->lt(today());
+        return in_array($this->creator?->role, [User::ROLE_MENTOR, User::ROLE_SUPER_ADMIN, User::ROLE_ADMIN], true);
+    }
+
+    /** Hanya penulis catatan sendiri (yang masih aktif berwenang) atau Admin/Super Admin yang dapat mengubah/menghapus catatan. */
+    public function canBeEditedBy(User $viewer, ?InternProject $project = null): bool
+    {
+        if ($viewer->isOperationalManager()) {
+            return true;
+        }
+
+        $proj = $project ?? $this->project;
+        if (! $proj || ! $proj->canManageMilestonesBy($viewer)) {
+            return false;
+        }
+
+        return $this->created_by !== null && (int) $this->created_by === (int) $viewer->id;
     }
 
     public function toPayload(): array
@@ -73,14 +86,10 @@ class ProjectMilestone extends Model
             'project_id' => $this->project_id,
             'title' => $this->title,
             'description' => $this->description,
-            'target_date' => $this->target_date?->toDateString(),
-            'target_date_label' => $this->target_date?->format('d M Y'),
-            'status' => $this->status,
-            'status_label' => $this->status_label,
-            'status_tone' => $this->status_tone,
-            'progress_percent' => $this->progress_percent,
-            'is_overdue' => $this->is_overdue,
-            'completed_at_label' => $this->completed_at?->format('d M Y H:i'),
+            'note_date' => $this->effective_date?->toDateString(),
+            'note_date_label' => $this->effective_date?->locale('id')->translatedFormat('d M Y'),
+            'author_name' => $this->creator?->name ?? 'Peserta',
+            'author_role' => $this->author_role_label,
             'update_url' => route('dashboard.projects.milestones.update', [$this->project_id, $this->id]),
             'delete_url' => route('dashboard.projects.milestones.destroy', [$this->project_id, $this->id]),
         ];

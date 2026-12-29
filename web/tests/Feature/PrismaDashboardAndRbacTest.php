@@ -485,14 +485,14 @@ class PrismaDashboardAndRbacTest extends TestCase
         $this->actingAs($nadia)->get(route('dashboard.archives.download', ['type' => 'letter', 'id' => $accept->id]))->assertOk();
         $this->actingAs($fauzil)->get(route('dashboard.archives.download', ['type' => 'letter', 'id' => $accept->id]))->assertForbidden();
 
-        // MagangHub tanpa proyek akhir sampai pembimbing/admin mewajibkannya
-        $this->assertFalse($nadia->internProfile->has_project);
-        $project = ['title' => 'Judul', 'category' => 'ANALISIS_DATA', 'description' => 'Deskripsi proyek'];
-        $this->actingAs($nadia)->get('/dashboard?tab=projects')->assertOk()->assertDontSee('id="projectsGridView"', false)->assertDontSee('id="modalProjectForm"', false);
-        $this->actingAs($nadia)->post(route('dashboard.projects.store'), $project)->assertForbidden();
-        $this->actingAs($nadia)->patch(route('dashboard.interns.project', $nadia->internProfile))->assertForbidden();
-        $this->actingAs($admin)->patch(route('dashboard.interns.project', $nadia->internProfile))->assertRedirect();
-        $this->actingAs($nadia->fresh())->post(route('dashboard.projects.store'), $project)->assertSessionHasNoErrors();
+        // Proyek Akhir bersifat opsional untuk seluruh peserta (termasuk MagangHub Kemnaker tanpa perlu toggle admin)
+        $project = [
+            'title' => 'Judul',
+            'description' => 'Deskripsi proyek sukarela',
+            'links' => [['label' => 'GitHub', 'url' => 'https://github.com/bps/demo']],
+        ];
+        $this->actingAs($nadia)->get('/dashboard?tab=projects')->assertOk()->assertSee('id="projectsGridView"', false);
+        $this->actingAs($nadia)->post(route('dashboard.projects.store'), $project)->assertSessionHasNoErrors();
         $this->assertSame('Judul', $nadia->internProfile->projects()->firstOrFail()->title);
 
         // Admin dapat edit & hapus surat kolektif
@@ -645,8 +645,8 @@ class PrismaDashboardAndRbacTest extends TestCase
         $mentor = User::where('email', 'rina.wulandari@bps.go.id')->firstOrFail();
         $intern = User::where('email', 'kaspul.anwar@mhs.ulm.ac.id')->firstOrFail();
 
-        // Super Admin: tab pengguna, arsip, proyek, detail mentor (Hubungi), aspek evaluasi
-        foreach (['users', 'archives', 'projects'] as $tab) {
+        // Super Admin: tab pengguna, arsip, detail mentor (Hubungi), aspek evaluasi
+        foreach (['users', 'archives'] as $tab) {
             $this->actingAs($admin)->get('/dashboard?tab='.$tab)
                 ->assertOk()
                 ->assertSee('data-action-menu', false)
@@ -661,12 +661,10 @@ class PrismaDashboardAndRbacTest extends TestCase
             ->assertOk()
             ->assertSee('data-action-menu', false);
 
-        // Pembimbing BPS: tab arsip, proyek, detail profil pembimbing sendiri, kurikulum
-        foreach (['archives', 'projects'] as $tab) {
-            $this->actingAs($mentor)->get('/dashboard?tab='.$tab)
-                ->assertOk()
-                ->assertSee('data-action-menu', false);
-        }
+        // Pembimbing BPS: tab arsip, detail profil pembimbing sendiri, kurikulum
+        $this->actingAs($mentor)->get('/dashboard?tab=archives')
+            ->assertOk()
+            ->assertSee('data-action-menu', false);
         $this->actingAs($mentor)->get(route('dashboard.mentors.show', $mentor->mentorProfile))
             ->assertOk()
             ->assertSee('data-action-menu', false);
@@ -674,12 +672,10 @@ class PrismaDashboardAndRbacTest extends TestCase
             ->assertOk()
             ->assertSee('data-action-menu', false);
 
-        // Peserta Magang: tab arsip & proyek akhir
-        foreach (['archives', 'projects'] as $tab) {
-            $this->actingAs($intern)->get('/dashboard?tab='.$tab)
-                ->assertOk()
-                ->assertSee('data-action-menu', false);
-        }
+        // Peserta Magang: tab arsip
+        $this->actingAs($intern)->get('/dashboard?tab=archives')
+            ->assertOk()
+            ->assertSee('data-action-menu', false);
     }
 
     public function test_dashboard_app_shell_partial_navigation_and_fast_due_eval_work_for_all_roles(): void
@@ -746,39 +742,39 @@ class PrismaDashboardAndRbacTest extends TestCase
 
         // 2. Proyek Akhir terindeks di Ctrl+K saat mendarat di overview; modal mati & PII tidak bocor ke JSON overview
         $internProfile->update(['emergency_contact_phone' => '0819-9999-8888']);
-        $revProject = InternProject::create([
+        $designProject = InternProject::create([
             'intern_id' => $internProfile->id,
-            'title' => 'Proyek Revisi Halaman Dua',
-            'category' => 'APLIKASI_WEB',
+            'title' => 'Proyek Infografis Halaman Dua',
+            'category' => 'DESAIN_INFOGRAFIS',
             'description' => 'Deskripsi proyek uji filter server-side.',
-            'status' => 'REVISION',
+            'status' => 'PUBLISHED',
         ]);
         for ($i = 1; $i <= 13; $i++) {
             InternProject::create([
                 'intern_id' => $internProfile->id,
-                'title' => 'Proyek Approved #'.$i,
+                'title' => 'Proyek Analisis #'.$i,
                 'category' => 'ANALISIS_DATA',
-                'description' => 'Deskripsi proyek disetujui #'.$i,
-                'status' => 'APPROVED',
+                'description' => 'Deskripsi proyek analisis #'.$i,
+                'status' => 'PUBLISHED',
                 'updated_at' => now()->addMinutes($i),
             ]);
         }
 
         $this->actingAs($admin)->get('/dashboard')
             ->assertOk()
-            ->assertSee('Proyek Revisi Halaman Dua')
+            ->assertSee('Proyek Infografis Halaman Dua')
             ->assertDontSee('id="modalInternDetail"', false)
             ->assertDontSee('0819-9999-8888');
 
-        // 3. Filter server-side proyek & angka "Semua" konsisten melampaui paginasi 12 item + init view tanpa DOMContentLoaded
+        // 3. Filter server-side proyek (dropdown kategori) & angka total "Semua Kategori" konsisten melampaui paginasi 12 item + init view tanpa DOMContentLoaded
         $totalProjects = InternProject::count();
         $this->actingAs($admin)
             ->withHeader('X-Prisma-Partial', '1')
-            ->get('/dashboard?tab=projects&filter_status=REVISION')
+            ->get('/dashboard?tab=projects&filter_category=DESAIN_INFOGRAFIS')
             ->assertOk()
-            ->assertSee('Semua ('.$totalProjects.')')
-            ->assertSee($revProject->title)
-            ->assertDontSee('Proyek Approved #13')
+            ->assertSee('Semua Kategori ('.$totalProjects.')')
+            ->assertSee($designProject->title)
+            ->assertDontSee('Proyek Analisis #13')
             ->assertDontSee("addEventListener('DOMContentLoaded'", false);
 
         // 4. Filter server-side arsip surat & init view tanpa DOMContentLoaded

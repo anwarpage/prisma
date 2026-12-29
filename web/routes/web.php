@@ -48,11 +48,13 @@ Route::middleware(['auth', 'active', 'workflow'])->group(function () {
     Route::post('/dashboard/logbooks/bulk-approve', [LogbookController::class, 'bulkApprove'])->name('dashboard.logbooks.bulk-approve');
     Route::get('/dashboard/logbooks/pdf', [LogbookController::class, 'exportPdf'])->name('dashboard.logbooks.pdf');
 
-    // Proyek Akhir & Milestone + Riwayat
+    // Proyek Akhir (Halaman Dedicated Detail/Buat/Edit) + Catatan Diskusi & Riwayat
+    Route::get('/dashboard/projects/create', [DashboardController::class, 'createProject'])->name('dashboard.projects.create');
+    Route::get('/dashboard/projects/{project}', [DashboardController::class, 'showProject'])->name('dashboard.projects.show');
+    Route::get('/dashboard/projects/{project}/edit', [DashboardController::class, 'editProject'])->name('dashboard.projects.edit');
     Route::post('/dashboard/projects', [ProjectController::class, 'store'])->name('dashboard.projects.store');
     Route::patch('/dashboard/projects/{project}', [ProjectController::class, 'update'])->name('dashboard.projects.update');
     Route::delete('/dashboard/projects/{project}', [ProjectController::class, 'destroy'])->name('dashboard.projects.destroy');
-    Route::patch('/dashboard/projects/{project}/review', [ProjectController::class, 'review'])->name('dashboard.projects.review');
     Route::post('/dashboard/projects/{project}/milestones', [ProjectController::class, 'storeMilestone'])->name('dashboard.projects.milestones.store');
     Route::patch('/dashboard/projects/{project}/milestones/{milestone}', [ProjectController::class, 'updateMilestone'])->name('dashboard.projects.milestones.update');
     Route::delete('/dashboard/projects/{project}/milestones/{milestone}', [ProjectController::class, 'destroyMilestone'])->name('dashboard.projects.milestones.destroy');

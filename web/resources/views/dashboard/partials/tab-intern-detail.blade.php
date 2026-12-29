@@ -52,14 +52,12 @@
           'count' => $detailEvalSummary['completed'] . '/' . $detailEvalSummary['total'],
       ];
   }
-  if ($di->has_project) {
-      $internTabs[] = [
-          'label' => 'Proyek Akhir',
-          'href' => route('dashboard.interns.show', ['intern' => $di, 'section' => 'projects']),
-          'active' => $detailSection === 'projects',
-          'count' => $di->projects->count(),
-      ];
-  }
+  $internTabs[] = [
+      'label' => 'Proyek Akhir',
+      'href' => route('dashboard.interns.show', ['intern' => $di, 'section' => 'projects']),
+      'active' => $detailSection === 'projects',
+      'count' => $di->projects->count(),
+  ];
   if ($canViewFeedback) {
       $internTabs[] = [
           'label' => 'Umpan Balik Pembimbing',
@@ -798,71 +796,71 @@
     </div>
   @endif
 
-  <!-- SECTION 3: PROYEK AKHIR -->
-  @if ($detailSection === 'projects' && $di->has_project)
-    <div data-inbox-target="missing_project" style="display:grid;gap:12px;">
-      @forelse ($di->projects as $proj)
-        @php
-          [$pLabel, $pTone] = match ($proj->status) {
-              'APPROVED' => ['Disetujui', 'ui-chip--ok'],
-              'REVISION' => ['Perlu Revisi', 'ui-chip--orange'],
-              default => ['Menunggu Review', 'ui-chip--sky'],
-          };
-        @endphp
-        <div class="db-card">
-          <div class="db-card__head">
-            <div>
-              <h2 class="db-card__title">{{ $proj->title }}</h2>
-              <div class="db-card__sub">{{ \App\Models\InternProject::CATEGORIES[$proj->category] ?? $proj->category }}</div>
-            </div>
-            <span class="ui-chip {{ $pTone }}"><span class="ui-dot"></span>{{ $pLabel }}</span>
-          </div>
-          <div class="db-card__body" style="display:grid;gap:10px;">
-            <p style="margin:0;font-size:13.5px;line-height:1.6;color:var(--u-ink);">{{ $proj->description }}</p>
-            @if (! empty($proj->tech_stack))
-              <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                @foreach ($proj->tech_stack as $tech)
-                  <span class="ui-chip" style="font-size:11px;">{{ $tech }}</span>
-                @endforeach
-              </div>
-            @endif
-            @php
-              $projPayload = $proj->payload($user);
-              $projMp = $projPayload['milestone_progress'];
-            @endphp
-            <div style="padding:10px 12px;border-radius:8px;background:var(--u-fill);border:1px solid var(--u-line-soft);display:grid;gap:6px;">
-              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;font-size:12px;">
-                <span style="color:var(--u-muted);">
-                  Progres Milestone: <strong style="color:var(--p-heading);">{{ $projMp['done'] }}/{{ $projMp['total'] }}</strong> selesai ({{ $projMp['percent'] }}%) · {{ count($projPayload['histories']) }} riwayat
-                </span>
-                <button type="button" onclick="openProjectDetailModal({{ Js::from($projPayload) }})" class="db-btn db-btn--sm">
-                  Kelola Milestone &amp; Riwayat
-                </button>
-              </div>
-              <div class="db-bar {{ $projMp['percent'] === 100 && $projMp['total'] > 0 ? 'db-bar--ok' : '' }}"><span style="width:{{ $projMp['percent'] }}%;"></span></div>
-            </div>
-
-            <div style="display:flex;flex-wrap:wrap;gap:8px;">
-              @if ($proj->repo_url)
-                <a href="{{ $proj->repo_url }}" target="_blank" rel="noopener noreferrer" class="db-btn db-btn--sm">Repositori</a>
-              @endif
-              @if ($proj->demo_url)
-                <a href="{{ $proj->demo_url }}" target="_blank" rel="noopener noreferrer" class="db-btn db-btn--sm">Demo</a>
-              @endif
-              @if ($proj->document_path)
-                <button type="button" onclick="openPdfPreview('{{ route('dashboard.archives.preview', ['type' => 'project', 'id' => $proj->id]) }}', '{{ addslashes($proj->title) }}', '{{ route('dashboard.archives.download', ['type' => 'project', 'id' => $proj->id]) }}')" class="db-btn db-btn--sm">Laporan PDF</button>
-              @endif
-            </div>
-            @if ($proj->reviewer_note)
-              <div style="padding:10px 12px;border-radius:8px;background:var(--u-fill);font-size:12.5px;color:var(--u-muted);">
-                <strong>Catatan Pembimbing:</strong> {{ $proj->reviewer_note }}
-              </div>
-            @endif
-          </div>
+  <!-- SECTION 3: PROYEK AKHIR (Individu maupun Tim, menaut langsung ke halaman detail proyek) -->
+  @if ($detailSection === 'projects')
+    @php
+      $internProjectsList = $detailInternProjects ?? $di->projects;
+    @endphp
+    <div class="db-card">
+      @if ($internProjectsList->isEmpty())
+        <div class="db-empty">
+          <strong>Belum ada proyek yang didokumentasikan</strong>
+          <span>Proyek akhir bersifat opsional (individu maupun tim).</span>
         </div>
-      @empty
-        <div class="db-card"><div class="db-empty">Peserta belum menambahkan proyek akhir.</div></div>
-      @endforelse
+      @else
+        <div class="db-table-wrap">
+          <table class="db-table db-table--fixed">
+            <colgroup>
+              <col style="width:38%;">
+              <col style="width:22%;">
+              <col style="width:19%;">
+              <col style="width:13%;">
+              <col style="width:8%;">
+            </colgroup>
+            <thead>
+              <tr>
+                <th>Judul</th>
+                <th>Kategori</th>
+                <th>Peran</th>
+                <th>Diperbarui</th>
+                <th style="text-align:right;">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              @foreach ($internProjectsList as $proj)
+                @php
+                  $projMembers = $proj->resolvedMembers();
+                  $myEntry = $projMembers->first(fn ($m) => (int) $m['intern']->id === (int) $di->id);
+                  $roleLabel = ! empty($myEntry['role_name'])
+                      ? 'sebagai ' . $myEntry['role_name']
+                      : ($projMembers->count() > 1 ? 'Anggota tim' : 'Individu');
+                  $projDetailUrl = route('dashboard.projects.show', $proj);
+                @endphp
+                <tr
+                  class="db-row-link"
+                  onclick="if(!event.target.closest('a,button,img')){const a=this.querySelector('a[href]');if(a)a.click();}"
+                >
+                  <td>
+                    <a href="{{ $projDetailUrl }}" class="db-row-name">{{ $proj->title }}</a>
+                  </td>
+                  <td style="font-size:13px;line-height:1.4;color:var(--p-body);">
+                    {{ $proj->category_label }}
+                  </td>
+                  <td style="font-size:13px;line-height:1.4;color:var(--p-body);">
+                    {{ $roleLabel }}
+                  </td>
+                  <td style="font-size:13px;color:var(--u-muted);font-variant-numeric:tabular-nums;white-space:nowrap;">
+                    {{ $proj->updated_at?->locale('id')->translatedFormat('d M Y') ?? '—' }}
+                  </td>
+                  <td style="text-align:right;white-space:nowrap;">
+                    <a href="{{ $projDetailUrl }}" class="db-btn db-btn--sm">Detail</a>
+                  </td>
+                </tr>
+              @endforeach
+            </tbody>
+          </table>
+        </div>
+      @endif
     </div>
   @endif
 

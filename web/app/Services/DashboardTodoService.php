@@ -6,7 +6,6 @@ use App\Models\AppSetting;
 use App\Models\DailyLogbook;
 use App\Models\InternProfile;
 use App\Models\MentorFeedback;
-use App\Models\ProjectMilestone;
 use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -202,24 +201,6 @@ class DashboardTodoService
             ]);
         }
 
-        $overdueMilestones = ProjectMilestone::where('status', '!=', 'DONE')
-            ->whereNotNull('target_date')
-            ->whereDate('target_date', '<', $today)
-            ->when($excludeMentorId !== null, fn ($q) => $q->whereHas('project.intern', fn ($iq) => $iq->whereNull('mentor_id')->orWhere('mentor_id', '!=', $excludeMentorId)))
-            ->count();
-        if ($overdueMilestones > 0) {
-            $todos->push([
-                'n' => $overdueMilestones,
-                'priority' => 'medium',
-                'category' => 'Proyek & Milestone',
-                'text' => $overdueMilestones.' milestone proyek melewati target tanggal penyelesaian',
-                'tab' => 'projects',
-                'label' => 'Proyek Akhir',
-                'action_label' => 'Tinjau Milestone',
-                'url' => route('dashboard', ['tab' => 'projects', 'filter_issue' => 'overdue_milestone', 'from_inbox' => 'overdue_milestone']),
-            ]);
-        }
-
         if (! $readOnly && $officeActiveCount >= $officeQuota) {
             $todos->push([
                 'priority' => 'normal',
@@ -250,7 +231,6 @@ class DashboardTodoService
                 ->with([
                     'user:id,name',
                     'monthlyEvaluations:id,intern_id,period_number,score_avg',
-                    'projects:id,intern_id,status',
                 ])
                 ->orderByDesc('start_date')
                 ->get();
@@ -293,52 +273,9 @@ class DashboardTodoService
                     'url' => route('dashboard', ['tab' => 'logbooks', 'filter_status' => 'PENDING', 'from_inbox' => 'pending_logbooks']),
                 ]);
             }
-
-            $overdueMilestones = ProjectMilestone::where('status', '!=', 'DONE')
-                ->whereNotNull('target_date')
-                ->whereDate('target_date', '<', $today)
-                ->whereHas('project', fn ($pq) => $pq->whereIn('intern_id', $supervisedIds))
-                ->count();
-            if ($overdueMilestones > 0) {
-                $todos->push([
-                    'n' => $overdueMilestones,
-                    'priority' => 'high',
-                    'category' => 'Proyek & Milestone',
-                    'text' => $overdueMilestones.' milestone proyek peserta bimbingan melewati target tanggal',
-                    'tab' => 'projects',
-                    'label' => 'Proyek Akhir',
-                    'action_label' => 'Tinjau Milestone',
-                    'url' => route('dashboard', ['tab' => 'projects', 'filter_issue' => 'overdue_milestone', 'from_inbox' => 'overdue_milestone']),
-                ]);
-            }
         }
 
         $current = $supervised->where('is_current', true);
-        foreach ($current->filter(fn ($i) => $i->has_project && $i->projects->contains('status', 'SUBMITTED')) as $i) {
-            $pendingCount = $i->projects->where('status', 'SUBMITTED')->count();
-            $todos->push([
-                'priority' => 'medium',
-                'category' => 'Proyek & Milestone',
-                'text' => $pendingCount.' proyek '.$i->user->name.' menunggu persetujuan Anda',
-                'subjects' => [$i->user->name],
-                'tab' => 'projects',
-                'label' => 'Proyek Akhir',
-                'action_label' => 'Tinjau Proyek',
-                'url' => route('dashboard', ['tab' => 'projects', 'filter_status' => 'SUBMITTED', 'q' => $i->user->name, 'from_inbox' => 'pending_project']),
-            ]);
-        }
-        foreach ($current->filter(fn ($i) => $i->has_project && $i->projects->isEmpty()) as $i) {
-            $todos->push([
-                'priority' => 'normal',
-                'category' => 'Proyek & Milestone',
-                'text' => $i->user->name.' belum menambahkan proyek akhir',
-                'subjects' => [$i->user->name],
-                'tab' => 'interns',
-                'label' => 'Detail Peserta',
-                'action_label' => 'Buka Profil',
-                'url' => route('dashboard.interns.show', ['intern' => $i, 'section' => 'projects', 'from_inbox' => 'missing_project']),
-            ]);
-        }
         $endingSoonDays = AppSetting::endingSoonDays();
         foreach ($current->filter(fn ($i) => $i->end_date && $today->diffInDays($i->end_date, false) <= $endingSoonDays) as $i) {
             $todos->push([
@@ -404,58 +341,6 @@ class DashboardTodoService
                 'action_label' => 'Isi Evaluasi',
                 'url' => route('dashboard', ['tab' => 'reviews', 'view' => 'feedback', 'from_inbox' => 'mentor_feedback']),
             ]);
-        }
-
-        if ($me->has_project && $me->projects->isEmpty()) {
-            $todos->push([
-                'priority' => 'medium',
-                'category' => 'Proyek & Milestone',
-                'text' => 'Proyek akhir belum ditambahkan',
-                'tab' => 'projects',
-                'label' => 'Proyek Akhir',
-                'action_label' => 'Tambah Proyek',
-                'url' => route('dashboard', ['tab' => 'projects', 'from_inbox' => 'missing_project']),
-            ]);
-        } elseif ($me->has_project && $me->projects->contains('status', 'REVISION')) {
-            $todos->push([
-                'priority' => 'high',
-                'category' => 'Proyek & Milestone',
-                'text' => 'Ada proyek akhir yang perlu direvisi sesuai catatan pembimbing',
-                'tab' => 'projects',
-                'label' => 'Proyek Akhir',
-                'action_label' => 'Revisi Proyek',
-                'url' => route('dashboard', ['tab' => 'projects', 'filter_status' => 'REVISION', 'from_inbox' => 'revision_project']),
-            ]);
-        } elseif ($me->has_project && $me->projects->contains('status', 'SUBMITTED')) {
-            $todos->push([
-                'priority' => 'normal',
-                'category' => 'Proyek & Milestone',
-                'text' => 'Proyek akhir Anda menunggu persetujuan pembimbing',
-                'tab' => 'projects',
-                'label' => 'Proyek Akhir',
-                'action_label' => 'Lihat Status',
-                'url' => route('dashboard', ['tab' => 'projects', 'filter_status' => 'SUBMITTED', 'from_inbox' => 'pending_project']),
-            ]);
-        }
-
-        if ($me->has_project) {
-            $myOverdueMilestones = ProjectMilestone::where('status', '!=', 'DONE')
-                ->whereNotNull('target_date')
-                ->whereDate('target_date', '<', $today)
-                ->whereHas('project', fn ($pq) => $pq->where('intern_id', $me->id))
-                ->count();
-            if ($myOverdueMilestones > 0) {
-                $todos->push([
-                    'n' => $myOverdueMilestones,
-                    'priority' => 'high',
-                    'category' => 'Proyek & Milestone',
-                    'text' => $myOverdueMilestones.' milestone proyek Anda melewati target tanggal',
-                    'tab' => 'projects',
-                    'label' => 'Proyek Akhir',
-                    'action_label' => 'Perbarui Milestone',
-                    'url' => route('dashboard', ['tab' => 'projects', 'filter_issue' => 'overdue_milestone', 'from_inbox' => 'overdue_milestone']),
-                ]);
-            }
         }
 
         if (! $me->letters->contains('type', 'PENERIMAAN')) {

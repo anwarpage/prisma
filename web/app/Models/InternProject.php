@@ -2,27 +2,55 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 
 class InternProject extends Model
 {
     public const CATEGORIES = [
-        'APLIKASI_WEB' => 'Aplikasi / Web',
-        'ANALISIS_DATA' => 'Analisis Data',
-        'DASHBOARD_BI' => 'Dashboard / BI',
-        'OTOMASI_SCRIPT' => 'Otomasi / Script',
-        'DESAIN_INFOGRAFIS' => 'Desain / Infografis',
-        'KAJIAN_LAPORAN' => 'Kajian / Laporan',
+        'APLIKASI_WEB' => 'Aplikasi Web / Mobile',
+        'DASHBOARD_BI' => 'Dashboard & Visualisasi',
+        'ANALISIS_DATA' => 'Analisis & Olah Data',
+        'OTOMASI_SCRIPT' => 'Otomasi & Script',
+        'DESAIN_INFOGRAFIS' => 'Desain & Infografis',
+        'KAJIAN_LAPORAN' => 'Kajian & Publikasi',
         'LAINNYA' => 'Lainnya',
     ];
 
-    public const STATUSES = [
-        'SUBMITTED' => 'Menunggu Review',
-        'REVISION' => 'Perlu Revisi',
-        'APPROVED' => 'Disetujui',
+    public const CATEGORY_ICONS = [
+        'APLIKASI_WEB' => 'globe',
+        'DASHBOARD_BI' => 'bar-chart-3',
+        'ANALISIS_DATA' => 'database',
+        'OTOMASI_SCRIPT' => 'terminal',
+        'DESAIN_INFOGRAFIS' => 'palette',
+        'KAJIAN_LAPORAN' => 'book-open',
+        'LAINNYA' => 'folder',
+    ];
+
+    /** @var list<string> */
+    public const LINK_PRESETS = [
+        'GitHub',
+        'Demo YouTube',
+        'User Guide Drive',
+        'Live Demo',
+        'Desain Figma',
+        'Dokumentasi',
+    ];
+
+    /** @var list<string> */
+    public const ROLE_PRESETS = [
+        'Project Lead',
+        'Fullstack',
+        'Frontend',
+        'Backend',
+        'UI/UX Designer',
+        'Data Analyst',
+        'Dokumentasi / QA',
     ];
 
     protected $fillable = [
@@ -31,38 +59,45 @@ class InternProject extends Model
         'category',
         'description',
         'tech_stack',
+        'links',
         'repo_url',
         'demo_url',
         'document_path',
+        'document_name',
         'status',
-        'reviewer_note',
-        'reviewed_by',
-        'reviewed_at',
     ];
 
     protected function casts(): array
     {
         return [
             'tech_stack' => 'array',
-            'reviewed_at' => 'datetime',
+            'links' => 'array',
         ];
     }
 
+    /** Pembuat / koordinator utama proyek (dipertahankan untuk kompatibilitas & referensi cepat). */
     public function intern(): BelongsTo
     {
         return $this->belongsTo(InternProfile::class, 'intern_id');
     }
 
-    public function reviewer(): BelongsTo
+    /** Anggota proyek (1 orang untuk proyek individu, >1 untuk proyek tim) beserta peran masing-masing. */
+    public function members(): BelongsToMany
     {
-        return $this->belongsTo(User::class, 'reviewed_by');
+        return $this->belongsToMany(InternProfile::class, 'intern_project_members', 'project_id', 'intern_id')
+            ->withPivot(['role_name', 'is_lead', 'sort_order'])
+            ->withTimestamps()
+            ->orderByDesc('intern_project_members.is_lead')
+            ->orderBy('intern_project_members.sort_order')
+            ->orderBy('intern_project_members.id');
     }
 
+    /** Catatan diskusi & progres proyek (diurutkan terbaru di atas). */
     public function milestones(): HasMany
     {
         return $this->hasMany(ProjectMilestone::class, 'project_id')
-            ->orderBy('sort_order')
-            ->orderBy('id');
+            ->orderByRaw('COALESCE(note_date, target_date, CAST(created_at AS DATE)) DESC')
+            ->orderByDesc('id');
     }
 
     public function histories(): HasMany
@@ -70,6 +105,24 @@ class InternProject extends Model
         return $this->hasMany(ProjectHistory::class, 'project_id')
             ->orderByDesc('created_at')
             ->orderByDesc('id');
+    }
+
+    /** Proyek di mana peserta ini menjadi pemilik atau anggota tim. */
+    public function scopeForIntern(Builder $query, int $internId): Builder
+    {
+        return $query->where(function (Builder $q) use ($internId) {
+            $q->where('intern_id', $internId)
+                ->orWhereHas('members', fn (Builder $mq) => $mq->where('intern_profiles.id', $internId));
+        });
+    }
+
+    /** Proyek di mana minimal satu anggota (atau pemilik) sedang/pernah dibimbing oleh mentor tertentu. */
+    public function scopeForMentor(Builder $query, int $mentorId): Builder
+    {
+        return $query->where(function (Builder $q) use ($mentorId) {
+            $q->whereHas('intern', fn (Builder $iq) => $iq->accessibleToMentor($mentorId))
+                ->orWhereHas('members', fn (Builder $mq) => $mq->accessibleToMentor($mentorId));
+        });
     }
 
     public function recordHistory(
@@ -89,98 +142,217 @@ class InternProject extends Model
         ]);
     }
 
-    public function getMilestoneProgressAttribute(): array
+    /**
+     * Daftar anggota ter-normalisasi (selalu mengembalikan minimal 1 anggota dengan fallback pemilik lama).
+     *
+     * @return Collection<int, array{intern: InternProfile, role_name: ?string, is_lead: bool}>
+     */
+    public function resolvedMembers(): Collection
     {
-        $items = $this->relationLoaded('milestones') ? $this->milestones : $this->milestones()->get();
-        $total = $items->count();
-        $done = $items->where('status', 'DONE')->count();
-        $inProgress = $items->where('status', 'IN_PROGRESS')->count();
-        $overdue = $items->filter(fn (ProjectMilestone $m) => $m->is_overdue)->count();
-        $percent = $total > 0
-            ? (int) round($items->avg(fn (ProjectMilestone $m) => $m->status === 'DONE' ? 100 : (int) $m->progress_percent))
-            : 0;
+        $members = $this->relationLoaded('members') ? $this->members : $this->members()->with(['user', 'institution', 'mentor.user', 'mentor.division'])->get();
 
-        return [
-            'total' => $total,
-            'done' => $done,
-            'in_progress' => $inProgress,
-            'overdue' => $overdue,
-            'percent' => $percent,
-        ];
+        if ($members->isNotEmpty()) {
+            return $members->map(fn (InternProfile $m) => [
+                'intern' => $m,
+                'role_name' => filled($m->pivot?->role_name) ? trim((string) $m->pivot->role_name) : null,
+                'is_lead' => (bool) ($m->pivot?->is_lead ?? ((int) $m->id === (int) $this->intern_id)),
+            ])->values();
+        }
+
+        $owner = $this->relationLoaded('intern') ? $this->intern : $this->intern()->with(['user', 'institution', 'mentor.user', 'mentor.division'])->first();
+
+        return $owner
+            ? collect([['intern' => $owner, 'role_name' => null, 'is_lead' => true]])
+            : collect();
+    }
+
+    public function isTeam(): bool
+    {
+        return $this->resolvedMembers()->count() > 1;
+    }
+
+    /** Daftar pembimbing unik dari seluruh anggota proyek (mendukung tim lintas pembimbing). */
+    public function relatedMentors(): Collection
+    {
+        return $this->resolvedMembers()
+            ->map(fn (array $entry) => $entry['intern']->mentor)
+            ->filter()
+            ->unique('id')
+            ->values();
+    }
+
+    /**
+     * Daftar tautan lampiran yang sudah dinormalisasi (mendukung kolom links JSON maupun fallback repo_url/demo_url lama).
+     *
+     * @return list<array{label: string, url: string, host: string, icon: string}>
+     */
+    public function resolvedLinks(): array
+    {
+        $raw = is_array($this->links) ? $this->links : [];
+
+        if ($raw === []) {
+            if (! empty($this->repo_url)) {
+                $raw[] = ['label' => 'GitHub / Repositori', 'url' => $this->repo_url];
+            }
+            if (! empty($this->demo_url)) {
+                $raw[] = ['label' => 'Demo / Presentasi', 'url' => $this->demo_url];
+            }
+        }
+
+        $resolved = [];
+        foreach ($raw as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+            $url = trim((string) ($item['url'] ?? ''));
+            if ($url === '') {
+                continue;
+            }
+            $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+            $host = preg_replace('/^www\./', '', $host) ?: '';
+            $label = trim((string) ($item['label'] ?? ''));
+            if ($label === '') {
+                $label = $host !== '' ? $host : 'Tautan Lampiran';
+            }
+
+            $resolved[] = [
+                'label' => $label,
+                'url' => $url,
+                'host' => $host,
+                'icon' => self::detectLinkIcon($host, $label),
+            ];
+        }
+
+        return $resolved;
+    }
+
+    public static function detectLinkIcon(string $host, string $label = ''): string
+    {
+        $hay = strtolower($host.' '.$label);
+
+        return match (true) {
+            str_contains($hay, 'github') || str_contains($hay, 'gitlab') || str_contains($hay, 'bitbucket') || str_contains($hay, 'repo') => 'code',
+            str_contains($hay, 'youtube') || str_contains($hay, 'youtu.be') || str_contains($hay, 'vimeo') || str_contains($hay, 'video') => 'play',
+            str_contains($hay, 'drive.google') || str_contains($hay, 'docs.google') || str_contains($hay, 'guide') || str_contains($hay, 'manual') => 'file-text',
+            default => 'external-link',
+        };
+    }
+
+    public function hasMemberIntern(int $internId): bool
+    {
+        if ((int) $this->intern_id === $internId) {
+            return true;
+        }
+
+        if ($this->relationLoaded('members')) {
+            return $this->members->contains('id', $internId);
+        }
+
+        return $this->members()->where('intern_profiles.id', $internId)->exists();
+    }
+
+    public function isLeadIntern(int $internId): bool
+    {
+        if ((int) $this->intern_id === $internId) {
+            return true;
+        }
+
+        if ($this->relationLoaded('members')) {
+            return $this->members->contains(fn (InternProfile $m) => (int) $m->id === $internId && (bool) ($m->pivot?->is_lead ?? false));
+        }
+
+        return $this->members()->where('intern_profiles.id', $internId)->wherePivot('is_lead', true)->exists();
+    }
+
+    public function canBeViewedBy(User $viewer): bool
+    {
+        if ($viewer->canViewAllOfficeData()) {
+            return true;
+        }
+
+        if ($viewer->isIntern()) {
+            return $viewer->internProfile !== null && $this->hasMemberIntern((int) $viewer->internProfile->id);
+        }
+
+        if ($viewer->canMentor() && $viewer->mentorProfile) {
+            $mentorId = (int) $viewer->mentorProfile->id;
+            foreach ($this->resolvedMembers() as $entry) {
+                if ($entry['intern']->wasMentoredBy($mentorId)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /** Semua anggota tim aktif maupun Admin dapat mengedit detail proyek. */
+    public function canBeEditedBy(User $viewer): bool
+    {
+        if ($viewer->isOperationalManager()) {
+            return true;
+        }
+
+        $intern = $viewer->isIntern() ? $viewer->internProfile : null;
+
+        return $intern !== null
+            && $this->hasMemberIntern((int) $intern->id)
+            && $intern->status === 'ACTIVE'
+            && ! $intern->is_locked;
+    }
+
+    /** Hanya koordinator/pembuat proyek (selama aktif) atau Admin yang dapat menghapus proyek. */
+    public function canBeDeletedBy(User $viewer): bool
+    {
+        if ($viewer->isOperationalManager()) {
+            return true;
+        }
+
+        $intern = $viewer->isIntern() ? $viewer->internProfile : null;
+
+        return $intern !== null
+            && $this->isLeadIntern((int) $intern->id)
+            && $intern->status === 'ACTIVE'
+            && ! $intern->is_locked;
+    }
+
+    public function canBeManagedBy(User $viewer): bool
+    {
+        return $this->canBeEditedBy($viewer);
+    }
+
+    /** Anggota tim aktif, Admin, atau Pembimbing yang sedang membimbing salah satu anggota dapat menulis catatan diskusi. */
+    public function canManageMilestonesBy(User $viewer): bool
+    {
+        if ($this->canBeEditedBy($viewer)) {
+            return true;
+        }
+
+        if ($viewer->canMentor()) {
+            foreach ($this->resolvedMembers() as $entry) {
+                if ($viewer->supervisesIntern($entry['intern'])) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     public function getCategoryLabelAttribute(): string
     {
-        return self::CATEGORIES[$this->category] ?? $this->category;
+        return self::CATEGORIES[$this->category] ?? self::CATEGORIES['LAINNYA'];
     }
 
-    public function getStatusLabelAttribute(): string
+    public function getCategoryIconAttribute(): string
     {
-        return self::STATUSES[$this->status] ?? $this->status;
+        return self::CATEGORY_ICONS[$this->category] ?? 'folder';
     }
 
-    public function getStatusToneAttribute(): string
+    public function getDocumentDisplayNameAttribute(): string
     {
-        return match ($this->status) {
-            'APPROVED' => 'ui-chip--ok',
-            'REVISION' => 'ui-chip--danger',
-            default => 'ui-chip--warn',
-        };
-    }
-
-    public function payload(User $viewer): array
-    {
-        $intern = $this->intern;
-        $canManage = $viewer->isOperationalManager()
-            || ($viewer->isIntern()
-                && $viewer->internProfile?->id === $this->intern_id
-                && $intern?->has_project
-                && $intern?->status === 'ACTIVE'
-                && ! $intern?->is_locked);
-        $canReview = $viewer->supervisesIntern($intern);
-
-        $milestones = $this->relationLoaded('milestones')
-            ? $this->milestones->map(fn (ProjectMilestone $m) => $m->toPayload())->values()->all()
-            : [];
-        $histories = $this->relationLoaded('histories')
-            ? $this->histories->map(fn (ProjectHistory $h) => $h->toPayload())->values()->all()
-            : [];
-
-        return [
-            'id' => $this->id,
-            'intern_id' => $this->intern_id,
-            'intern_name' => $intern?->user?->name ?? '-',
-            'institution' => $intern?->institution?->canonical_name ?? '-',
-            'mentor_name' => $intern?->mentor?->user?->name ?? 'Belum ditetapkan',
-            'division' => $intern?->mentor?->division_name ?? '-',
-            'title' => $this->title,
-            'category' => $this->category,
-            'category_label' => $this->category_label,
-            'description' => $this->description,
-            'tech_stack' => $this->tech_stack ?? [],
-            'tech_stack_raw' => implode(', ', $this->tech_stack ?? []),
-            'repo_url' => $this->repo_url,
-            'demo_url' => $this->demo_url,
-            'has_document' => (bool) $this->document_path,
-            'doc_preview_url' => $this->document_path ? route('dashboard.archives.preview', ['type' => 'project', 'id' => $this->id]) : null,
-            'doc_download_url' => $this->document_path ? route('dashboard.archives.download', ['type' => 'project', 'id' => $this->id]) : null,
-            'status' => $this->status,
-            'status_label' => $this->status_label,
-            'status_tone' => $this->status_tone,
-            'reviewer_note' => $this->reviewer_note,
-            'reviewer_name' => $this->reviewer?->name,
-            'reviewed_at_label' => $this->reviewed_at?->format('d M Y H:i'),
-            'updated_at_label' => $this->updated_at?->format('d M Y'),
-            'can_manage' => $canManage,
-            'can_review' => $canReview,
-            'can_manage_milestones' => $canManage || $canReview,
-            'milestone_progress' => $this->milestone_progress,
-            'milestones' => $milestones,
-            'histories' => $histories,
-            'milestone_store_url' => route('dashboard.projects.milestones.store', $this),
-            'update_url' => route('dashboard.projects.update', $this),
-            'delete_url' => route('dashboard.projects.destroy', $this),
-            'review_url' => route('dashboard.projects.review', $this),
-        ];
+        return filled($this->document_name)
+            ? (string) $this->document_name
+            : 'User Guide / Lampiran PDF';
     }
 }

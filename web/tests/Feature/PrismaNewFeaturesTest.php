@@ -289,53 +289,47 @@ class PrismaNewFeaturesTest extends TestCase
 
         $project = InternProject::where('intern_id', $kaspul->internProfile->id)->firstOrFail();
 
-        // 1. Tambah milestone, ubah status ke DONE, dan pastikan riwayat & progres tercatat
+        // 1. Tambah catatan diskusi, perbarui catatan, dan pastikan riwayat tercatat secara immutable
         $this->actingAs($kaspul)->post(route('dashboard.projects.milestones.store', $project), [
             'title' => 'Integrasi Export PDF Bulanan',
             'description' => 'Menghubungkan DomPDF ke controller logbook.',
-            'target_date' => '2026-12-18',
-            'status' => 'IN_PROGRESS',
-            'progress_percent' => 60,
+            'note_date' => '2026-12-18',
         ])->assertSessionHasNoErrors();
 
         $milestone = ProjectMilestone::where('project_id', $project->id)
             ->where('title', 'Integrasi Export PDF Bulanan')
             ->firstOrFail();
 
-        // Mentor lain tidak boleh mengubah milestone proyek bimbingan Andi
+        // Mentor lain tidak boleh mengubah catatan diskusi proyek bimbingan Andi
         $this->actingAs($mentorRina)->patch(route('dashboard.projects.milestones.update', [$project, $milestone]), [
-            'status' => 'DONE',
+            'title' => 'Diubah mentor lain',
         ])->assertForbidden();
 
-        // Kaspul menandai milestone selesai
+        // Kaspul memperbarui catatan diskusi
         $this->actingAs($kaspul)->patch(route('dashboard.projects.milestones.update', [$project, $milestone]), [
-            'status' => 'DONE',
-            'note' => 'PDF sudah teruji di semua role.',
+            'title' => 'Integrasi Export PDF Bulanan (Selesai Uji)',
+            'description' => 'PDF sudah teruji di semua role.',
+            'note_date' => '2026-12-19',
         ])->assertSessionHasNoErrors();
 
         $milestone->refresh();
-        $this->assertSame('DONE', $milestone->status);
-        $this->assertSame(100, $milestone->progress_percent);
-        $this->assertNotNull($milestone->completed_at);
+        $this->assertSame('Integrasi Export PDF Bulanan (Selesai Uji)', $milestone->title);
+        $this->assertSame('2026-12-19', $milestone->note_date?->toDateString());
 
-        // Riwayat proyek menyimpan event MILESTONE_ADDED dan MILESTONE_COMPLETED secara immutable
+        // Riwayat proyek menyimpan event NOTE_ADDED dan NOTE_UPDATED secara immutable
         $eventTypes = $project->histories()->pluck('event_type')->all();
-        $this->assertContains('MILESTONE_ADDED', $eventTypes);
-        $this->assertContains('MILESTONE_COMPLETED', $eventTypes);
+        $this->assertContains('NOTE_ADDED', $eventTypes);
+        $this->assertContains('NOTE_UPDATED', $eventTypes);
 
-        // 2. Review proyek mencatat histori revisi & persetujuan tanpa menimpa histori lama
-        $this->actingAs($mentorAndi)->patch(route('dashboard.projects.review', $project), [
-            'status' => 'REVISION',
-            'reviewer_note' => 'Lengkapi dokumentasi API endpoint.',
-        ])->assertSessionHasNoErrors();
-        $this->actingAs($mentorAndi)->patch(route('dashboard.projects.review', $project), [
-            'status' => 'APPROVED',
-            'reviewer_note' => 'Sudah lengkap dan disetujui.',
+        // 2. Pembimbing juga dapat menambah catatan diskusi bimbingan langsung pada proyek
+        $this->actingAs($mentorAndi)->post(route('dashboard.projects.milestones.store', $project), [
+            'title' => 'Arahan dokumentasi endpoint API',
+            'description' => 'Lengkapi dokumentasi API endpoint sebelum presentasi.',
+            'note_date' => '2026-12-20',
         ])->assertSessionHasNoErrors();
 
         $notes = $project->histories()->pluck('note')->filter()->values()->all();
-        $this->assertContains('Lengkapi dokumentasi API endpoint.', $notes);
-        $this->assertContains('Sudah lengkap dan disetujui.', $notes);
+        $this->assertContains('Lengkapi dokumentasi API endpoint sebelum presentasi.', $notes);
 
         // 3. Halaman Pusat Aktivitas & Tindak Lanjut (tab=activities) ter-render untuk semua peran dan ter-scope ketat
         foreach ([$admin, $mentorAndi, $kaspul] as $actor) {
@@ -358,6 +352,6 @@ class PrismaNewFeaturesTest extends TestCase
             ->assertDontSee('Integrasi Export PDF Bulanan');
 
         // ActivityLog benar-benar tercatat di database
-        $this->assertTrue(ActivityLog::where('category', 'MILESTONE')->where('action', 'milestone_completed')->exists());
+        $this->assertTrue(ActivityLog::where('category', 'PROJECT')->where('action', 'project_note_updated')->exists());
     }
 }
