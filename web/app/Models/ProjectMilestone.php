@@ -78,20 +78,4 @@ class ProjectMilestone extends Model
 
         return $this->created_by !== null && (int) $this->created_by === (int) $viewer->id;
     }
-
-    public function toPayload(): array
-    {
-        return [
-            'id' => $this->id,
-            'project_id' => $this->project_id,
-            'title' => $this->title,
-            'description' => $this->description,
-            'note_date' => $this->effective_date?->toDateString(),
-            'note_date_label' => $this->effective_date?->locale('id')->translatedFormat('d M Y'),
-            'author_name' => $this->creator?->name ?? 'Peserta',
-            'author_role' => $this->author_role_label,
-            'update_url' => route('dashboard.projects.milestones.update', [$this->project_id, $this->id]),
-            'delete_url' => route('dashboard.projects.milestones.destroy', [$this->project_id, $this->id]),
-        ];
-    }
 }

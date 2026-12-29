@@ -4,7 +4,7 @@
   $canManageMentors = $user->isOperationalManager();
   $mentorView = $mentorView ?? 'directory';
   $mentorFilters = $mentorFilters ?? ['division' => '', 'load' => 'all'];
-  $hasMentorFilter = ($mentorFilters['division'] ?? '') !== '' || ($mentorFilters['load'] ?? 'all') !== 'all';
+  $hasMentorFilter = ($mentorFilters['division'] ?? '') !== '';
   $directoryMentors = $filteredMentors ?? $mentors;
   $unassignedActiveCount = (int) ($unassignedActiveCount ?? 0);
 @endphp
@@ -26,11 +26,13 @@
       <nav aria-label="Halaman Data Mentor" class="db-seg-nav">
         <a
           href="{{ route('dashboard', ['tab' => 'mentors', 'view' => 'directory']) }}"
+          data-pjax-full
           class="{{ $mentorView === 'directory' ? 'is-active' : '' }}"
           @if ($mentorView === 'directory') aria-current="page" @endif
         >Daftar Mentor</a>
         <a
           href="{{ route('dashboard', ['tab' => 'mentors', 'view' => 'grouping']) }}"
+          data-pjax-full
           class="{{ $mentorView === 'grouping' ? 'is-active' : '' }}"
           @if ($mentorView === 'grouping') aria-current="page" @endif
         >
@@ -52,61 +54,71 @@
     </div>
   </div>
 
-  <div data-prisma-swap="body" style="display:grid;gap:16px;">
-    @if ($mentorView === 'grouping')
+  @if ($mentorView === 'grouping')
+    <div data-prisma-swap="body" style="display:grid;gap:16px;">
       @include('dashboard.partials.tab-mentors-kanban')
-    @else
-      <!-- Single-Row Filter, Search & View Mode Toolbar (selaras dengan Data Peserta) -->
-      <div class="db-toolbar">
-        <div class="db-toolbar__group">
-          <nav aria-label="Filter beban bimbingan" class="db-seg-nav">
-            @foreach (['all' => 'Semua', 'active' => 'Membimbing', 'empty' => 'Tersedia'] as $loadKey => $loadLabel)
-              <a
-                href="{{ route('dashboard', array_filter(['tab' => 'mentors', 'view' => 'directory', 'filter_load' => $loadKey === 'all' ? null : $loadKey, 'filter_division' => $mentorFilters['division'] ?: null])) }}"
-                class="{{ ($mentorFilters['load'] ?? 'all') === $loadKey ? 'is-active' : '' }}"
-                @if (($mentorFilters['load'] ?? 'all') === $loadKey) aria-current="page" @endif
-              >{{ $loadLabel }}</a>
+    </div>
+  @else
+    <!-- Single-Row Filter, Search & View Mode Toolbar (stasioner di luar swap, selaras dengan Data Peserta & Proyek Akhir) -->
+    <div class="db-toolbar">
+      <div class="db-toolbar__group">
+        <nav aria-label="Filter beban bimbingan" class="db-seg-nav">
+          @foreach (['all' => 'Semua', 'active' => 'Membimbing', 'empty' => 'Tersedia'] as $loadKey => $loadLabel)
+            <a
+              href="{{ route('dashboard', array_filter(['tab' => 'mentors', 'view' => 'directory', 'filter_load' => $loadKey === 'all' ? null : $loadKey, 'filter_division' => $mentorFilters['division'] ?: null])) }}"
+              class="{{ ($mentorFilters['load'] ?? 'all') === $loadKey ? 'is-active' : '' }}"
+              @if (($mentorFilters['load'] ?? 'all') === $loadKey) aria-current="page" @endif
+            >{{ $loadLabel }}</a>
+          @endforeach
+        </nav>
+
+        <form action="{{ route('dashboard') }}" method="GET" style="display:contents;">
+          <input type="hidden" name="tab" value="mentors">
+          <input type="hidden" name="view" value="directory">
+          <input type="hidden" name="filter_load" value="{{ ($mentorFilters['load'] ?? 'all') !== 'all' ? $mentorFilters['load'] : '' }}">
+
+          <select name="filter_division" class="db-select" style="width:auto;max-width:220px;height:34px;" onchange="this.form.requestSubmit()" aria-label="Filter divisi pembimbing">
+            <option value="">Semua Divisi</option>
+            @foreach (($activeDivisions ?? collect()) as $div)
+              <option value="{{ $div->id }}" @selected((string) ($mentorFilters['division'] ?? '') === (string) $div->id)>{{ $div->name }}</option>
             @endforeach
-          </nav>
+          </select>
+        </form>
 
-          <form action="{{ route('dashboard') }}" method="GET" style="display:contents;">
-            <input type="hidden" name="tab" value="mentors">
-            <input type="hidden" name="view" value="directory">
-            @if (($mentorFilters['load'] ?? 'all') !== 'all')
-              <input type="hidden" name="filter_load" value="{{ $mentorFilters['load'] }}">
-            @endif
-
-            <select name="filter_division" class="db-select" style="width:auto;max-width:220px;height:34px;" onchange="this.form.requestSubmit()" aria-label="Filter divisi pembimbing">
-              <option value="">Semua Divisi</option>
-              @foreach (($activeDivisions ?? collect()) as $div)
-                <option value="{{ $div->id }}" @selected((string) ($mentorFilters['division'] ?? '') === (string) $div->id)>{{ $div->name }}</option>
-              @endforeach
-            </select>
-          </form>
-
+        <span data-prisma-swap="toolbar-extra" style="display:contents;">
           @if ($hasMentorFilter)
-            <a href="{{ route('dashboard', ['tab' => 'mentors', 'view' => 'directory']) }}" class="db-btn db-btn--ghost db-btn--sm">Reset</a>
+            <a
+              href="{{ route('dashboard', array_filter(['tab' => 'mentors', 'view' => 'directory', 'filter_load' => ($mentorFilters['load'] ?? 'all') !== 'all' ? $mentorFilters['load'] : null])) }}"
+              class="db-btn db-btn--ghost db-btn--sm"
+              title="Hapus filter divisi"
+            >
+              <x-ui.icon name="rotate-ccw" size="13" />
+              <span>Reset</span>
+            </a>
           @endif
-        </div>
+        </span>
+      </div>
 
-        <div class="db-toolbar__group">
-          <label class="db-local-search" aria-label="Saring pembimbing">
-            <x-ui.icon name="search" size="16" />
-            <input id="mentorLocalSearch" type="search" data-tab-search="mentors" placeholder="Cari nama, divisi, NIP..." autocomplete="off">
-          </label>
+      <div class="db-toolbar__group">
+        <label class="db-local-search" aria-label="Saring pembimbing">
+          <x-ui.icon name="search" size="16" />
+          <input id="mentorLocalSearch" type="search" data-tab-search="mentors" placeholder="Cari nama, divisi, NIP..." autocomplete="off">
+        </label>
 
-          <div class="db-view-toggle" role="group" aria-label="Mode tampilan data mentor" id="mentorViewToggle">
-            <button type="button" data-view="list" onclick="setMentorView('list')" title="Tampilan Tabel">
-              <x-ui.icon name="list" size="16" />
-              <span>List</span>
-            </button>
-            <button type="button" data-view="grid" onclick="setMentorView('grid')" title="Tampilan Grid Kartu">
-              <x-ui.icon name="layout-grid" size="16" />
-              <span>Grid</span>
-            </button>
-          </div>
+        <div class="db-view-toggle" role="group" aria-label="Mode tampilan data mentor" id="mentorViewToggle">
+          <button type="button" data-view="list" onclick="setMentorView('list')" title="Tampilan Tabel">
+            <x-ui.icon name="list" size="16" />
+            <span>List</span>
+          </button>
+          <button type="button" data-view="grid" onclick="setMentorView('grid')" title="Tampilan Grid Kartu">
+            <x-ui.icon name="layout-grid" size="16" />
+            <span>Grid</span>
+          </button>
         </div>
       </div>
+    </div>
+
+    <div data-prisma-swap="body" style="display:grid;gap:16px;">
 
       <!-- LIST TABLE VIEW (1 kolom = 1 informasi, selaras dengan Data Peserta) -->
       <div id="mentorsListView" class="db-card">
@@ -283,6 +295,6 @@
           setMentorView(activeView);
         })();
       </script>
-    @endif
-  </div>
+    </div>
+  @endif
 </div>

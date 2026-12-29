@@ -44,25 +44,33 @@ class ProjectController extends Controller
 
         $links = $data['resolved_links'];
 
-        $project = DB::transaction(function () use ($leadIntern, $data, $links, $docPath, $docName, $memberRows): InternProject {
-            $project = InternProject::create([
-                'intern_id' => $leadIntern->id,
-                'title' => trim($data['title']),
-                'category' => $data['category'] ?? 'LAINNYA',
-                'description' => trim($data['description']),
-                'tech_stack' => self::parseTechStack($data['tech_stack_raw'] ?? null),
-                'links' => $links,
-                'repo_url' => $links[0]['url'] ?? null,
-                'demo_url' => $links[1]['url'] ?? null,
-                'document_path' => $docPath,
-                'document_name' => $docName,
-                'status' => 'PUBLISHED',
-            ]);
+        try {
+            $project = DB::transaction(function () use ($leadIntern, $data, $links, $docPath, $docName, $memberRows): InternProject {
+                $project = InternProject::create([
+                    'intern_id' => $leadIntern->id,
+                    'title' => trim($data['title']),
+                    'category' => $data['category'] ?? 'LAINNYA',
+                    'description' => trim($data['description']),
+                    'tech_stack' => self::parseTechStack($data['tech_stack_raw'] ?? null),
+                    'links' => $links,
+                    'repo_url' => $links[0]['url'] ?? null,
+                    'demo_url' => $links[1]['url'] ?? null,
+                    'document_path' => $docPath,
+                    'document_name' => $docName,
+                    'status' => 'PUBLISHED',
+                ]);
 
-            $this->syncMembers($project, $memberRows);
+                $this->syncMembers($project, $memberRows);
 
-            return $project;
-        });
+                return $project;
+            });
+        } catch (\Throwable $e) {
+            if ($docPath && Storage::disk('local')->exists($docPath)) {
+                Storage::disk('local')->delete($docPath);
+            }
+
+            throw $e;
+        }
 
         $teamSuffix = count($memberRows) > 1 ? ' · Tim '.count($memberRows).' orang' : '';
         $project->recordHistory(
@@ -118,6 +126,7 @@ class ProjectController extends Controller
         }
 
         $oldPath = $project->document_path;
+        $newDocPath = null;
         $shouldDeleteOld = false;
 
         if ($request->boolean('remove_document') && $oldPath) {
@@ -128,22 +137,32 @@ class ProjectController extends Controller
 
         if ($request->hasFile('document_file')) {
             $file = $request->file('document_file');
-            $updates['document_path'] = $file->store('private/pdfs', 'local');
+            $newDocPath = $file->store('private/pdfs', 'local');
+            $updates['document_path'] = $newDocPath;
             $updates['document_name'] = self::cleanDocumentName($file->getClientOriginalName());
             $shouldDeleteOld = (bool) $oldPath;
         }
 
-        DB::transaction(function () use ($project, $updates, $memberRows): void {
-            $project->update($updates);
-            if ($memberRows !== null) {
-                $this->syncMembers($project, $memberRows);
+        try {
+            DB::transaction(function () use ($project, $updates, $memberRows): void {
+                $project->update($updates);
+                if ($memberRows !== null) {
+                    $this->syncMembers($project, $memberRows);
+                }
+            });
+        } catch (\Throwable $e) {
+            if ($newDocPath && Storage::disk('local')->exists($newDocPath)) {
+                Storage::disk('local')->delete($newDocPath);
             }
-        });
+
+            throw $e;
+        }
 
         if ($shouldDeleteOld && $oldPath) {
             self::deleteFileIfUnused($oldPath, $project->id);
         }
 
+        $leadMentorId = InternProfile::whereKey($project->intern_id)->value('mentor_id');
         $project->recordHistory('UPDATED', 'Detail proyek diperbarui oleh '.$user->name);
 
         ActivityLogger::record(
@@ -151,7 +170,7 @@ class ProjectController extends Controller
             action: 'project_updated',
             title: 'Proyek "'.$project->title.'" diperbarui oleh '.$user->name,
             internId: $project->intern_id,
-            mentorId: $project->intern?->mentor_id,
+            mentorId: $leadMentorId ? (int) $leadMentorId : null,
             targetTab: 'projects',
             targetUrl: route('dashboard.projects.show', $project),
         );

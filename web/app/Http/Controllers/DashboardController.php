@@ -376,7 +376,7 @@ class DashboardController extends Controller
 
         // Proyek Akhir (Portofolio Individu & Tim + Kategori + Catatan Diskusi)
         $projects = collect();
-        $projectStats = ['total' => 0, 'team' => 0, 'solo' => 0, 'contributors' => 0, 'notes' => 0];
+        $projectStats = ['total' => 0];
         $projectCategoryCounts = collect();
         $projectFilters = ['category' => '', 'team' => '', 'division' => ''];
         if ($showProjects && $activeTab === 'projects') {
@@ -384,35 +384,13 @@ class DashboardController extends Controller
                 ->when($user->isIntern(), fn ($q) => $q->forIntern((int) ($user->internProfile?->id ?? 0)))
                 ->when($scopeToOwnMentor, fn ($q) => $q->forMentor((int) ($mentorId ?? 0)));
 
-            $baseIds = (clone $projectsBase)->pluck('id');
             $projectCategoryCounts = (clone $projectsBase)
                 ->selectRaw('category, COUNT(*) as c')
                 ->groupBy('category')
                 ->pluck('c', 'category');
 
-            $memberCountsByProject = $baseIds->isNotEmpty()
-                ? DB::table('intern_project_members')
-                    ->whereIn('project_id', $baseIds)
-                    ->selectRaw('project_id, COUNT(*) as c')
-                    ->groupBy('project_id')
-                    ->pluck('c', 'project_id')
-                : collect();
-
-            $teamCount = $baseIds->filter(fn ($pid) => (int) ($memberCountsByProject[$pid] ?? 1) > 1)->count();
-            $totalBase = $baseIds->count();
-            $contributorsCount = $baseIds->isNotEmpty()
-                ? (int) DB::table('intern_project_members')->whereIn('project_id', $baseIds)->distinct()->count('intern_id')
-                : 0;
-            $notesCount = $baseIds->isNotEmpty()
-                ? (int) DB::table('project_milestones')->whereIn('project_id', $baseIds)->count()
-                : 0;
-
             $projectStats = [
-                'total' => $totalBase,
-                'team' => $teamCount,
-                'solo' => max(0, $totalBase - $teamCount),
-                'contributors' => $contributorsCount,
-                'notes' => $notesCount,
+                'total' => (int) $projectCategoryCounts->sum(),
             ];
 
             $filterCategory = in_array($request->query('filter_category'), array_keys(InternProject::CATEGORIES), true)
@@ -443,16 +421,15 @@ class DashboardController extends Controller
                             ->orWhereHas('division', fn (Builder $dv) => $dv->where('name', $filterDivision)));
                 }))
                 ->with([
-                    'intern.user:id,name,photo_path',
+                    'intern.user:id,name',
                     'intern.institution:id,canonical_name',
-                    'intern.mentor.user:id,name',
+                    'intern.mentor:id,division_id,bps_division',
                     'intern.mentor.division:id,name',
-                    'members.user:id,name,photo_path',
+                    'members.user:id,name',
                     'members.institution:id,canonical_name',
-                    'members.mentor.user:id,name',
+                    'members.mentor:id,division_id,bps_division',
                     'members.mentor.division:id,name',
                 ])
-                ->withCount('milestones')
                 ->latest('updated_at');
             $projects = $this->paginateAdaptive($projectsQuery, $request);
         }
@@ -1230,16 +1207,10 @@ class DashboardController extends Controller
         $user = $this->loadCurrentUser();
 
         $project->load([
-            'intern.user',
-            'intern.institution',
-            'intern.major',
-            'intern.mentor.user',
-            'intern.mentor.division',
-            'members.user',
-            'members.institution',
-            'members.major',
-            'members.mentor.user',
-            'members.mentor.division',
+            'intern.user:id,name',
+            'intern.mentor.user:id,name',
+            'members.user:id,name',
+            'members.mentor.user:id,name',
             'milestones.creator:id,name,role',
             'histories.actor:id,name',
         ]);
@@ -1289,13 +1260,10 @@ class DashboardController extends Controller
         $user = $this->loadCurrentUser();
 
         $project->load([
-            'intern.user',
-            'intern.institution',
-            'intern.mentor.user',
-            'intern.mentor.division',
-            'members.user',
-            'members.institution',
-            'members.mentor.division',
+            'intern.user:id,name',
+            'intern.institution:id,canonical_name',
+            'members.user:id,name',
+            'members.institution:id,canonical_name',
         ]);
         abort_unless($project->canBeEditedBy($user), 403, 'Anda hanya dapat mengubah proyek yang Anda ikuti selama masa magang aktif.');
 
@@ -1316,12 +1284,10 @@ class DashboardController extends Controller
     private function loadEligibleTeammates(User $user, ?InternProject $editingProject = null): Collection
     {
         $query = InternProfile::query()
-            ->select(['id', 'user_id', 'institution_id', 'mentor_id', 'status', 'start_date', 'end_date'])
+            ->select(['id', 'user_id', 'institution_id', 'status', 'start_date', 'end_date'])
             ->with([
                 'user:id,name',
                 'institution:id,canonical_name',
-                'mentor:id,division_id,bps_division',
-                'mentor.division:id,name',
             ]);
 
         if ($user->isIntern()) {
@@ -1383,7 +1349,7 @@ class DashboardController extends Controller
             'letterTotalCount' => 0,
             'archiveFilters' => ['type' => '', 'institution' => '', 'year' => '', 'mode' => ''],
             'projects' => collect(),
-            'projectStats' => ['total' => 0, 'team' => 0, 'solo' => 0, 'contributors' => 0, 'notes' => 0],
+            'projectStats' => ['total' => 0],
             'projectCategoryCounts' => collect(),
             'projectFilters' => ['category' => '', 'team' => '', 'division' => ''],
             'logbooks' => collect(),

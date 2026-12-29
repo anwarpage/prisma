@@ -231,10 +231,13 @@ class InternProject extends Model
         $hay = strtolower($host.' '.$label);
 
         return match (true) {
-            str_contains($hay, 'github') || str_contains($hay, 'gitlab') || str_contains($hay, 'bitbucket') || str_contains($hay, 'repo') => 'code',
-            str_contains($hay, 'youtube') || str_contains($hay, 'youtu.be') || str_contains($hay, 'vimeo') || str_contains($hay, 'video') => 'play',
-            str_contains($hay, 'drive.google') || str_contains($hay, 'docs.google') || str_contains($hay, 'guide') || str_contains($hay, 'manual') => 'file-text',
-            default => 'external-link',
+            str_contains($hay, 'github') => 'brand-github',
+            str_contains($hay, 'gitlab') || str_contains($hay, 'bitbucket') || str_contains($hay, 'repo') => 'code',
+            str_contains($hay, 'youtube') || str_contains($hay, 'youtu.be') || str_contains($hay, 'vimeo') || str_contains($hay, 'video') => 'brand-youtube',
+            str_contains($hay, 'figma') => 'brand-figma',
+            str_contains($hay, 'drive.google') || str_contains($hay, 'drive') => 'brand-gdrive',
+            str_contains($hay, 'docs.google') || str_contains($hay, 'notion') || str_contains($hay, 'guide') || str_contains($hay, 'manual') || str_contains($hay, 'dokumentasi') => 'file-text',
+            default => 'globe',
         };
     }
 
@@ -316,9 +319,12 @@ class InternProject extends Model
             && ! $intern->is_locked;
     }
 
-    public function canBeManagedBy(User $viewer): bool
+    public static function initialsOf(?string $name): string
     {
-        return $this->canBeEditedBy($viewer);
+        $parts = preg_split('/\s+/', trim((string) $name)) ?: [];
+        $letters = collect($parts)->filter()->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->take(2)->implode('');
+
+        return $letters !== '' ? $letters : 'P';
     }
 
     /** Anggota tim aktif, Admin, atau Pembimbing yang sedang membimbing salah satu anggota dapat menulis catatan diskusi. */

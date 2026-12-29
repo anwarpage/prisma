@@ -162,7 +162,7 @@
       <span data-prisma-swap="toolbar-reset" style="display:contents;">
         @if ($hasArchiveFilter)
           <a href="{{ route('dashboard', ['tab' => 'archives']) }}" class="db-btn db-btn--ghost db-btn--sm" title="Hapus semua filter aktif">
-            <x-ui.icon name="rotate-ccw" size="14" />
+            <x-ui.icon name="rotate-ccw" size="13" />
             <span>Reset</span>
           </a>
         @endif

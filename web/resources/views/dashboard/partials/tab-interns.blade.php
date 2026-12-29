@@ -68,7 +68,14 @@
 
       <span data-prisma-swap="toolbar-extra" style="display:contents;">
         @if ($hasInternFilter)
-          <a href="{{ route('dashboard', array_filter(['tab' => 'interns', 'filter_group' => $internGroup, 'scope' => ($dualHatScope ?? 'all') === 'mine' ? 'mine' : null])) }}" class="db-btn db-btn--ghost db-btn--sm">Reset</a>
+          <a
+            href="{{ route('dashboard', array_filter(['tab' => 'interns', 'filter_group' => $internGroup, 'scope' => ($dualHatScope ?? 'all') === 'mine' ? 'mine' : null])) }}"
+            class="db-btn db-btn--ghost db-btn--sm"
+            title="Hapus filter institusi dan program"
+          >
+            <x-ui.icon name="rotate-ccw" size="13" />
+            <span>Reset</span>
+          </a>
         @endif
       </span>
     </div>

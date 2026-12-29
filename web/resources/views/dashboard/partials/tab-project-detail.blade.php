@@ -17,13 +17,6 @@
   $returnScope = ($user->isDualHatMentor() && request()->query('scope') === 'mine') ? 'mine' : null;
   $backToProjectsUrl = route('dashboard', array_filter(['tab' => 'projects', 'scope' => $returnScope]));
   $editProjectUrl = route('dashboard.projects.edit', array_filter(['project' => $proj, 'scope' => $returnScope]));
-
-  $initialsOf = static function (?string $name): string {
-      $parts = preg_split('/\s+/', trim((string) $name)) ?: [];
-      $letters = collect($parts)->filter()->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->take(2)->implode('');
-
-      return $letters !== '' ? $letters : 'P';
-  };
 @endphp
 
 <div style="display:grid;gap:20px;">
@@ -381,23 +374,22 @@
               @if ($mPhoto)
                 <img src="{{ $mPhoto }}" alt="{{ $mName }}" class="db-proj-member-row__avatar">
               @else
-                <span class="db-proj-member-row__avatar" aria-hidden="true">{{ $initialsOf($mName) }}</span>
+                <span class="db-proj-member-row__avatar" aria-hidden="true">{{ \App\Models\InternProject::initialsOf($mName) }}</span>
               @endif
 
-              <div class="db-proj-member-row__text">
-                <div class="db-proj-member-row__sentence">
+              <div class="db-proj-member-row__body">
+                <div class="db-proj-member-row__head">
                   @if ($canOpenMember)
                     <a href="{{ route('dashboard.interns.show', $mIntern) }}" class="db-proj-member-row__name">{{ $mName }}</a>
                   @else
                     <span class="db-proj-member-row__name">{{ $mName }}</span>
                   @endif
-                  @if ($entry['role_name'])
-                    <span class="db-proj-member-row__as">sebagai</span>
-                    <span class="db-proj-member-row__role">{{ $entry['role_name'] }}</span>
+                  @if ($isTeam && $entry['is_lead'])
+                    <span class="db-proj-lead-tag is-lead">Koordinator</span>
                   @endif
                 </div>
-                @if ($isTeam && $entry['is_lead'])
-                  <span class="db-proj-lead-tag">Koordinator</span>
+                @if ($entry['role_name'])
+                  <div class="db-proj-member-row__role">{{ $entry['role_name'] }}</div>
                 @endif
               </div>
             </div>

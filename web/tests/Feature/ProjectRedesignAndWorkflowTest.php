@@ -230,12 +230,21 @@ class ProjectRedesignAndWorkflowTest extends TestCase
             ->assertRedirect(route('dashboard.projects.show', $project));
         $this->assertSame('Diskusi format kolom Excel & validasi kode kecamatan', $nadiaNote->fresh()->title);
 
-        // 7. Filter dropdown kategori & filter tim di daftar proyek berfungsi akurat (tanpa badge kategori terpisah, klik satu baris, tanpa hapus dari tabel)
+        // 7. Filter dropdown kategori & filter tim di daftar proyek berfungsi akurat;
+        //    toggle segmen Semua/Tim/Individu TIDAK memunculkan tombol Reset, sedangkan dropdown Kategori/Divisi memunculkan Reset yang mempertahankan filter_team
+        $this->actingAs($admin)
+            ->withHeader('X-Prisma-Partial', '1')
+            ->get('/dashboard?tab=projects&filter_team=team')
+            ->assertOk()
+            ->assertDontSee('Hapus filter kategori dan divisi');
+
         $this->actingAs($admin)
             ->withHeader('X-Prisma-Partial', '1')
             ->get('/dashboard?tab=projects&filter_category=DASHBOARD_BI&filter_team=team')
             ->assertOk()
             ->assertSee('id="projectCategoryFilter"', false)
+            ->assertSee('Hapus filter kategori dan divisi')
+            ->assertSee('filter_team=team', false)
             ->assertDontSee('db-proj-cat-pill', false)
             ->assertSee('class="db-row-link"', false)
             ->assertSee('Automasi Rekap Survei Sosial BPS v2')
@@ -353,19 +362,27 @@ class ProjectRedesignAndWorkflowTest extends TestCase
                 ->assertSee('id="projectDivisionFilter"', false)
                 ->assertSee($teamProject->title);
 
-            // Form Edit Full-Width Section Rail dengan dropdown kategori, format natural "sebagai", dan indikator Koordinator bagi Admin/Super Admin
+            // Form Edit 2-Column Modular Workspace (Spatial Parity dengan Detail Proyek): kategori + ikon preview, tag input, searchable member picker, custom role combobox, drag reorder, format "sebagai", indikator Koordinator, bottom bar statis
             $this->actingAs($manager)
                 ->get(route('dashboard.projects.edit', $teamProject))
                 ->assertOk()
                 ->assertSee('Edit Proyek')
                 ->assertSee('id="projFormCategory"', false)
-                ->assertSee('db-proj-rail-row', false)
+                ->assertSee('db-proj-editor-grid', false)
+                ->assertSee('id="projTechBox"', false)
+                ->assertSee('id="projectBottomActionBar"', false)
+                ->assertSee('data-member-picker', false)
+                ->assertSee('data-role-combo', false)
+                ->assertSee('data-member-drag-handle', false)
                 ->assertSee('sebagai')
                 ->assertSee('Koordinator')
+                ->assertSee('Jadikan Koordinator')
+                ->assertDontSee('projectStickySaveBar', false)
+                ->assertDontSee('db-proj-rail-row', false)
                 ->assertDontSee('db-proj-cat-grid', false)
                 ->assertDontSee('db-proj-studio-grid', false);
 
-            // Detail bersih (partial tab tanpa command palette): format natural "sebagai", tidak ada badge "Tim · 2 orang", tidak ada divisi/universitas, tidak ada box Zona Berbahaya
+            // Detail bersih (partial tab tanpa command palette): nama di atas & peran di baris bawah, tidak ada badge "Tim · 2 orang", tidak ada divisi/universitas, tidak ada box Zona Berbahaya
             $this->actingAs($manager)
                 ->withHeader('X-Prisma-Partial', '1')
                 ->get(route('dashboard.projects.show', $teamProject))
@@ -373,7 +390,10 @@ class ProjectRedesignAndWorkflowTest extends TestCase
                 ->assertSee('Edit Proyek')
                 ->assertSee('id="modalDeleteProject"', false)
                 ->assertSee('Tulis Catatan')
-                ->assertSee('sebagai')
+                ->assertSee('db-proj-member-row__role', false)
+                ->assertSee('Project Lead')
+                ->assertSee('Backend Engineer')
+                ->assertDontSee('db-proj-member-row__as', false)
                 ->assertDontSee('Tim · 2 orang')
                 ->assertDontSee('Universitas Lambung Mangkurat')
                 ->assertDontSee('Statistik Produksi')
@@ -509,5 +529,93 @@ class ProjectRedesignAndWorkflowTest extends TestCase
         $this->actingAs($alumniRizky)->delete(route('dashboard.projects.destroy', $alumniProject), [
             'confirm_title' => $alumniProject->title,
         ])->assertForbidden();
+    }
+
+    public function test_manager_team_reorder_lead_transfer_and_pdf_replace_or_remove_lifecycle(): void
+    {
+        $admin = $this->u('siti.rahmawati@bps.go.id');
+        $superAdmin = $this->u('andi.pratama@bps.go.id');
+        $mentorBudi = $this->u('budi.santoso@bps.go.id');
+        $nadia = $this->u('nadia.putri@mhs.ulm.ac.id');
+        $kaspul = $this->u('kaspul.anwar@mhs.ulm.ac.id');
+
+        $nadia->internProfile->update([
+            'status' => 'ACTIVE',
+            'start_date' => today()->subDays(15),
+            'end_date' => today()->addMonths(2),
+            'mentor_id' => $mentorBudi->mentorProfile->id,
+            'submitted_at' => now(),
+        ]);
+        $kaspul->internProfile->update([
+            'status' => 'ACTIVE',
+            'start_date' => today()->subDays(15),
+            'end_date' => today()->addMonths(2),
+            'mentor_id' => $superAdmin->mentorProfile->id,
+            'submitted_at' => now(),
+        ]);
+
+        Storage::disk('local')->put('private/pdfs/old-guide.pdf', '%PDF-1.4 old');
+        $project = InternProject::create([
+            'intern_id' => $nadia->internProfile->id,
+            'title' => 'Sistem Survei Lintas Tim',
+            'category' => 'APLIKASI_WEB',
+            'description' => 'Versi awal proyek tim.',
+            'links' => [['label' => 'GitHub', 'url' => 'https://github.com/bps-banjar/survei-tim']],
+            'document_path' => 'private/pdfs/old-guide.pdf',
+            'document_name' => 'Panduan-Lama.pdf',
+            'status' => 'PUBLISHED',
+        ]);
+        $project->members()->sync([
+            $nadia->internProfile->id => ['role_name' => 'Project Lead', 'is_lead' => true, 'sort_order' => 1],
+            $kaspul->internProfile->id => ['role_name' => 'Backend', 'is_lead' => false, 'sort_order' => 2],
+        ]);
+
+        // 1. Admin memindahkan Kaspul ke urutan pertama (Koordinator baru) + mengganti PDF lama
+        $this->actingAs($admin)
+            ->patch(route('dashboard.projects.update', $project), [
+                'title' => 'Sistem Survei Lintas Tim v2',
+                'category' => 'APLIKASI_WEB',
+                'description' => 'Koordinator dipindah ke Kaspul dan PDF diperbarui.',
+                'members' => [
+                    ['intern_id' => $kaspul->internProfile->id, 'role_name' => 'Project Lead'],
+                    ['intern_id' => $nadia->internProfile->id, 'role_name' => 'Frontend'],
+                ],
+                'links' => [['label' => 'GitHub', 'url' => 'https://github.com/bps-banjar/survei-tim']],
+                'document_file' => UploadedFile::fake()->create('Panduan-Baru.pdf', 80, 'application/pdf'),
+            ])
+            ->assertRedirect(route('dashboard.projects.show', $project));
+
+        $project->refresh();
+        $this->assertSame($kaspul->internProfile->id, (int) $project->intern_id);
+        $orderedIds = $project->members()->pluck('intern_profiles.id')->all();
+        $this->assertSame([$kaspul->internProfile->id, $nadia->internProfile->id], $orderedIds);
+        $this->assertSame('Panduan-Baru.pdf', $project->document_name);
+        Storage::disk('local')->assertMissing('private/pdfs/old-guide.pdf');
+        Storage::disk('local')->assertExists($project->document_path);
+
+        // Activity log mencatat mentor milik koordinator baru (Andi), bukan koordinator lama (Budi)
+        $latestLog = \App\Models\ActivityLog::where('action', 'project_updated')->latest('id')->firstOrFail();
+        $this->assertSame($superAdmin->mentorProfile->id, (int) $latestLog->mentor_id);
+
+        // 2. Hapus berkas PDF dengan remove_document=1 membersihkan kolom dan berkas di disk
+        $replacedPath = $project->document_path;
+        $this->actingAs($admin)
+            ->patch(route('dashboard.projects.update', $project), [
+                'title' => 'Sistem Survei Lintas Tim v2',
+                'category' => 'APLIKASI_WEB',
+                'description' => 'PDF dihapus.',
+                'members' => [
+                    ['intern_id' => $kaspul->internProfile->id, 'role_name' => 'Project Lead'],
+                    ['intern_id' => $nadia->internProfile->id, 'role_name' => 'Frontend'],
+                ],
+                'links' => [['label' => 'GitHub', 'url' => 'https://github.com/bps-banjar/survei-tim']],
+                'remove_document' => '1',
+            ])
+            ->assertRedirect(route('dashboard.projects.show', $project));
+
+        $project->refresh();
+        $this->assertNull($project->document_path);
+        $this->assertNull($project->document_name);
+        Storage::disk('local')->assertMissing($replacedPath);
     }
 }

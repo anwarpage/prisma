@@ -80,6 +80,23 @@ class MentorDirectoryAndKanbanTest extends TestCase
                 ->assertOk()
                 ->assertDontSee('Alumni Uji Kanban');
 
+            // Toggle segmen Semua/Membimbing/Tersedia tidak memunculkan tombol Reset; filter divisi memunculkan Reset sambil mempertahankan filter_load
+            $this->actingAs($actor)
+                ->withHeader('X-Prisma-Partial', '1')
+                ->get('/dashboard?tab=mentors&view=directory&filter_load=active')
+                ->assertOk()
+                ->assertDontSee('Hapus filter divisi');
+
+            $firstDivId = Division::query()->value('id');
+            if ($firstDivId) {
+                $this->actingAs($actor)
+                    ->withHeader('X-Prisma-Partial', '1')
+                    ->get('/dashboard?tab=mentors&view=directory&filter_load=active&filter_division=' . $firstDivId)
+                    ->assertOk()
+                    ->assertSee('Hapus filter divisi')
+                    ->assertSee('filter_load=active', false);
+            }
+
             $kanbanRes = $this->actingAs($actor)->get('/dashboard?tab=mentors&view=grouping')->assertOk();
             $this->assertSame('grouping', $kanbanRes->viewData('mentorView'));
             $kanbanRes->assertSee('Belum Ada Pembimbing')

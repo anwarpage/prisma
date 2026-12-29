@@ -15,7 +15,8 @@
       ->values();
 
   $projectFilters = $projectFilters ?? ['category' => '', 'team' => '', 'division' => ''];
-  $hasActiveFilter = $projectFilters['category'] !== '' || $projectFilters['team'] !== '' || $projectFilters['division'] !== '';
+  $hasSecondaryFilter = $projectFilters['category'] !== '' || $projectFilters['division'] !== '';
+  $hasAnyFilter = $hasSecondaryFilter || $projectFilters['team'] !== '';
   $scopeParam = ($dualHatScope ?? 'all') === 'mine' ? 'mine' : '';
 
   $projectFilterParams = fn (array $overrides = []) => array_filter(array_merge([
@@ -138,8 +139,15 @@
       @endif
 
       <span data-prisma-swap="toolbar-extra" style="display:contents;">
-        @if ($hasActiveFilter)
-          <a href="{{ route('dashboard', array_filter(['tab' => 'projects', 'scope' => $scopeParam])) }}" class="db-btn db-btn--ghost db-btn--sm">Reset</a>
+        @if ($hasSecondaryFilter)
+          <a
+            href="{{ route('dashboard', $projectFilterParams(['filter_category' => '', 'filter_division' => ''])) }}"
+            class="db-btn db-btn--ghost db-btn--sm"
+            title="Hapus filter kategori dan divisi"
+          >
+            <x-ui.icon name="rotate-ccw" size="13" />
+            <span>Reset</span>
+          </a>
         @endif
       </span>
     </div>
@@ -164,21 +172,29 @@
   </div>
 
   <div data-prisma-swap="body" style="display:grid;gap:16px;">
-    <!-- LIST TABLE VIEW (1 kolom = 1 informasi, seluruh baris bisa diklik seperti Data Peserta & Mentor) -->
-    <div id="projectsListView" class="db-card">
-      @if ($projectRows->isEmpty())
+    @if ($projectRows->isEmpty())
+      <div id="projectsListView" hidden></div>
+      <div id="projectsGridView" hidden></div>
+      <div class="db-card">
         <div class="db-empty">
-          <strong>{{ $hasActiveFilter ? 'Tidak ada proyek yang sesuai filter' : 'Belum ada proyek' }}</strong>
+          <strong>{{ $hasAnyFilter ? 'Tidak ada proyek yang sesuai filter' : 'Belum ada proyek' }}</strong>
           <span>
-            @if ($hasActiveFilter)
-              Ubah atau reset filter kategori, format pengerjaan, atau divisi untuk melihat proyek lain.
+            @if ($hasAnyFilter)
+              Ubah atau tampilkan ulang semua proyek untuk melihat kategori, format pengerjaan, atau divisi lain.
             @elseif ($canAddProject)
               Dokumentasikan proyek akhir atau proyek sukarela Anda — baik dikerjakan sendiri maupun bersama tim.
             @else
               Belum ada proyek yang didokumentasikan oleh peserta magang.
             @endif
           </span>
-          @if (! $hasActiveFilter && $canAddProject)
+          @if ($hasAnyFilter)
+            <div style="margin-top:6px;">
+              <a href="{{ route('dashboard', array_filter(['tab' => 'projects', 'scope' => $scopeParam])) }}" class="db-btn db-btn--sm">
+                <x-ui.icon name="rotate-ccw" size="13" />
+                <span>Tampilkan Semua Proyek</span>
+              </a>
+            </div>
+          @elseif ($canAddProject)
             <div style="margin-top:6px;">
               <a href="{{ route('dashboard.projects.create', array_filter(['scope' => $scopeParam ?: null])) }}" class="db-btn db-btn--primary db-btn--sm">
                 <x-ui.icon name="plus" size="14" />
@@ -187,7 +203,10 @@
             </div>
           @endif
         </div>
-      @else
+      </div>
+    @else
+      <!-- LIST TABLE VIEW (1 kolom = 1 informasi, seluruh baris bisa diklik seperti Data Peserta & Mentor) -->
+      <div id="projectsListView" class="db-card">
         <div class="db-table-wrap">
           <table class="db-table db-table--fixed">
             <colgroup>
@@ -243,35 +262,10 @@
         @if ($projects instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator && $projects->total() > 0)
           @include('dashboard.partials.pager', ['paginator' => $projects])
         @endif
-      @endif
-    </div>
+      </div>
 
-    <!-- CLEAN GRID CARD VIEW (4 slot terfokus, 1 informasi per slot, seluruh kartu bisa diklik) -->
-    <div id="projectsGridView" style="display:none;gap:16px;">
-      @if ($projectRows->isEmpty())
-        <div class="db-card">
-          <div class="db-empty">
-            <strong>{{ $hasActiveFilter ? 'Tidak ada proyek yang sesuai filter' : 'Belum ada proyek' }}</strong>
-            <span>
-              @if ($hasActiveFilter)
-                Ubah atau reset filter kategori, format pengerjaan, atau divisi untuk melihat proyek lain.
-              @elseif ($canAddProject)
-                Dokumentasikan proyek akhir atau proyek sukarela Anda — baik dikerjakan sendiri maupun bersama tim.
-              @else
-                Belum ada proyek yang didokumentasikan oleh peserta magang.
-              @endif
-            </span>
-            @if (! $hasActiveFilter && $canAddProject)
-              <div style="margin-top:6px;">
-                <a href="{{ route('dashboard.projects.create', array_filter(['scope' => $scopeParam ?: null])) }}" class="db-btn db-btn--primary db-btn--sm">
-                  <x-ui.icon name="plus" size="14" />
-                  <span>Tambah Proyek Pertama</span>
-                </a>
-              </div>
-            @endif
-          </div>
-        </div>
-      @else
+      <!-- CLEAN GRID CARD VIEW (4 slot terfokus, 1 informasi per slot, seluruh kartu bisa diklik) -->
+      <div id="projectsGridView" style="display:none;gap:16px;">
         <div class="db-proj-grid">
           @foreach ($projectRows as $row)
             @php $proj = $row['proj']; @endphp
@@ -303,12 +297,12 @@
             @include('dashboard.partials.pager', ['paginator' => $projects])
           </div>
         @endif
-      @endif
-    </div>
+      </div>
 
-    <div id="projectsFilterEmpty" class="db-card" style="display:none;">
-      <div class="db-empty">Tidak ada proyek yang cocok dengan kata kunci pencarian di halaman ini.</div>
-    </div>
+      <div id="projectsFilterEmpty" class="db-card" style="display:none;">
+        <div class="db-empty">Tidak ada proyek yang cocok dengan kata kunci pencarian di halaman ini.</div>
+      </div>
+    @endif
   </div>
 </div>
 
@@ -322,8 +316,8 @@
       localStorage.setItem(VIEW_KEY, activeView);
       const list = document.getElementById('projectsListView');
       const grid = document.getElementById('projectsGridView');
-      if (list) list.style.display = activeView === 'list' ? '' : 'none';
-      if (grid) grid.style.display = activeView === 'grid' ? 'grid' : 'none';
+      if (list && !list.hidden) list.style.display = activeView === 'list' ? '' : 'none';
+      if (grid && !grid.hidden) grid.style.display = activeView === 'grid' ? 'grid' : 'none';
       document.querySelectorAll('#projectViewToggle button').forEach(function (btn) {
         const isActive = btn.getAttribute('data-view') === activeView;
         btn.classList.toggle('is-active', isActive);

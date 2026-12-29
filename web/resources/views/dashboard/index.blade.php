@@ -1364,6 +1364,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
   }
 
   function resetTabLifecycle() {
+    window.__prismaBeforeNavigate = null;
     if (window.__prismaTabAbort) {
       try { window.__prismaTabAbort.abort(); } catch (_) {}
     }
@@ -1502,6 +1503,13 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
 
     if (urlKey === normalizeDashboardUrl(window.location.href) && !opts.skipPushState && !opts.bypassCache) {
       return;
+    }
+
+    if (!opts.bypassDirtyGuard && typeof window.__prismaBeforeNavigate === 'function') {
+      const canLeave = window.__prismaBeforeNavigate(urlKey, opts);
+      if (canLeave === false) {
+        return;
+      }
     }
 
     clearTimeout(skeletonTimer);
@@ -1783,7 +1791,10 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     if (!isSameOriginDashboardUrl(link.href)) return;
 
     e.preventDefault();
-    navigateDashboard(link.href, { sourceLink: link });
+    navigateDashboard(link.href, {
+      sourceLink: link,
+      forceFullSwap: link.hasAttribute('data-pjax-full'),
+    });
   });
 
   // Back / Forward browser navigation
