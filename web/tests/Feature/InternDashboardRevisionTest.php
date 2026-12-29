@@ -62,7 +62,7 @@ class InternDashboardRevisionTest extends TestCase
             ->assertSee('Berkas Curriculum Vitae (CV)')
             ->assertSee('name="cv_file"', false)
             ->assertSee('Penempatan &amp; Arsip Surat', false)
-            ->assertSee('Email &amp; Kata Sandi', false);
+            ->assertSee('Keamanan &amp; Kredensial Akun', false);
 
         // 2. Peserta dapat mengunggah dan mengganti CV PDF langsung dari Akun Saya; file lama terhapus
         $this->actingAs($kaspul)

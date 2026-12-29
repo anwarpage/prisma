@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AcademicMasterController;
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\ActivityController;
 use App\Http\Controllers\ArchiveController;
@@ -11,6 +12,7 @@ use App\Http\Controllers\InternController;
 use App\Http\Controllers\LogbookController;
 use App\Http\Controllers\MentorController;
 use App\Http\Controllers\ProjectController;
+use App\Http\Controllers\SecurityController;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'marketing.home')->name('landing');
@@ -21,6 +23,8 @@ Route::redirect('/docs', '/panduan', 301);
 
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:30,1')->name('login.submit');
+Route::get('/login/two-factor', [AuthController::class, 'showTwoFactorChallenge'])->name('two-factor.login');
+Route::post('/login/two-factor', [AuthController::class, 'verifyTwoFactorChallenge'])->middleware('throttle:20,1')->name('two-factor.verify');
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 Route::middleware(['auth', 'active', 'workflow'])->group(function () {
@@ -83,9 +87,33 @@ Route::middleware(['auth', 'active', 'workflow'])->group(function () {
     Route::post('/dashboard/profile', [AccountController::class, 'updateProfile'])->name('dashboard.profile.update');
     Route::post('/dashboard/profile/credentials', [AccountController::class, 'updateCredentials'])->name('dashboard.credentials.update');
     Route::post('/dashboard/settings', [AccountController::class, 'updateSettings'])->name('dashboard.settings.update');
+
+    // Keamanan Akun (Ubah Sandi Kuat, Ganti Email via OTP, Google Authenticator 2FA)
+    Route::post('/dashboard/settings/security/password', [SecurityController::class, 'updatePassword'])->name('dashboard.settings.security.password');
+    Route::post('/dashboard/settings/security/email/request', [SecurityController::class, 'requestEmailChange'])->middleware('throttle:10,1')->name('dashboard.settings.security.email.request');
+    Route::post('/dashboard/settings/security/email/verify', [SecurityController::class, 'verifyEmailChange'])->middleware('throttle:15,1')->name('dashboard.settings.security.email.verify');
+    Route::delete('/dashboard/settings/security/email/cancel', [SecurityController::class, 'cancelEmailChange'])->name('dashboard.settings.security.email.cancel');
+    Route::post('/dashboard/settings/security/2fa/setup', [SecurityController::class, 'startTwoFactorSetup'])->name('dashboard.settings.security.2fa.setup');
+    Route::delete('/dashboard/settings/security/2fa/setup', [SecurityController::class, 'cancelTwoFactorSetup'])->name('dashboard.settings.security.2fa.cancel');
+    Route::post('/dashboard/settings/security/2fa/confirm', [SecurityController::class, 'confirmTwoFactor'])->middleware('throttle:15,1')->name('dashboard.settings.security.2fa.confirm');
+    Route::post('/dashboard/settings/security/2fa/recovery-codes', [SecurityController::class, 'regenerateRecoveryCodes'])->name('dashboard.settings.security.2fa.recovery');
+    Route::delete('/dashboard/settings/security/2fa', [SecurityController::class, 'disableTwoFactor'])->name('dashboard.settings.security.2fa.disable');
+
     Route::post('/dashboard/settings/sessions/revoke-others', [AccountController::class, 'revokeOtherSessionsAction'])->name('dashboard.settings.sessions.revoke-others');
     Route::delete('/dashboard/settings/sessions/{sessionId}', [AccountController::class, 'revokeSingleSession'])->name('dashboard.settings.sessions.destroy');
     Route::patch('/dashboard/office-quota', [AccountController::class, 'updateOfficeQuota'])->name('dashboard.office-quota.update');
+    Route::patch('/dashboard/settings/policies', [AccountController::class, 'updateOfficePolicies'])->name('dashboard.settings.policies.update');
+    Route::patch('/dashboard/settings/pdf-identity', [AccountController::class, 'updatePdfIdentity'])->name('dashboard.settings.pdf-identity.update');
+
+    // Master Data Akademik (Institusi & Program Studi + Merge)
+    Route::post('/dashboard/settings/institutions', [AcademicMasterController::class, 'storeInstitution'])->name('dashboard.settings.institutions.store');
+    Route::patch('/dashboard/settings/institutions/{institution}', [AcademicMasterController::class, 'updateInstitution'])->name('dashboard.settings.institutions.update');
+    Route::post('/dashboard/settings/institutions/{institution}/merge', [AcademicMasterController::class, 'mergeInstitution'])->name('dashboard.settings.institutions.merge');
+    Route::delete('/dashboard/settings/institutions/{institution}', [AcademicMasterController::class, 'destroyInstitution'])->name('dashboard.settings.institutions.destroy');
+    Route::post('/dashboard/settings/majors', [AcademicMasterController::class, 'storeMajor'])->name('dashboard.settings.majors.store');
+    Route::patch('/dashboard/settings/majors/{major}', [AcademicMasterController::class, 'updateMajor'])->name('dashboard.settings.majors.update');
+    Route::post('/dashboard/settings/majors/{major}/merge', [AcademicMasterController::class, 'mergeMajor'])->name('dashboard.settings.majors.merge');
+    Route::delete('/dashboard/settings/majors/{major}', [AcademicMasterController::class, 'destroyMajor'])->name('dashboard.settings.majors.destroy');
     Route::post('/dashboard/accounts', [AccountController::class, 'storeStaffAccount'])->name('dashboard.accounts.store');
     Route::patch('/dashboard/accounts/{account}', [AccountController::class, 'updateAccount'])->name('dashboard.accounts.update');
 });

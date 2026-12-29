@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AppSetting;
 use App\Models\DailyLogbook;
 use App\Models\InternProfile;
 use App\Models\MentorFeedback;
@@ -73,6 +74,7 @@ class DashboardTodoService
 
         $t = today();
         $todayDayNum = (int) floor(gmmktime(0, 0, 0, $t->month, $t->day, $t->year) / 86400);
+        $policies = AppSetting::internshipPolicies();
 
         $due = 0;
         foreach ($internRows as $row) {
@@ -80,7 +82,9 @@ class DashboardTodoService
                 $row->start_date,
                 $row->end_date,
                 $completedMap[(int) $row->id] ?? [],
-                $todayDayNum
+                $todayDayNum,
+                $policies['evaluation_open_days'],
+                $policies['evaluation_min_tail_days']
             );
         }
 
@@ -136,13 +140,14 @@ class DashboardTodoService
             ]);
         }
 
-        $endingSoonRows = $otherActiveRows->filter(fn ($i) => $i->end_date && $today->diffInDays($i->end_date, false) <= 7)->values();
+        $endingSoonDays = AppSetting::endingSoonDays();
+        $endingSoonRows = $otherActiveRows->filter(fn ($i) => $i->end_date && $today->diffInDays($i->end_date, false) <= $endingSoonDays)->values();
         if ($endingSoonRows->isNotEmpty()) {
             $todos->push([
                 'n' => $endingSoonRows->count(),
                 'priority' => 'high',
                 'category' => 'Administrasi',
-                'text' => $endingSoonRows->count().' peserta selesai magang dalam 7 hari: '.($readOnly ? 'pantau penyelesaian magang' : 'siapkan surat keterangan selesai'),
+                'text' => $endingSoonRows->count().' peserta selesai magang dalam '.$endingSoonDays.' hari: '.($readOnly ? 'pantau penyelesaian magang' : 'siapkan surat keterangan selesai'),
                 'subjects' => $subjectPreview($endingSoonRows),
                 'tab' => 'interns',
                 'label' => 'Data Peserta',
@@ -334,7 +339,8 @@ class DashboardTodoService
                 'url' => route('dashboard.interns.show', ['intern' => $i, 'section' => 'projects', 'from_inbox' => 'missing_project']),
             ]);
         }
-        foreach ($current->filter(fn ($i) => $i->end_date && $today->diffInDays($i->end_date, false) <= 7) as $i) {
+        $endingSoonDays = AppSetting::endingSoonDays();
+        foreach ($current->filter(fn ($i) => $i->end_date && $today->diffInDays($i->end_date, false) <= $endingSoonDays) as $i) {
             $todos->push([
                 'priority' => 'high',
                 'category' => 'Evaluasi',

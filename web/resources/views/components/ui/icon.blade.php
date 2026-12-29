@@ -4,21 +4,25 @@
 ])
 
 @php
-  $classes = trim('ic ic-svg ic-' . $size . ' ' . $attributes->get('class', ''));
+  $sizePx = max(8, (int) $size);
+  $classes = trim('ic ic-svg ic-' . $sizePx . ' ' . $attributes->get('class', ''));
+  $existingStyle = trim((string) $attributes->get('style', ''));
+  $inlineStyle = '--ic-s:' . $sizePx . 'px;' . ($existingStyle !== '' ? ' ' . $existingStyle : '');
 @endphp
 
 @if ($name === 'file-pdf-box')
   @php
-    $extraAttrs = $attributes->except('class');
+    $extraAttrs = $attributes->except(['class', 'style']);
     $hasAria = $extraAttrs->has('aria-label') || $extraAttrs->has('aria-hidden');
   @endphp
   <svg
     xmlns="http://www.w3.org/2000/svg"
     viewBox="0 0 24 24"
-    width="{{ $size }}"
-    height="{{ $size }}"
+    width="{{ $sizePx }}"
+    height="{{ $sizePx }}"
     fill="currentColor"
     class="{{ $classes }}"
+    style="{{ $inlineStyle }}"
     @if (! $hasAria) aria-hidden="true" @endif
     {{ $extraAttrs }}
   >
@@ -26,7 +30,10 @@
   </svg>
 @else
   @php
-    $svgAttrs = array_merge(['width' => $size, 'height' => $size], $attributes->except('class')->getAttributes());
+    $svgAttrs = array_merge(
+        ['width' => $sizePx, 'height' => $sizePx, 'style' => $inlineStyle],
+        $attributes->except(['class', 'style'])->getAttributes()
+    );
     if (! array_key_exists('aria-label', $svgAttrs) && ! array_key_exists('aria-hidden', $svgAttrs)) {
         $svgAttrs['aria-hidden'] = 'true';
     }

@@ -152,9 +152,15 @@
   </style>
 </head>
 <body>
+  @php
+    $pdfId = $pdfIdentity ?? \App\Models\AppSetting::pdfIdentity();
+  @endphp
   <div class="header">
-    <div class="header-title">Badan Pusat Statistik Kabupaten Banjar</div>
-    <div class="header-sub">Sistem PRISMA — Rekapitulasi Absensi &amp; Logbook Harian Peserta Magang</div>
+    <div class="header-title">{{ $pdfId['office_name'] }}</div>
+    <div class="header-sub">{{ $pdfId['office_subtitle'] }}</div>
+    @if (! empty($pdfId['office_address']))
+      <div class="header-sub" style="font-size:9px;color:#64748b;">{{ $pdfId['office_address'] }}</div>
+    @endif
   </div>
 
   <div class="doc-title">Laporan Absensi &amp; Logbook Harian Magang</div>
@@ -264,7 +270,7 @@
     <tr>
       <td>
         <div>Mengetahui,</div>
-        <div><strong>Pembimbing BPS Kabupaten Banjar</strong></div>
+        <div><strong>Pembimbing {{ $pdfId['office_name'] }}</strong></div>
         <div class="sign-space"></div>
         <div class="sign-name">{{ $intern->mentor?->user?->name ?? '........................................' }}</div>
         @if ($intern->mentor?->nip)
@@ -272,7 +278,7 @@
         @endif
       </td>
       <td>
-        <div>Martapura, {{ now()->locale('id')->translatedFormat('d F Y') }}</div>
+        <div>{{ $pdfId['pdf_city'] }}, {{ now()->locale('id')->translatedFormat('d F Y') }}</div>
         <div><strong>Peserta Magang</strong></div>
         <div class="sign-space"></div>
         <div class="sign-name">{{ $intern->user?->name ?? '........................................' }}</div>
@@ -284,7 +290,7 @@
   </table>
 
   <div class="footer-note">
-    Dokumen ini dicetak secara otomatis melalui PRISMA BPS Kabupaten Banjar pada {{ $printedAt }} WITA.
+    {{ rtrim($pdfId['pdf_footer_note'], '.') }} pada {{ $printedAt }} WITA.
   </div>
 </body>
 </html>

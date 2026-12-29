@@ -7,9 +7,12 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Http\Request;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class User extends Authenticatable
 {
@@ -72,6 +75,7 @@ class User extends Authenticatable
 
     /** @var array<string, mixed> */
     public const DEFAULT_PREFERENCES = [
+        'font_preset' => 'public-sans',
         'density' => 'comfortable',
         'reduced_motion' => false,
         'default_tab' => 'overview',
@@ -80,6 +84,33 @@ class User extends Authenticatable
         'sidebar_collapsed' => false,
         'activity_default_view' => 'auto',
         'activity_auto_read' => true,
+    ];
+
+    /** @var list<string> */
+    public const FONT_SCALES = ['small', 'normal', 'large', 'xlarge'];
+
+    /** @var array<string, array{label: string, stack: string, desc: string}> */
+    public const FONT_PRESETS = [
+        'public-sans' => [
+            'label' => 'Standar PRISMA',
+            'stack' => 'Public Sans + JetBrains Mono',
+            'desc' => 'Tegas & resmi, selaras identitas BPS',
+        ],
+        'inter' => [
+            'label' => 'Modern SaaS',
+            'stack' => 'Inter + JetBrains Mono',
+            'desc' => 'Tajam untuk tabel padat & layar tajam',
+        ],
+        'jakarta' => [
+            'label' => 'Jakarta Modern',
+            'stack' => 'Plus Jakarta Sans + JetBrains Mono',
+            'desc' => 'Geometris hangat & nyaman dibaca lama',
+        ],
+        'system' => [
+            'label' => 'Native Sistem',
+            'stack' => 'Font OS Perangkat + JetBrains Mono',
+            'desc' => 'Tanpa unduh font, super ringan & instan',
+        ],
     ];
 
     protected $fillable = [
@@ -96,6 +127,14 @@ class User extends Authenticatable
         'theme',
         'font_scale',
         'preferences',
+        'pending_email',
+        'email_otp_hash',
+        'email_otp_expires_at',
+        'email_otp_attempts',
+        'email_otp_sent_at',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
+        'two_factor_confirmed_at',
         'last_login_at',
         'deactivated_at',
         'deactivated_by',
@@ -105,6 +144,9 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'email_otp_hash',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
     ];
 
     protected function casts(): array
@@ -116,10 +158,54 @@ class User extends Authenticatable
             'is_mentor_active' => 'boolean',
             'must_change_password' => 'boolean',
             'activities_read_before' => 'datetime',
+            'email_otp_expires_at' => 'datetime',
+            'email_otp_attempts' => 'integer',
+            'email_otp_sent_at' => 'datetime',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery_codes' => 'encrypted:array',
+            'two_factor_confirmed_at' => 'datetime',
             'last_login_at' => 'datetime',
             'deactivated_at' => 'datetime',
             'preferences' => 'array',
         ];
+    }
+
+    public function hasTwoFactorEnabled(): bool
+    {
+        return filled($this->two_factor_secret) && $this->two_factor_confirmed_at !== null;
+    }
+
+    public function hasPendingTwoFactorSetup(): bool
+    {
+        return filled($this->two_factor_secret) && $this->two_factor_confirmed_at === null;
+    }
+
+    /**
+     * Akhiri sesi perangkat lain (atau seluruh sesi jika $exceptSessionId null) dan opsional putar remember_token.
+     */
+    public function revokeSessions(?string $exceptSessionId = null, bool $rotateRememberToken = false, ?Request $request = null): int
+    {
+        $revoked = 0;
+
+        if (config('session.driver') === 'database') {
+            $revoked = DB::table('sessions')
+                ->where('user_id', $this->id)
+                ->when($exceptSessionId !== null, fn ($q) => $q->where('id', '!=', $exceptSessionId))
+                ->delete();
+        }
+
+        if ($rotateRememberToken) {
+            $guard = Auth::guard('web');
+            $hadRecaller = $request !== null && $request->cookies->has($guard->getRecallerName());
+            if ($hadRecaller) {
+                $guard->login($this, true);
+            } else {
+                $this->setRememberToken(Str::random(60));
+                $this->saveQuietly();
+            }
+        }
+
+        return $revoked;
     }
 
     /**

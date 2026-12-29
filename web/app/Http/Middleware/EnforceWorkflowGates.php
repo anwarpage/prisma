@@ -25,7 +25,7 @@ class EnforceWorkflowGates
 
         if ($user->isLockedIntern()) {
             // Izinkan alumni mengganti sandi default jika direset admin, serta menandai status baca notifikasi Inbox pribadinya
-            $allowedReset = $user->must_change_password && $route === 'dashboard.credentials.update';
+            $allowedReset = $user->must_change_password && in_array($route, ['dashboard.credentials.update', 'dashboard.settings.security.password'], true);
             $allowedReadState = in_array($route, ['dashboard.activities.read', 'dashboard.activities.mark-all-read'], true);
             if (! $request->isMethod('GET') && ! $request->isMethod('HEAD') && ! $allowedReset && ! $allowedReadState) {
                 abort(403, 'Masa magang Anda telah selesai. Akun Anda dalam mode baca (arsip) dan tidak dapat melakukan perubahan.');
@@ -35,9 +35,9 @@ class EnforceWorkflowGates
         }
 
         if ($user->must_change_password) {
-            if (! in_array($route, ['dashboard', 'dashboard.credentials.update', 'dashboard.photos.show'], true)) {
+            if (! in_array($route, ['dashboard', 'dashboard.credentials.update', 'dashboard.settings.security.password', 'dashboard.photos.show'], true)) {
                 if ($request->isMethod('GET')) {
-                    return redirect()->route('dashboard', ['tab' => 'profile'])
+                    return redirect()->route('dashboard', ['tab' => 'settings', 'section' => 'security'])
                         ->withErrors(['password' => 'Ganti kata sandi default Anda terlebih dahulu.']);
                 }
                 abort(403, 'Ganti kata sandi default Anda terlebih dahulu.');
@@ -47,7 +47,7 @@ class EnforceWorkflowGates
         }
 
         if ($user->needsOnboarding()) {
-            $allowed = ['dashboard', 'dashboard.onboarding', 'dashboard.mentor.onboarding', 'dashboard.credentials.update', 'dashboard.photos.show'];
+            $allowed = ['dashboard', 'dashboard.onboarding', 'dashboard.mentor.onboarding', 'dashboard.credentials.update', 'dashboard.settings.security.password', 'dashboard.photos.show'];
             if (! in_array($route, $allowed, true)) {
                 if ($request->isMethod('GET')) {
                     return redirect()->route('dashboard', ['tab' => 'overview'])

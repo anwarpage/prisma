@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AppSetting;
 use App\Models\InternProfile;
 use App\Models\MonthlyEvaluation;
 use Carbon\Carbon;
@@ -10,6 +11,7 @@ use Illuminate\Support\Collection;
 class EvaluationScheduleService
 {
     public const OPEN_DAYS_BEFORE_PERIOD_END = 7;
+
     public const MIN_TAIL_DAYS = 14;
 
     /**
@@ -48,6 +50,10 @@ class EvaluationScheduleService
             ? $intern->monthlyEvaluations->keyBy('period_number')
             : $intern->monthlyEvaluations()->with(['scores', 'mentor.user'])->get()->keyBy('period_number');
 
+        $policies = AppSetting::internshipPolicies();
+        $openDaysBeforeEnd = $policies['evaluation_open_days'];
+        $minTailDays = $policies['evaluation_min_tail_days'];
+
         $rawPeriods = [];
         $n = 1;
         $cursor = $start->copy();
@@ -59,10 +65,10 @@ class EvaluationScheduleService
             if ($pEnd->gte($end)) {
                 $pEnd = $end->copy();
             } else {
-                // Cek sisa hari setelah pEnd: jika < MIN_TAIL_DAYS, gabungkan ke periode ini
+                // Cek sisa hari setelah pEnd: jika < minTailDays, gabungkan ke periode ini
                 $tailStart = $pEnd->copy()->addDay();
                 $tailDays = (int) $tailStart->diffInDays($end) + 1;
-                if ($tailDays < self::MIN_TAIL_DAYS) {
+                if ($tailDays < $minTailDays) {
                     $pEnd = $end->copy();
                 }
             }
@@ -81,12 +87,12 @@ class EvaluationScheduleService
             $n++;
         }
 
-        return collect($rawPeriods)->map(function (array $slot) use ($existing, $today): array {
+        return collect($rawPeriods)->map(function (array $slot) use ($existing, $today, $openDaysBeforeEnd): array {
             /** @var ?MonthlyEvaluation $eval */
             $eval = $existing->get($slot['period_number']);
             $pStart = $slot['period_start'];
             $pEnd = $slot['period_end'];
-            $opensAt = $pEnd->copy()->subDays(self::OPEN_DAYS_BEFORE_PERIOD_END);
+            $opensAt = $pEnd->copy()->subDays($openDaysBeforeEnd);
             if ($opensAt->lt($pStart)) {
                 $opensAt = $pStart->copy();
             }
@@ -103,7 +109,7 @@ class EvaluationScheduleService
 
             return [
                 'period_number' => $slot['period_number'],
-                'label' => 'Bulan ' . $slot['period_number'],
+                'label' => 'Bulan '.$slot['period_number'],
                 'period_start' => $pStart,
                 'period_end' => $pEnd,
                 'opens_at' => $opensAt,
@@ -125,9 +131,17 @@ class EvaluationScheduleService
         ?string $endYmd,
         array $completedPeriods = [],
         ?int $todayDayNum = null,
+        ?int $openDaysBeforeEnd = null,
+        ?int $minTailDays = null,
     ): int {
         if (! $startYmd || ! $endYmd) {
             return 0;
+        }
+
+        if ($openDaysBeforeEnd === null || $minTailDays === null) {
+            $policies = AppSetting::internshipPolicies();
+            $openDaysBeforeEnd ??= $policies['evaluation_open_days'];
+            $minTailDays ??= $policies['evaluation_min_tail_days'];
         }
 
         $sParts = explode('-', substr($startYmd, 0, 10));
@@ -173,12 +187,12 @@ class EvaluationScheduleService
                 $pEnd = $endDay;
             } else {
                 $tailDays = ($endDay - ($pEnd + 1)) + 1;
-                if ($tailDays < self::MIN_TAIL_DAYS) {
+                if ($tailDays < $minTailDays) {
                     $pEnd = $endDay;
                 }
             }
 
-            $opensAt = max($cursor, $pEnd - self::OPEN_DAYS_BEFORE_PERIOD_END);
+            $opensAt = max($cursor, $pEnd - $openDaysBeforeEnd);
             if (! isset($completedPeriods[$n]) && $todayDayNum >= $opensAt) {
                 $due++;
             }

@@ -334,11 +334,11 @@
       <div class="db-grid-2" id="logTimeRow">
         <div class="db-field">
           <label class="db-label" for="logCheckInInput">Jam Masuk <span class="db-req-star" aria-hidden="true">*</span></label>
-          <input id="logCheckInInput" type="time" name="check_in_time" required value="08:00" class="db-input">
+          <input id="logCheckInInput" type="time" name="check_in_time" required value="{{ $workdayDefaults['start'] ?? '08:00' }}" class="db-input">
         </div>
         <div class="db-field">
           <label class="db-label" for="logCheckOutInput">Jam Pulang <span class="db-req-star" aria-hidden="true">*</span></label>
-          <input id="logCheckOutInput" type="time" name="check_out_time" required value="16:00" class="db-input">
+          <input id="logCheckOutInput" type="time" name="check_out_time" required value="{{ $workdayDefaults['end'] ?? '16:00' }}" class="db-input">
         </div>
       </div>
 
@@ -1616,8 +1616,8 @@
       dateEl.readOnly = isEdit;
     }
     document.getElementById('logAttendanceInput').value = isEdit ? (data.attendance_status || 'HADIR') : 'HADIR';
-    document.getElementById('logCheckInInput').value = isEdit ? (data.check_in_time || '') : '08:00';
-    document.getElementById('logCheckOutInput').value = isEdit ? (data.check_out_time || '') : '16:00';
+    document.getElementById('logCheckInInput').value = isEdit ? (data.check_in_time || '') : @json($workdayDefaults['start'] ?? '08:00');
+    document.getElementById('logCheckOutInput').value = isEdit ? (data.check_out_time || '') : @json($workdayDefaults['end'] ?? '16:00');
     document.getElementById('logTitleInput').value = isEdit ? (data.activity_title || '') : '';
     document.getElementById('logDescInput').value = isEdit ? (data.activity_description || '') : '';
     document.getElementById('logOutputInput').value = isEdit ? (data.output_result || '') : '';

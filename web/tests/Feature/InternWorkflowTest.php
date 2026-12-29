@@ -61,8 +61,8 @@ class InternWorkflowTest extends TestCase
         $this->actingAs($intern)->post(route('dashboard.credentials.update'), [
             'email' => $intern->email,
             'current_password' => $defaultPw,
-            'new_password' => 'SandiPesertaBaru123',
-            'new_password_confirmation' => 'SandiPesertaBaru123',
+            'new_password' => 'SandiPesertaBaru!123',
+            'new_password_confirmation' => 'SandiPesertaBaru!123',
         ])->assertSessionHasNoErrors();
         $intern->refresh();
         $this->assertFalse($intern->must_change_password);
@@ -361,8 +361,8 @@ class InternWorkflowTest extends TestCase
         $this->actingAs($mentor)->post(route('dashboard.credentials.update'), [
             'email' => $mentor->email,
             'current_password' => User::DEFAULT_PASSWORD,
-            'new_password' => 'SandiMentorBaru123',
-            'new_password_confirmation' => 'SandiMentorBaru123',
+            'new_password' => 'SandiMentorBaru!123',
+            'new_password_confirmation' => 'SandiMentorBaru!123',
         ])->assertSessionHasNoErrors();
 
         // Gerbang 2: wajib lengkapi data pembimbing sebelum membuat aspek kurikulum atau aksi tulis lain
@@ -440,30 +440,28 @@ class InternWorkflowTest extends TestCase
         $this->assertTrue($alumni->isLockedIntern());
         $this->assertTrue($alumni->must_change_password);
 
-        // 2. Alumni yang wajib ganti sandi tetap melihat form & bisa ganti sandi, lalu kembali terkunci read-only
-        $this->actingAs($alumni)->get('/dashboard?tab=profile')
+        // 2. Alumni yang wajib ganti sandi tetap melihat form di Pengaturan Keamanan & bisa ganti sandi, lalu kembali terkunci read-only
+        $this->actingAs($alumni)->get('/dashboard?tab=settings&section=security')
             ->assertOk()
-            ->assertSee(route('dashboard.credentials.update'), false)
+            ->assertSee(route('dashboard.settings.security.password'), false)
             ->assertDontSee('Email dan kata sandi tidak dapat diubah lagi');
 
-        $this->actingAs($alumni)->post(route('dashboard.credentials.update'), [
-            'email' => '  ALUMNI.LAMA@KAMPUS.AC.ID ',
+        $this->actingAs($alumni)->post(route('dashboard.settings.security.password'), [
             'current_password' => User::DEFAULT_PASSWORD,
-            'new_password' => 'SandiAlumniBaru123',
-            'new_password_confirmation' => 'SandiAlumniBaru123',
+            'new_password' => 'SandiAlumniBaru!123',
+            'new_password_confirmation' => 'SandiAlumniBaru!123',
         ])->assertSessionHasNoErrors();
 
         $alumni->refresh();
         $this->assertFalse($alumni->must_change_password);
         $this->assertSame('alumni.lama@kampus.ac.id', $alumni->email);
-        $this->actingAs($alumni)->get('/dashboard?tab=profile')
+        $this->actingAs($alumni)->get('/dashboard?tab=settings&section=security')
             ->assertOk()
             ->assertSee('Email dan kata sandi tidak dapat diubah lagi');
-        $this->actingAs($alumni)->post(route('dashboard.credentials.update'), [
-            'email' => $alumni->email,
-            'current_password' => 'SandiAlumniBaru123',
-            'new_password' => 'SandiAlumniLain123',
-            'new_password_confirmation' => 'SandiAlumniLain123',
+        $this->actingAs($alumni)->post(route('dashboard.settings.security.password'), [
+            'current_password' => 'SandiAlumniBaru!123',
+            'new_password' => 'SandiAlumniLain!123',
+            'new_password_confirmation' => 'SandiAlumniLain!123',
         ])->assertForbidden();
 
         // 3. Tidak bisa menugaskan peserta ke pegawai yang status pembimbingnya dinonaktifkan atau dipromosikan ke Kepala BPS

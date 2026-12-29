@@ -101,27 +101,36 @@ class AccountController extends Controller
         }
 
         $data = $request->validate([
-            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'email' => [
+                'sometimes',
+                'required',
+                'email',
+                'max:255',
+                function (string $attribute, mixed $value, \Closure $fail) use ($user): void {
+                    if (strtolower((string) $value) !== strtolower((string) $user->email)) {
+                        $fail('Perubahan email wajib diverifikasi lewat kode OTP di Pengaturan → Keamanan & Sesi.');
+                    }
+                },
+            ],
             'current_password' => ['required', 'current_password'],
-            'new_password' => [$user->must_change_password ? 'required' : 'nullable', 'string', 'min:8', 'confirmed', 'different:current_password'],
+            'new_password' => ['required', 'string', SecurityController::strongPasswordRule(), 'confirmed', 'different:current_password'],
         ]);
 
-        $updates = ['email' => $data['email']];
-        if (! empty($data['new_password'])) {
-            $updates['password'] = $data['new_password'];
-            $updates['must_change_password'] = false;
+        $user->update([
+            'password' => $data['new_password'],
+            'must_change_password' => false,
+        ]);
+
+        $request->session()->regenerate();
+        $user->revokeSessions($request->session()->getId(), rotateRememberToken: true, request: $request);
+
+        if ($user->needsOnboarding()) {
+            return redirect()->route('dashboard', ['tab' => 'overview'])
+                ->with('status', 'Kata sandi akun berhasil diperbarui.');
         }
-        $user->update($updates);
 
-        if (! empty($data['new_password'])) {
-            $request->session()->regenerate();
-            $this->revokeOtherSessions($user->id, $request->session()->getId());
-        }
-
-        $nextTab = $user->needsOnboarding() ? 'overview' : 'profile';
-
-        return redirect()->route('dashboard', ['tab' => $nextTab])
-            ->with('status', 'Email dan kata sandi akun berhasil diperbarui.');
+        return redirect()->route('dashboard', ['tab' => 'settings', 'section' => 'security'])
+            ->with('status', 'Kata sandi akun berhasil diperbarui.');
     }
 
     public function updateOfficeQuota(Request $request): RedirectResponse
@@ -144,6 +153,73 @@ class AccountController extends Controller
             ->with('status', 'Kuota kantor BPS diperbarui menjadi '.$data['office_quota'].' kursi.');
     }
 
+    public function updateOfficePolicies(Request $request): RedirectResponse
+    {
+        Gate::authorize('settings.manage-policy');
+
+        $data = $request->validate([
+            'evaluation_open_days' => ['required', 'integer', 'min:1', 'max:30'],
+            'evaluation_min_tail_days' => ['required', 'integer', 'min:1', 'max:28'],
+            'ending_soon_days' => ['required', 'integer', 'min:1', 'max:60'],
+            'workday_start' => ['required', 'date_format:H:i'],
+            'workday_end' => ['required', 'date_format:H:i', 'after:workday_start'],
+        ], [
+            'workday_end.after' => 'Jam pulang standar harus lebih akhir daripada jam masuk standar.',
+        ]);
+
+        AppSetting::setMany([
+            'evaluation_open_days' => (int) $data['evaluation_open_days'],
+            'evaluation_min_tail_days' => (int) $data['evaluation_min_tail_days'],
+            'ending_soon_days' => (int) $data['ending_soon_days'],
+            'workday_start' => $data['workday_start'],
+            'workday_end' => $data['workday_end'],
+        ]);
+
+        GovernanceAuditor::record(
+            action: 'office_policy_updated',
+            reason: 'Evaluasi H-'.$data['evaluation_open_days'].', sisa hari < '.$data['evaluation_min_tail_days'].'h, pengingat selesai H-'.$data['ending_soon_days'].', jam kerja '.$data['workday_start'].'–'.$data['workday_end'],
+            metadata: [
+                'target_name' => 'Kebijakan Magang & Evaluasi',
+                'policies' => $data,
+            ]
+        );
+
+        return redirect()->route('dashboard', ['tab' => 'settings', 'section' => 'policy'])
+            ->with('status', 'Kebijakan magang, evaluasi, dan jam kerja standar berhasil diperbarui.');
+    }
+
+    public function updatePdfIdentity(Request $request): RedirectResponse
+    {
+        Gate::authorize('settings.manage-policy');
+
+        $data = $request->validate([
+            'office_name' => ['required', 'string', 'min:3', 'max:140'],
+            'office_subtitle' => ['required', 'string', 'min:3', 'max:180'],
+            'office_address' => ['nullable', 'string', 'max:255'],
+            'pdf_city' => ['required', 'string', 'min:2', 'max:80'],
+            'pdf_footer_note' => ['required', 'string', 'min:3', 'max:255'],
+        ]);
+
+        AppSetting::setMany([
+            'office_name' => trim($data['office_name']),
+            'office_subtitle' => trim($data['office_subtitle']),
+            'office_address' => trim((string) ($data['office_address'] ?? '')),
+            'pdf_city' => trim($data['pdf_city']),
+            'pdf_footer_note' => trim($data['pdf_footer_note']),
+        ]);
+
+        GovernanceAuditor::record(
+            action: 'pdf_identity_updated',
+            reason: 'Kop PDF: '.trim($data['office_name']).' ('.trim($data['pdf_city']).')',
+            metadata: [
+                'target_name' => 'Identitas & Kop PDF',
+            ]
+        );
+
+        return redirect()->route('dashboard', ['tab' => 'settings', 'section' => 'pdf'])
+            ->with('status', 'Identitas instansi dan format kop dokumen PDF berhasil diperbarui.');
+    }
+
     public function updateSettings(Request $request): RedirectResponse|JsonResponse
     {
         /** @var User $user */
@@ -156,7 +232,8 @@ class AccountController extends Controller
 
         $data = $request->validate([
             'theme' => ['sometimes', 'required', 'in:light,dark,system'],
-            'font_scale' => ['sometimes', 'required', 'in:normal,large,xlarge'],
+            'font_scale' => ['sometimes', 'required', Rule::in(User::FONT_SCALES)],
+            'font_preset' => ['sometimes', 'required', Rule::in(array_keys(User::FONT_PRESETS))],
             'density' => ['sometimes', 'required', 'in:comfortable,compact'],
             'reduced_motion' => ['sometimes', 'boolean'],
             'default_tab' => ['sometimes', 'required', Rule::in($allowedLandingTabs)],
@@ -166,7 +243,7 @@ class AccountController extends Controller
             'activity_default_view' => ['sometimes', 'required', 'in:auto,todos,history'],
             'activity_auto_read' => ['sometimes', 'boolean'],
             'reset_preferences' => ['sometimes', 'boolean'],
-            'section' => ['sometimes', 'nullable', 'in:appearance,workspace,security,office'],
+            'section' => ['sometimes', 'nullable', 'in:appearance,workspace,security,office,policy,pdf,academic'],
         ]);
 
         $updates = [];
@@ -184,6 +261,7 @@ class AccountController extends Controller
             }
 
             $prefKeys = [
+                'font_preset',
                 'density',
                 'reduced_motion',
                 'default_tab',
@@ -236,15 +314,7 @@ class AccountController extends Controller
     {
         /** @var User $user */
         $user = Auth::user();
-        $currentId = $request->session()->getId();
-        $revoked = 0;
-
-        if (config('session.driver') === 'database') {
-            $revoked = DB::table('sessions')
-                ->where('user_id', $user->id)
-                ->where('id', '!=', $currentId)
-                ->delete();
-        }
+        $revoked = $user->revokeSessions($request->session()->getId(), rotateRememberToken: true, request: $request);
 
         $message = $revoked > 0
             ? $revoked.' sesi pada perangkat lain berhasil diakhiri.'
@@ -469,7 +539,7 @@ class AccountController extends Controller
 
                 $defaultPassword = User::DEFAULT_PASSWORD;
                 $account->update(['password' => $defaultPassword, 'must_change_password' => true]);
-                $this->revokeOtherSessions($account->id);
+                $account->revokeSessions();
                 GovernanceAuditor::record(action: 'password_reset', target: $account);
                 $message = 'Kata sandi '.$account->name.' direset ke sandi default dan wajib diganti saat masuk berikutnya.';
                 $back->with('credential', ['name' => $account->name, 'email' => $account->email, 'password' => $defaultPassword]);
@@ -497,7 +567,7 @@ class AccountController extends Controller
                         'deactivated_by' => $user->id,
                         'deactivation_reason' => $reason,
                     ]);
-                    $this->revokeOtherSessions($account->id);
+                    $account->revokeSessions();
                     GovernanceAuditor::record(
                         action: 'account_deactivated',
                         target: $account,
@@ -605,16 +675,5 @@ class AccountController extends Controller
             ->lockForUpdate()
             ->whereKeyNot($account->id)
             ->doesntExist();
-    }
-
-    private function revokeOtherSessions(int $userId, ?string $exceptSessionId = null): void
-    {
-        if (config('session.driver') !== 'database') {
-            return;
-        }
-        DB::table('sessions')
-            ->where('user_id', $userId)
-            ->when($exceptSessionId, fn ($q) => $q->where('id', '!=', $exceptSessionId))
-            ->delete();
     }
 }

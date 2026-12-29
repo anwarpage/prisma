@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AppSetting;
 use App\Models\DailyLogbook;
 use App\Models\InternProfile;
 use App\Models\User;
@@ -416,6 +417,7 @@ class LogbookController extends Controller
             'monthLabel' => $monthLabel,
             'monthParam' => $monthParam,
             'summary' => $summary,
+            'pdfIdentity' => AppSetting::pdfIdentity(),
             'printedAt' => now()->locale('id')->translatedFormat('d F Y, H:i'),
         ])->setPaper('a4', 'portrait');
 

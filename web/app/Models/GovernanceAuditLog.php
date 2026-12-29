@@ -23,6 +23,14 @@ class GovernanceAuditLog extends Model
         'division_reactivated' => 'Divisi Diaktifkan Kembali',
         'division_deleted' => 'Divisi Dihapus Permanen',
         'mentor_division_updated' => 'Divisi Pembimbing Dipindahkan',
+        'office_policy_updated' => 'Kebijakan Magang Diperbarui',
+        'pdf_identity_updated' => 'Identitas & Kop PDF Diperbarui',
+        'institution_merged' => 'Institusi Digabungkan',
+        'major_merged' => 'Program Studi Digabungkan',
+        'password_changed' => 'Kata Sandi Diubah',
+        'email_changed' => 'Email Akun Diverifikasi & Diubah',
+        'two_factor_enabled' => 'Verifikasi 2 Langkah Diaktifkan',
+        'two_factor_disabled' => 'Verifikasi 2 Langkah Dinonaktifkan',
         'break_glass_superadmin' => 'Akses Darurat CLI Super Admin',
     ];
 
@@ -80,6 +88,6 @@ class GovernanceAuditLog extends Model
 
     public function getTargetNameAttribute(): string
     {
-        return $this->targetUser?->name ?? ($this->target_snapshot['name'] ?? ($this->metadata['division_name'] ?? '—'));
+        return $this->targetUser?->name ?? ($this->target_snapshot['name'] ?? ($this->metadata['target_name'] ?? $this->metadata['division_name'] ?? '—'));
     }
 }

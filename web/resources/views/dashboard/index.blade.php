@@ -1,12 +1,13 @@
 @php
   $userPrefs = $user->preferencesMap();
+  $activeFontPreset = (string) ($userPrefs['font_preset'] ?? 'public-sans');
   $prismaPrefsPayload = array_merge($userPrefs, [
       'theme' => $user->theme,
       'font_scale' => $user->font_scale,
   ]);
 @endphp
 <!doctype html>
-<html lang="id" data-type="software" data-radius="soft" data-buttons="tonal" data-role="{{ $user->role }}" data-theme="{{ $user->theme }}" data-font="{{ $user->font_scale }}" data-theme-pref="{{ $user->theme }}" data-density="{{ $userPrefs['density'] ?? 'comfortable' }}" data-motion="{{ ! empty($userPrefs['reduced_motion']) ? 'reduced' : 'normal' }}">
+<html lang="id" data-type="software" data-radius="soft" data-buttons="tonal" data-role="{{ $user->role }}" data-theme="{{ $user->theme }}" data-font="{{ $user->font_scale }}" data-font-preset="{{ $activeFontPreset }}" data-theme-pref="{{ $user->theme }}" data-density="{{ $userPrefs['density'] ?? 'comfortable' }}" data-motion="{{ ! empty($userPrefs['reduced_motion']) ? 'reduced' : 'normal' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -17,6 +18,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Public+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+@if ($activeFontPreset === 'inter')
+<link id="prismaFontSheet-inter" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+@elseif ($activeFontPreset === 'jakarta')
+<link id="prismaFontSheet-jakarta" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+@endif
 <script>/* "Ikuti perangkat" diputuskan sebelum render agar tidak berkedip */
 (function () {
   var root = document.documentElement;
@@ -1428,6 +1434,13 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
       }
     });
 
+    // 1c. Sinkronkan visibilitas pill auto-save di header Pengaturan saat pindah section
+    const curPill = mainContainer.querySelector('#settingsAutoSavePill');
+    const incPill = mainSlot.querySelector('#settingsAutoSavePill');
+    if (curPill && incPill) {
+      curPill.hidden = incPill.hidden;
+    }
+
     // 2. Sinkronkan hidden input, select, dan month picker di luar [data-prisma-swap]
     const curControls = outsideSwap(mainContainer, 'input[type="hidden"][name], select, input[type="month"]');
     const incControls = outsideSwap(mainSlot, 'input[type="hidden"][name], select, input[type="month"]');
@@ -2162,19 +2175,82 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     };
     if (typeof prismaDarkMedia.addEventListener === 'function') {
       prismaDarkMedia.addEventListener('change', onSystemThemeChange);
-    } else if (typeof prismaDarkMedia.addListener === 'function') {
-      prismaDarkMedia.addListener(onSystemThemeChange);
     }
   }
 
+  const PRISMA_SCALE_STEPS = [
+    { key: 'small', label: 'Ringkas', pct: '92%' },
+    { key: 'normal', label: 'Normal', pct: '100%' },
+    { key: 'large', label: 'Besar', pct: '108%' },
+    { key: 'xlarge', label: 'Lebih Besar', pct: '116%' },
+  ];
+  const PRISMA_FONT_SHEETS = {
+    inter: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap',
+    jakarta: 'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap',
+  };
+
+  function ensurePrismaFontLoaded(preset) {
+    const href = PRISMA_FONT_SHEETS[preset];
+    if (!href) return;
+    const id = 'prismaFontSheet-' + preset;
+    if (document.getElementById(id)) return;
+    const link = document.createElement('link');
+    link.id = id;
+    link.rel = 'stylesheet';
+    link.href = href;
+    document.head.appendChild(link);
+  }
+
   function applyPrismaFontScale(scale) {
-    const normalized = ['normal', 'large', 'xlarge'].includes(scale) ? scale : 'normal';
-    document.documentElement.dataset.font = normalized;
+    const foundIdx = PRISMA_SCALE_STEPS.findIndex(function (s) { return s.key === scale; });
+    const idx = foundIdx >= 0 ? foundIdx : 1;
+    const step = PRISMA_SCALE_STEPS[idx];
+    document.documentElement.dataset.font = step.key;
+
+    const slider = document.getElementById('prismaFontScaleSlider');
+    if (slider) {
+      slider.value = String(idx);
+      const pct = ((idx / (PRISMA_SCALE_STEPS.length - 1)) * 100).toFixed(2) + '%';
+      slider.style.setProperty('--slider-pct', pct);
+      slider.setAttribute('aria-valuetext', step.label + ' (' + step.pct + ')');
+    }
+    const chip = document.getElementById('fontScaleCurrentChip');
+    if (chip) {
+      chip.textContent = step.label + ' · ' + step.pct;
+    }
     requestAnimationFrame(function () {
       initSegNavIndicators(document);
     });
   }
   window.applyPrismaFontScale = applyPrismaFontScale;
+
+  function onPrismaScaleSliderInput(rawIdx) {
+    const idx = Math.min(PRISMA_SCALE_STEPS.length - 1, Math.max(0, parseInt(rawIdx, 10) || 0));
+    const step = PRISMA_SCALE_STEPS[idx];
+    if (!step) return;
+    applyPrismaFontScale(step.key);
+    syncSettingsControlsToPrefs(Object.assign({}, window.__prismaPrefs, { font_scale: step.key }));
+  }
+  window.onPrismaScaleSliderInput = onPrismaScaleSliderInput;
+
+  function onPrismaScaleSliderCommit(rawIdx) {
+    const idx = Math.min(PRISMA_SCALE_STEPS.length - 1, Math.max(0, parseInt(rawIdx, 10) || 0));
+    const step = PRISMA_SCALE_STEPS[idx];
+    if (!step) return;
+    updatePrismaSetting({ font_scale: step.key });
+  }
+  window.onPrismaScaleSliderCommit = onPrismaScaleSliderCommit;
+
+  function applyPrismaFontPreset(preset) {
+    const allowed = ['public-sans', 'inter', 'jakarta', 'system'];
+    const normalized = allowed.includes(preset) ? preset : 'public-sans';
+    ensurePrismaFontLoaded(normalized);
+    document.documentElement.dataset.fontPreset = normalized;
+    requestAnimationFrame(function () {
+      initSegNavIndicators(document);
+    });
+  }
+  window.applyPrismaFontPreset = applyPrismaFontPreset;
 
   function applyPrismaDensity(density) {
     document.documentElement.dataset.density = density === 'compact' ? 'compact' : 'comfortable';
@@ -2188,6 +2264,90 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     document.documentElement.dataset.motion = reduced ? 'reduced' : 'normal';
   }
   window.applyPrismaMotion = applyPrismaMotion;
+
+  function togglePrismaPasswordVisibility(btn) {
+    const wrap = btn && btn.closest('.db-pw-wrap');
+    const input = wrap && wrap.querySelector('input');
+    if (!input) return;
+    const reveal = input.type === 'password';
+    input.type = reveal ? 'text' : 'password';
+    btn.setAttribute('aria-label', reveal ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi');
+  }
+  window.togglePrismaPasswordVisibility = togglePrismaPasswordVisibility;
+
+  function evaluatePrismaPasswordStrength() {
+    const pwEl = document.getElementById('secPwNew');
+    const confirmEl = document.getElementById('secPwConfirm');
+    const meter = document.getElementById('prismaPwMeter');
+    const label = document.getElementById('prismaPwStrengthLabel');
+    if (!pwEl || !meter || !label) return;
+
+    const val = pwEl.value || '';
+    const confirmVal = confirmEl ? confirmEl.value : '';
+    const checks = {
+      length: val.length >= 8,
+      upper: /[A-Z]/.test(val),
+      lower: /[a-z]/.test(val),
+      number: /[0-9]/.test(val),
+      symbol: /[^A-Za-z0-9]/.test(val),
+      match: val.length > 0 && confirmVal.length > 0 && val === confirmVal,
+    };
+
+    Object.keys(checks).forEach(function (rule) {
+      const row = meter.querySelector('[data-pw-rule="' + rule + '"]');
+      if (row) row.classList.toggle('is-pass', Boolean(checks[rule]));
+    });
+
+    if (!val) {
+      meter.dataset.level = '0';
+      label.textContent = 'Belum diisi';
+      return;
+    }
+
+    const corePassed = [checks.length, checks.upper, checks.lower, checks.number, checks.symbol].filter(Boolean).length;
+    const isCommon = /(password|123456|qwerty|bpsbanjar|admin123)/i.test(val);
+    let level = 1;
+    let text = 'Lemah';
+
+    if (isCommon || val.length < 6 || corePassed <= 2) {
+      level = 1;
+      text = 'Lemah';
+    } else if (corePassed < 5) {
+      level = 2;
+      text = 'Sedang';
+    } else if (val.length >= 12) {
+      level = 4;
+      text = 'Sangat Kuat';
+    } else {
+      level = 3;
+      text = 'Kuat';
+    }
+
+    meter.dataset.level = String(level);
+    label.textContent = text;
+  }
+  window.evaluatePrismaPasswordStrength = evaluatePrismaPasswordStrength;
+
+  async function copyPrismaText(text, label) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      showToast((label || 'Teks') + ' berhasil disalin ke papan klip.', 'ok', 2800);
+    } catch (_) {
+      showToast('Gagal menyalin teks.', 'err', 2800);
+    }
+  }
+  window.copyPrismaText = copyPrismaText;
 
   function setSettingsSavePill(state, text) {
     const pill = document.getElementById('settingsAutoSavePill');
@@ -2210,6 +2370,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     if (!prefs) return;
     applyPrismaTheme(prefs.theme);
     applyPrismaFontScale(prefs.font_scale);
+    applyPrismaFontPreset(prefs.font_preset);
     applyPrismaDensity(prefs.density);
     applyPrismaMotion(Boolean(prefs.reduced_motion));
   }
@@ -2247,6 +2408,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     // 1. Optimistic instant apply (<16ms)
     if ('theme' in patch) applyPrismaTheme(patch.theme);
     if ('font_scale' in patch) applyPrismaFontScale(patch.font_scale);
+    if ('font_preset' in patch) applyPrismaFontPreset(patch.font_preset);
     if ('density' in patch) applyPrismaDensity(patch.density);
     if ('reduced_motion' in patch) applyPrismaMotion(Boolean(patch.reduced_motion));
     if ('sidebar_collapsed' in patch) {
@@ -2370,6 +2532,69 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     }
   }
   window.toggleDivisionEditRow = toggleDivisionEditRow;
+
+  function toggleAcademicPanel(panelId, forceOpen) {
+    const target = document.getElementById(panelId);
+    if (!target) return;
+    const willOpen = typeof forceOpen === 'boolean' ? forceOpen : target.hidden;
+    document.querySelectorAll('[data-academic-panel]').forEach(function (el) {
+      el.hidden = true;
+    });
+    if (willOpen) {
+      target.hidden = false;
+      const focusable = target.querySelector('input[type="text"], select');
+      if (focusable) focusable.focus();
+    }
+  }
+  window.toggleAcademicPanel = toggleAcademicPanel;
+
+  function filterAcademicRows(rawQuery) {
+    const q = String(rawQuery || '').trim().toLowerCase();
+    const list = document.getElementById('academicMasterList');
+    if (!list) return;
+    const rows = list.querySelectorAll('[data-academic-row]');
+    let shown = 0;
+    rows.forEach(function (row) {
+      const hit = !q || (row.getAttribute('data-academic-row') || '').includes(q);
+      row.style.display = hit ? '' : 'none';
+      if (hit) shown++;
+    });
+    let emptyEl = list.querySelector(':scope > .db-search-empty');
+    if (!emptyEl) {
+      emptyEl = document.createElement('div');
+      emptyEl.className = 'db-search-empty';
+      list.appendChild(emptyEl);
+    }
+    emptyEl.textContent = 'Tidak ada entri yang cocok dengan "' + String(rawQuery || '').trim() + '".';
+    emptyEl.hidden = !(q && rows.length && !shown);
+  }
+  window.filterAcademicRows = filterAcademicRows;
+
+  function updatePdfLivePreview() {
+    const nameVal = (document.getElementById('pdfOfficeName')?.value || '').trim() || 'Badan Pusat Statistik Kabupaten Banjar';
+    const subVal = (document.getElementById('pdfOfficeSubtitle')?.value || '').trim() || 'Sistem PRISMA — Rekapitulasi Absensi & Logbook Harian Peserta Magang';
+    const addrVal = (document.getElementById('pdfOfficeAddress')?.value || '').trim();
+    const cityVal = (document.getElementById('pdfCity')?.value || '').trim() || 'Martapura';
+    const footVal = (document.getElementById('pdfFooterNote')?.value || '').trim() || 'Dokumen ini dicetak secara otomatis melalui PRISMA BPS Kabupaten Banjar';
+
+    const prevName = document.getElementById('pdfPrevOfficeName');
+    const prevSub = document.getElementById('pdfPrevSubtitle');
+    const prevAddr = document.getElementById('pdfPrevAddress');
+    const prevSign = document.getElementById('pdfPrevSignOffice');
+    const prevCity = document.getElementById('pdfPrevCity');
+    const prevFoot = document.getElementById('pdfPrevFooter');
+
+    if (prevName) prevName.textContent = nameVal;
+    if (prevSub) prevSub.textContent = subVal;
+    if (prevAddr) {
+      prevAddr.textContent = addrVal;
+      prevAddr.hidden = addrVal === '';
+    }
+    if (prevSign) prevSign.textContent = 'Pembimbing ' + nameVal;
+    if (prevCity) prevCity.textContent = cityVal;
+    if (prevFoot) prevFoot.textContent = footVal.replace(/\.+$/, '');
+  }
+  window.updatePdfLivePreview = updatePdfLivePreview;
 
   // =========================================================================
   // Smooth Logout Flow (Konfirmasi ringan + 3-state morph + shell exit)

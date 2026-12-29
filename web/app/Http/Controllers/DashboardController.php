@@ -19,6 +19,8 @@ use App\Models\MonthlyEvaluation;
 use App\Models\User;
 use App\Services\DashboardTodoService;
 use App\Services\EvaluationScheduleService;
+use App\Services\QrCodeSvgService;
+use App\Services\TotpService;
 use App\Support\DashboardNavigation;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -109,7 +111,7 @@ class DashboardController extends Controller
         }
 
         if ($user->must_change_password) {
-            $activeTab = 'profile';
+            $activeTab = 'settings';
         } elseif ($user->needsOnboarding()) {
             $activeTab = 'overview';
         } elseif (! in_array($activeTab, $allowedTabs, true)) {
@@ -163,13 +165,15 @@ class DashboardController extends Controller
             }
         }
 
-        // Tab Pengaturan (Unicorn-Tech Settings Layout: appearance | workspace | security | office)
+        // Tab Pengaturan (Unicorn-Tech Settings Layout: appearance | workspace | security | office | policy | pdf | academic)
         $canViewOfficeSettings = $user->canViewAllOfficeData();
         $allowedSettingsSections = $canViewOfficeSettings
-            ? ['appearance', 'workspace', 'security', 'office']
+            ? ['appearance', 'workspace', 'security', 'office', 'policy', 'pdf', 'academic']
             : ['appearance', 'workspace', 'security'];
         $reqSettingsSection = (string) $request->query('section', '');
-        if ($canViewOfficeSettings && $request->query('from_inbox') === 'quota') {
+        if ($user->must_change_password) {
+            $settingsSection = 'security';
+        } elseif ($canViewOfficeSettings && $request->query('from_inbox') === 'quota') {
             $settingsSection = 'office';
         } elseif (in_array($reqSettingsSection, $allowedSettingsSections, true)) {
             $settingsSection = $reqSettingsSection;
@@ -178,9 +182,31 @@ class DashboardController extends Controller
         }
 
         $activeSessions = collect();
+        $sessionDriver = (string) config('session.driver', 'database');
+        $twoFactorQrSvg = null;
+        $twoFactorManualSecret = null;
+        $twoFactorRecoveryCount = is_array($user->two_factor_recovery_codes) ? count($user->two_factor_recovery_codes) : 0;
+        $devEmailOtp = session('dev_email_otp');
+        $freshRecoveryCodes = session('two_factor_recovery_codes_once');
         $defaultTabOptions = [];
+        $internshipPolicies = AppSetting::internshipPolicies();
+        $pdfIdentity = AppSetting::pdfIdentity();
+        $settingsInstitutions = collect();
+        $settingsMajors = collect();
+        $academicSub = in_array($request->query('academic_sub'), ['institutions', 'majors'], true)
+            ? (string) $request->query('academic_sub')
+            : 'institutions';
+        $activeGlobalAspectsCount = 0;
+
         if ($activeTab === 'settings') {
             $activeSessions = $this->buildActiveSessions($user, $request);
+            if ($settingsSection === 'security' && $user->hasPendingTwoFactorSetup() && $user->two_factor_secret) {
+                $totpService = app(TotpService::class);
+                $qrService = app(QrCodeSvgService::class);
+                $otpUri = $totpService->provisioningUri($user->email, $user->two_factor_secret);
+                $twoFactorQrSvg = $qrService->renderSvg($otpUri);
+                $twoFactorManualSecret = $totpService->formatSecretForDisplay($user->two_factor_secret);
+            }
             foreach (DashboardNavigation::sidebarGroupsFor($user->role, $showProjects) as $navGroup) {
                 foreach ($navGroup['items'] as $navItem) {
                     $defaultTabOptions[] = [
@@ -195,6 +221,30 @@ class DashboardController extends Controller
                 'label' => 'Aktivitas & Tindak Lanjut',
                 'group' => 'Utama',
             ];
+
+            if ($canViewOfficeSettings) {
+                if ($settingsSection === 'policy') {
+                    EvaluationAspect::ensureDefaultGlobalAspects();
+                    $activeGlobalAspectsCount = EvaluationAspect::global()->active()->count();
+                } elseif ($settingsSection === 'academic') {
+                    $settingsInstitutions = Institution::query()
+                        ->withCount([
+                            'interns',
+                            'interns as active_interns_count' => fn ($q) => $q->activeNow(),
+                            'letters',
+                        ])
+                        ->orderBy('canonical_name')
+                        ->get();
+
+                    $settingsMajors = Major::query()
+                        ->withCount([
+                            'interns',
+                            'interns as active_interns_count' => fn ($q) => $q->activeNow(),
+                        ])
+                        ->orderBy('canonical_name')
+                        ->get();
+                }
+            }
         }
 
         // Tab Data Peserta
@@ -236,7 +286,7 @@ class DashboardController extends Controller
             if ($internIssueFilter === 'ending_soon') {
                 $internsQuery->activeNow()
                     ->whereNotNull('end_date')
-                    ->whereDate('end_date', '<=', today()->addDays(7));
+                    ->whereDate('end_date', '<=', today()->addDays($internshipPolicies['ending_soon_days']));
             } elseif ($internIssueFilter === 'incomplete') {
                 $internsQuery->activeNow()->whereNull('submitted_at');
             }
@@ -799,7 +849,19 @@ class DashboardController extends Controller
             'settingsSection',
             'canViewOfficeSettings',
             'activeSessions',
+            'sessionDriver',
+            'twoFactorQrSvg',
+            'twoFactorManualSecret',
+            'twoFactorRecoveryCount',
+            'devEmailOtp',
+            'freshRecoveryCodes',
             'defaultTabOptions',
+            'internshipPolicies',
+            'pdfIdentity',
+            'settingsInstitutions',
+            'settingsMajors',
+            'academicSub',
+            'activeGlobalAspectsCount',
             'interns',
             'internGroup',
             'internIssueFilter',
@@ -1155,6 +1217,12 @@ class DashboardController extends Controller
             'canViewOfficeSettings' => $user->canViewAllOfficeData(),
             'activeSessions' => collect(),
             'defaultTabOptions' => [],
+            'internshipPolicies' => AppSetting::internshipPolicies(),
+            'pdfIdentity' => AppSetting::pdfIdentity(),
+            'settingsInstitutions' => collect(),
+            'settingsMajors' => collect(),
+            'academicSub' => 'institutions',
+            'activeGlobalAspectsCount' => 0,
             'interns' => collect(),
             'internGroup' => 'active',
             'internIssueFilter' => '',
@@ -1206,48 +1274,57 @@ class DashboardController extends Controller
     private function buildActiveSessions(User $user, Request $request): Collection
     {
         $currentId = $request->session()->getId();
+        $lifetimeMinutes = max(1, (int) config('session.lifetime', 120));
+        $activeSince = now()->subMinutes($lifetimeMinutes)->getTimestamp();
+
+        $parsedCurrent = $this->parseUserAgent((string) $request->userAgent());
+        $currentEntry = [
+            'id' => $currentId,
+            'is_current' => true,
+            'browser' => $parsedCurrent['browser'],
+            'platform' => $parsedCurrent['platform'],
+            'device' => $parsedCurrent['device'],
+            'ip_address' => (string) ($request->ip() ?: '—'),
+            'last_active_human' => 'Aktif sekarang',
+            'last_active_formatted' => now()->locale('id')->translatedFormat('d M Y, H:i'),
+        ];
 
         if (config('session.driver') === 'database') {
             try {
                 $rows = DB::table('sessions')
                     ->where('user_id', $user->id)
+                    ->where('last_activity', '>=', $activeSince)
                     ->orderByDesc('last_activity')
                     ->get(['id', 'ip_address', 'user_agent', 'last_activity']);
 
-                if ($rows->isNotEmpty()) {
-                    return $rows->map(function (object $row) use ($currentId): array {
-                        $parsed = $this->parseUserAgent((string) ($row->user_agent ?? ''));
-                        $lastAt = Carbon::createFromTimestamp((int) $row->last_activity);
+                $sessions = $rows->map(function (object $row) use ($currentId): array {
+                    $parsed = $this->parseUserAgent((string) ($row->user_agent ?? ''));
+                    $lastAt = Carbon::createFromTimestamp((int) $row->last_activity);
+                    $isCurrent = (string) $row->id === $currentId;
 
-                        return [
-                            'id' => (string) $row->id,
-                            'is_current' => (string) $row->id === $currentId,
-                            'browser' => $parsed['browser'],
-                            'platform' => $parsed['platform'],
-                            'device' => $parsed['device'],
-                            'ip_address' => (string) ($row->ip_address ?: '—'),
-                            'last_active_human' => $lastAt->locale('id')->diffForHumans(),
-                            'last_active_formatted' => $lastAt->locale('id')->translatedFormat('d M Y, H:i'),
-                        ];
-                    })->sortByDesc('is_current')->values();
+                    return [
+                        'id' => (string) $row->id,
+                        'is_current' => $isCurrent,
+                        'browser' => $parsed['browser'],
+                        'platform' => $parsed['platform'],
+                        'device' => $parsed['device'],
+                        'ip_address' => (string) ($row->ip_address ?: '—'),
+                        'last_active_human' => $isCurrent ? 'Aktif sekarang' : $lastAt->locale('id')->diffForHumans(),
+                        'last_active_formatted' => $lastAt->locale('id')->translatedFormat('d M Y, H:i'),
+                    ];
+                });
+
+                if (! $sessions->contains(fn (array $s) => $s['is_current'])) {
+                    $sessions = $sessions->prepend($currentEntry);
                 }
+
+                return $sessions->sortByDesc('is_current')->values();
             } catch (\Throwable) {
-                // Fallback ke sesi saat ini bila driver atau tabel tidak tersedia
+                // Fallback ke sesi saat ini bila tabel sessions belum tersedia
             }
         }
 
-        $parsed = $this->parseUserAgent((string) $request->userAgent());
-
-        return collect([[
-            'id' => $currentId,
-            'is_current' => true,
-            'browser' => $parsed['browser'],
-            'platform' => $parsed['platform'],
-            'device' => $parsed['device'],
-            'ip_address' => (string) ($request->ip() ?: '—'),
-            'last_active_human' => 'Aktif sekarang',
-            'last_active_formatted' => now()->locale('id')->translatedFormat('d M Y, H:i'),
-        ]]);
+        return collect([$currentEntry]);
     }
 
     /**
@@ -1256,26 +1333,31 @@ class DashboardController extends Controller
     private function parseUserAgent(string $ua): array
     {
         $browser = match (true) {
-            str_contains($ua, 'Edg/') => 'Microsoft Edge',
+            str_contains($ua, 'Edg/') || str_contains($ua, 'EdgA/') || str_contains($ua, 'EdgiOS/') => 'Microsoft Edge',
             str_contains($ua, 'OPR/') || str_contains($ua, 'Opera') => 'Opera',
-            str_contains($ua, 'Firefox/') => 'Mozilla Firefox',
+            str_contains($ua, 'SamsungBrowser/') => 'Samsung Internet',
+            str_contains($ua, 'Firefox/') || str_contains($ua, 'FxiOS/') => 'Mozilla Firefox',
             str_contains($ua, 'Chrome/') && ! str_contains($ua, 'Chromium') => 'Google Chrome',
+            str_contains($ua, 'CriOS/') => 'Google Chrome',
             str_contains($ua, 'Safari/') && ! str_contains($ua, 'Chrome/') => 'Safari',
             default => 'Peramban Web',
         };
 
         $platform = match (true) {
             str_contains($ua, 'Windows') => 'Windows',
-            str_contains($ua, 'iPhone') || str_contains($ua, 'iPad') => 'iOS',
+            str_contains($ua, 'iPad') => 'iPadOS',
+            str_contains($ua, 'iPhone') => 'iOS',
             str_contains($ua, 'Android') => 'Android',
             str_contains($ua, 'Macintosh') || str_contains($ua, 'Mac OS') => 'macOS',
             str_contains($ua, 'Linux') => 'Linux',
             default => 'Perangkat',
         };
 
-        $device = (str_contains($ua, 'Mobile') || str_contains($ua, 'Android') || str_contains($ua, 'iPhone'))
-            ? 'mobile'
-            : 'desktop';
+        $device = match (true) {
+            str_contains($ua, 'iPad') || (str_contains($ua, 'Android') && ! str_contains($ua, 'Mobile')) => 'tablet',
+            str_contains($ua, 'Mobile') || str_contains($ua, 'iPhone') || str_contains($ua, 'Android') => 'mobile',
+            default => 'desktop',
+        };
 
         return ['browser' => $browser, 'platform' => $platform, 'device' => $device];
     }
@@ -1585,10 +1667,16 @@ class DashboardController extends Controller
                 ->get();
         }
 
+        $workdayDefaults = [
+            'start' => AppSetting::workdayStart(),
+            'end' => AppSetting::workdayEnd(),
+        ];
+
         return compact(
             'user',
             'officeQuota',
             'officeActiveCount',
+            'workdayDefaults',
             'divisions',
             'activeDivisions',
             'mentors',

@@ -451,49 +451,36 @@
         </div>
       @endif
 
-      <!-- Keamanan Akun: Email & Kata Sandi -->
+      <!-- Pintasan Keamanan Akun (Dikelola Terpusat di Pengaturan -> Keamanan & Sesi) -->
       <div class="db-card">
         <div class="db-card__head">
           <div>
-            <h2 class="db-card__title">Email &amp; Kata Sandi</h2>
+            <h2 class="db-card__title">Keamanan &amp; Kredensial Akun</h2>
             <div class="db-card__sub">
-              @if ($user->must_change_password)
-                Anda masih menggunakan kata sandi default. Wajib masukkan kata sandi baru minimal 8 karakter.
-              @else
-                Email dipakai untuk masuk. Setiap perubahan di sini wajib dikonfirmasi dengan kata sandi saat ini.
-              @endif
+              Perubahan email (OTP), kata sandi, Google Authenticator (2FA), serta sesi perangkat dikelola terpusat di Pengaturan.
             </div>
           </div>
+          <span class="ui-chip {{ $user->hasTwoFactorEnabled() ? 'ui-chip--ok' : ($user->must_change_password ? 'ui-chip--warn' : '') }}">
+            {{ $user->must_change_password ? 'Perlu Ganti Sandi' : ($user->hasTwoFactorEnabled() ? '2FA Aktif' : 'Standar') }}
+          </span>
         </div>
-        <div class="db-card__body">
-          @if ($isLockedIntern && ! $user->must_change_password)
-            <div style="font-size:13px;color:var(--u-muted);line-height:1.55;">Akun alumni dalam mode baca (arsip). Email dan kata sandi tidak dapat diubah lagi.</div>
-          @else
-            <form action="{{ route('dashboard.credentials.update') }}" method="POST" style="display:grid;gap:14px;">
-              @csrf
-              <div class="db-field">
-                <label class="db-label" for="credEmail">Alamat Email</label>
-                <input id="credEmail" type="email" name="email" value="{{ old('email', $user->email) }}" required autocomplete="email" class="db-input">
-              </div>
-              <div class="db-field">
-                <label class="db-label" for="pwCurrent">Kata Sandi Saat Ini</label>
-                <input id="pwCurrent" type="password" name="current_password" required autocomplete="current-password" class="db-input">
-              </div>
-              <div class="db-grid-2">
-                <div class="db-field">
-                  <label class="db-label" for="pwNew">Kata Sandi Baru {{ $user->must_change_password ? '(wajib)' : '(opsional)' }}</label>
-                  <input id="pwNew" type="password" name="new_password" minlength="8" @required($user->must_change_password) autocomplete="new-password" class="db-input">
-                </div>
-                <div class="db-field">
-                  <label class="db-label" for="pwConfirm">Ulangi Kata Sandi Baru</label>
-                  <input id="pwConfirm" type="password" name="new_password_confirmation" minlength="8" @required($user->must_change_password) autocomplete="new-password" class="db-input">
-                </div>
-              </div>
-              <div style="display:flex;justify-content:flex-end;padding-top:4px;">
-                <button type="submit" class="db-btn db-btn--primary">Simpan Email &amp; Kata Sandi</button>
-              </div>
-            </form>
-          @endif
+        <div class="db-card__body" style="display:grid;gap:14px;">
+          <dl class="db-profile-readonly" style="margin:0;">
+            <div>
+              <dt>Email Masuk</dt>
+              <dd style="word-break:break-word;">{{ $user->email }}</dd>
+            </div>
+            <div>
+              <dt>Verifikasi 2 Langkah (2FA)</dt>
+              <dd>{{ $user->hasTwoFactorEnabled() ? 'Aktif (Google Authenticator)' : 'Belum diaktifkan' }}</dd>
+            </div>
+          </dl>
+          <div style="display:flex;justify-content:flex-end;">
+            <a href="{{ route('dashboard', ['tab' => 'settings', 'section' => 'security']) }}" class="db-btn db-btn--primary db-btn--sm">
+              <x-ui.icon name="shield-check" size="14" />
+              <span>Kelola Email, Sandi &amp; 2FA</span>
+            </a>
+          </div>
         </div>
       </div>
     </div>

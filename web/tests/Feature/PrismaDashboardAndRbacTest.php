@@ -360,24 +360,21 @@ class PrismaDashboardAndRbacTest extends TestCase
             ->assertSee('0811-1111-2222')
             ->assertSee($mentor->mentorProfile->nip);
 
-        // Email & sandi ditolak tanpa sandi lama yang benar, dan email tidak boleh milik akun lain
+        // Perubahan email langsung tanpa OTP pada endpoint lama ditolak, dan sandi lama yang salah ditolak
         $this->actingAs($mentor)->post(route('dashboard.credentials.update'), [
             'email' => 'andi.baru@bps.go.id',
             'current_password' => 'salah',
-        ])->assertSessionHasErrors('current_password');
-        $this->actingAs($mentor)->post(route('dashboard.credentials.update'), [
-            'email' => $intern->email,
-            'current_password' => 'password',
-        ])->assertSessionHasErrors('email');
+            'new_password' => 'SandiBaru!123',
+            'new_password_confirmation' => 'SandiBaru!123',
+        ])->assertSessionHasErrors(['email', 'current_password']);
 
         $this->actingAs($mentor)->post(route('dashboard.credentials.update'), [
-            'email' => 'andi.baru@bps.go.id',
+            'email' => $mentor->email,
             'current_password' => 'password',
-            'new_password' => 'sandi-baru-123',
-            'new_password_confirmation' => 'sandi-baru-123',
+            'new_password' => 'SandiBaru!123',
+            'new_password_confirmation' => 'SandiBaru!123',
         ])->assertSessionHasNoErrors();
-        $this->assertSame('andi.baru@bps.go.id', $mentor->fresh()->email);
-        $this->assertTrue(Hash::check('sandi-baru-123', $mentor->fresh()->password));
+        $this->assertTrue(Hash::check('SandiBaru!123', $mentor->fresh()->password));
 
         // Pengaturan tampilan tersimpan per akun dan dipakai saat render, untuk semua peran
         $this->actingAs($intern)->post(route('dashboard.settings.update'), ['theme' => 'dark', 'font_scale' => 'large'])
