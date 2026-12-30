@@ -106,7 +106,7 @@ class DashboardSettingsAndPreferencesTest extends TestCase
         $this->actingAs($admin)
             ->postJson(route('dashboard.settings.update'), [
                 'default_tab' => 'interns',
-                'default_per_page' => 24,
+                'default_per_page' => 20,
                 'default_view' => 'grid',
                 'sidebar_collapsed' => true,
                 'activity_default_view' => 'history',
@@ -114,7 +114,7 @@ class DashboardSettingsAndPreferencesTest extends TestCase
             ])
             ->assertOk()
             ->assertJsonPath('preferences.default_tab', 'interns')
-            ->assertJsonPath('preferences.default_per_page', 24)
+            ->assertJsonPath('preferences.default_per_page', 20)
             ->assertJsonPath('preferences.default_view', 'grid')
             ->assertJsonPath('preferences.sidebar_collapsed', true)
             ->assertJsonPath('preferences.activity_default_view', 'history')
@@ -140,8 +140,14 @@ class DashboardSettingsAndPreferencesTest extends TestCase
             ->assertJsonPath('font_scale', 'normal')
             ->assertJsonPath('preferences.density', 'comfortable')
             ->assertJsonPath('preferences.default_tab', 'overview')
-            ->assertJsonPath('preferences.default_per_page', 12)
+            ->assertJsonPath('preferences.default_per_page', 10)
             ->assertJsonPath('preferences.activity_auto_read', true);
+
+        // 7. Preferensi lama (basis-12) yang sudah tersimpan di DB dipetakan mulus ke tier desimal
+        $admin->forceFill(['preferences' => ['default_per_page' => 24]])->save();
+        $this->assertSame(20, $admin->fresh()->preference('default_per_page'));
+        $admin->forceFill(['preferences' => ['default_per_page' => 48]])->save();
+        $this->assertSame(50, $admin->fresh()->preference('default_per_page'));
     }
 
     public function test_intern_cannot_set_unauthorized_default_landing_tab(): void

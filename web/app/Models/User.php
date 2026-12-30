@@ -80,7 +80,7 @@ class User extends Authenticatable
         'density' => 'comfortable',
         'reduced_motion' => false,
         'default_tab' => 'overview',
-        'default_per_page' => 12,
+        'default_per_page' => 10,
         'default_view' => 'list',
         'sidebar_collapsed' => false,
         'activity_default_view' => 'auto',
@@ -218,8 +218,16 @@ class User extends Authenticatable
     public function preferencesMap(): array
     {
         $stored = is_array($this->preferences) ? $this->preferences : [];
+        $map = array_merge(self::DEFAULT_PREFERENCES, $stored);
+        // Peta preferensi lama basis-12 ke tier desimal terdekat agar pengguna eksisting tetap mulus
+        $map['default_per_page'] = match ((int) ($map['default_per_page'] ?? 10)) {
+            12 => 10,
+            24 => 20,
+            48 => 50,
+            default => (int) ($map['default_per_page'] ?? 10),
+        };
 
-        return array_merge(self::DEFAULT_PREFERENCES, $stored);
+        return $map;
     }
 
     public function preference(string $key, mixed $default = null): mixed

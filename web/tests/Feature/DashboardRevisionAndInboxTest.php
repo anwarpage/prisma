@@ -166,15 +166,15 @@ class DashboardRevisionAndInboxTest extends TestCase
             ->assertSee('data-inbox-target="quota"', false);
     }
 
-    public function test_pagination_option_a_first_covering_tier_enables_12_and_24_for_20_interns(): void
+    public function test_pagination_option_a_first_covering_tier_enables_10_and_20_for_20_interns(): void
     {
         // Unit-check logika batas Opsi A
-        $this->assertSame(12, DashboardController::maxPerPageOptionForTotal(5));
-        $this->assertSame(12, DashboardController::maxPerPageOptionForTotal(12));
-        $this->assertSame(24, DashboardController::maxPerPageOptionForTotal(20));
-        $this->assertSame(24, DashboardController::maxPerPageOptionForTotal(24));
-        $this->assertSame(48, DashboardController::maxPerPageOptionForTotal(25));
-        $this->assertSame(96, DashboardController::maxPerPageOptionForTotal(120));
+        $this->assertSame(10, DashboardController::maxPerPageOptionForTotal(5));
+        $this->assertSame(10, DashboardController::maxPerPageOptionForTotal(10));
+        $this->assertSame(20, DashboardController::maxPerPageOptionForTotal(15));
+        $this->assertSame(20, DashboardController::maxPerPageOptionForTotal(20));
+        $this->assertSame(50, DashboardController::maxPerPageOptionForTotal(21));
+        $this->assertSame(100, DashboardController::maxPerPageOptionForTotal(120));
 
         // Buat total tepat 20 peserta (6 dari seeder + 14 tambahan)
         $admin = User::where('email', 'ahmad.zaki@bps.go.id')->firstOrFail();
@@ -205,21 +205,21 @@ class DashboardRevisionAndInboxTest extends TestCase
 
         $this->assertSame(20, InternProfile::count());
 
-        // Untuk 20 data: 12 dan 24 aktif; 48 dan 96 disabled; meminta per_page=48 otomatis di-clamp ke 24
+        // Untuk 20 data: 10 dan 20 aktif; 50 dan 100 disabled; meminta per_page=50 otomatis di-clamp ke 20
         $res = $this->actingAs($admin)
-            ->get('/dashboard?tab=interns&filter_group=all&per_page=24')
+            ->get('/dashboard?tab=interns&filter_group=all&per_page=20')
             ->assertOk();
 
         $html = $res->getContent();
-        $this->assertMatchesRegularExpression('/data-per-page="12"[^>]*aria-pressed="false"(?!.*disabled)/', $html);
-        $this->assertMatchesRegularExpression('/data-per-page="24"[^>]*aria-pressed="true"/', $html);
-        $this->assertMatchesRegularExpression('/data-per-page="48"[^>]*disabled/', $html);
-        $this->assertMatchesRegularExpression('/data-per-page="96"[^>]*disabled/', $html);
+        $this->assertMatchesRegularExpression('/data-per-page="10"[^>]*aria-pressed="false"(?!.*disabled)/', $html);
+        $this->assertMatchesRegularExpression('/data-per-page="20"[^>]*aria-pressed="true"/', $html);
+        $this->assertMatchesRegularExpression('/data-per-page="50"[^>]*disabled/', $html);
+        $this->assertMatchesRegularExpression('/data-per-page="100"[^>]*disabled/', $html);
 
         $clampedRes = $this->actingAs($admin)
-            ->get('/dashboard?tab=interns&filter_group=all&per_page=48')
+            ->get('/dashboard?tab=interns&filter_group=all&per_page=50')
             ->assertOk();
-        $this->assertSame(24, $clampedRes->viewData('interns')->perPage());
+        $this->assertSame(20, $clampedRes->viewData('interns')->perPage());
     }
 
     public function test_alumni_can_mark_own_inbox_activities_read_and_logbook_rejects_invalid_times(): void

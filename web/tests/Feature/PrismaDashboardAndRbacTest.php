@@ -803,21 +803,21 @@ class PrismaDashboardAndRbacTest extends TestCase
             ->assertOk()
             ->assertSee('data-tab="overview"', false);
 
-        // per_page valid (24) pada dataset kecil (<= 12) otomatis menyesuaikan ke 12 sesuai Opsi A (First-Covering Tier)
+        // per_page valid (20) pada dataset kecil (<= 10) otomatis menyesuaikan ke 10 sesuai Opsi A (First-Covering Tier)
         $this->actingAs($admin)
-            ->get('/dashboard?tab=interns&filter_group=all&per_page=24')
+            ->get('/dashboard?tab=interns&filter_group=all&per_page=20')
             ->assertOk()
             ->assertSee('id="internsGridView"', false)
             ->assertSee('window.changeDashboardPerPage', false)
-            ->assertSee('data-per-page="12"', false)
+            ->assertSee('data-per-page="10"', false)
             ->assertSee('aria-pressed="true"', false)
-            ->assertSee('data-per-page="24"', false);
+            ->assertSee('data-per-page="20"', false);
 
-        // per_page tidak valid (99999) jatuh kembali ke default 12
+        // per_page tidak valid (99999) jatuh kembali ke default 10
         $this->actingAs($admin)
             ->get('/dashboard?tab=interns&filter_group=all&per_page=99999')
             ->assertOk()
-            ->assertSee('data-per-page="12"', false)
+            ->assertSee('data-per-page="10"', false)
             ->assertSee('aria-pressed="true"', false);
     }
 }

@@ -240,7 +240,7 @@ class AccountController extends Controller
             'density' => ['sometimes', 'required', 'in:comfortable,compact'],
             'reduced_motion' => ['sometimes', 'boolean'],
             'default_tab' => ['sometimes', 'required', Rule::in($allowedLandingTabs)],
-            'default_per_page' => ['sometimes', 'required', 'integer', 'in:12,24,48'],
+            'default_per_page' => ['sometimes', 'required', 'integer', Rule::in(DashboardController::DEFAULT_PER_PAGE_OPTIONS)],
             'default_view' => ['sometimes', 'required', 'in:list,grid'],
             'sidebar_collapsed' => ['sometimes', 'boolean'],
             'activity_default_view' => ['sometimes', 'required', 'in:auto,todos,history'],

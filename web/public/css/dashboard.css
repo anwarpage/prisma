@@ -1066,6 +1066,7 @@ body.is-collapsed .db-nav-item { justify-content: center; padding: 0; width: 40p
   margin: 0;
   display: grid;
   gap: 24px;
+  container-type: inline-size;
 }
 
 /* ================================================================ Page Header (Direct on Slate Canvas) */
@@ -2600,10 +2601,17 @@ html[data-theme="dark"] .db-info-tip::after { background: #1e293b; border: 1px s
   flex-shrink: 0;
 }
 
+/* Kolom diskrit (2 -> 4 -> 5) via container query agar selaras dengan paginasi 10/20/50/100 */
 .db-intern-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
+}
+@container (min-width: 700px) {
+  .db-intern-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container (min-width: 960px) {
+  .db-intern-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 .db-intern-card {
   display: flex;
@@ -2946,7 +2954,7 @@ html[data-theme="dark"] .db-info-tip::after { background: #1e293b; border: 1px s
   .db-detail-identity__name { font-size: 18px; }
   .db-detail-meta-grid { grid-template-columns: 1fr; gap: 8px; }
   .db-detail-tabs-wrap { padding: 0 14px; }
-  .db-intern-grid { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 10px; }
+  .db-intern-grid { gap: 10px; }
 }
 
 .db-eval-split {
@@ -4352,6 +4360,7 @@ html[data-theme="dark"] .db-seg-badge {
   display: grid;
   gap: 18px;
   min-width: 0;
+  container-type: inline-size;
 }
 
 /* Visual Theme Selector Cards (Mini UI Wireframe Previews) */
@@ -5727,11 +5736,17 @@ body.db-modal-open {
   font-variant-numeric: tabular-nums;
 }
 
-/* Google Drive-Style Grid Cards */
+/* Google Drive-Style Grid Cards (1 -> 2 -> 4 kolom selaras dengan 10/20/50/100) */
 .db-doc-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(252px, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
+}
+@container (min-width: 560px) {
+  .db-doc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (min-width: 1040px) {
+  .db-doc-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .db-doc-card {
   display: flex;
@@ -5945,7 +5960,6 @@ body.db-modal-open {
   .db-modal__head { padding: 15px 16px 13px; }
   .db-modal__body { padding: 16px; }
   .db-modal__foot { padding: 12px 16px; }
-  .db-doc-grid { grid-template-columns: 1fr; }
 }
 
 /* ================================================================ Projects List, Grid, Detail & Danger Zone */
@@ -5953,11 +5967,17 @@ body.db-modal-open {
   color: var(--u-faint);
 }
 
-/* Clean Minimalist Project Grid (4 focused slots, 1 info per slot, native link card) */
+/* Clean Minimalist Project Grid (1 -> 2 -> 4 kolom selaras dengan 10/20/50/100) */
 .db-proj-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
+}
+@container (min-width: 560px) {
+  .db-proj-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (min-width: 1040px) {
+  .db-proj-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .db-proj-card {
   display: flex;
@@ -7150,7 +7170,6 @@ a.db-proj-member-row__name:hover {
   .db-proj-members-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
-  .db-proj-grid { grid-template-columns: 1fr; }
   .db-proj-meta-grid { grid-template-columns: 1fr; }
   .db-proj-detail-icon { width: 44px; height: 44px; }
   .db-proj-link-row-edit { grid-template-columns: 34px minmax(0, 1fr) 32px; }

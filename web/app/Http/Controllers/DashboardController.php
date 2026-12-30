@@ -36,7 +36,10 @@ use Illuminate\View\View;
 class DashboardController extends Controller
 {
     /** @var list<int> */
-    public const PER_PAGE_OPTIONS = [12, 24, 48, 96];
+    public const PER_PAGE_OPTIONS = [10, 20, 50, 100];
+
+    /** @var list<int> */
+    public const DEFAULT_PER_PAGE_OPTIONS = [10, 20, 50];
 
     /**
      * Toggle visibilitas blok Ringkasan (single source of truth untuk controller & view).

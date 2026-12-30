@@ -531,14 +531,14 @@
               </div>
               <div class="db-settings-row__control">
                 <div class="db-seg-inline" role="radiogroup" aria-label="Jumlah baris per halaman">
-                  @foreach ([12, 24, 48] as $perPageOpt)
+                  @foreach (\App\Http\Controllers\DashboardController::DEFAULT_PER_PAGE_OPTIONS as $perPageOpt)
                     <button
                       type="button"
-                      class="db-seg-inline__btn {{ (int) ($prefs['default_per_page'] ?? 12) === $perPageOpt ? 'is-active' : '' }}"
+                      class="db-seg-inline__btn {{ (int) ($prefs['default_per_page'] ?? 10) === $perPageOpt ? 'is-active' : '' }}"
                       data-setting-group="default_per_page"
                       data-setting-value="{{ $perPageOpt }}"
                       role="radio"
-                      aria-checked="{{ (int) ($prefs['default_per_page'] ?? 12) === $perPageOpt ? 'true' : 'false' }}"
+                      aria-checked="{{ (int) ($prefs['default_per_page'] ?? 10) === $perPageOpt ? 'true' : 'false' }}"
                       @disabled($isLockedIntern)
                       onclick="updatePrismaSetting({ default_per_page: {{ $perPageOpt }} })"
                     >{{ $perPageOpt }}</button>
