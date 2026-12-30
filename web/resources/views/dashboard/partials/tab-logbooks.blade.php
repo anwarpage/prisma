@@ -206,14 +206,34 @@
       @endunless
     </div>
 
-    <label class="db-local-search" aria-label="Cari aktivitas logbook">
-      <x-ui.icon name="search" size="16" />
-      <input type="search" data-tab-search="logbooks" placeholder="Saring kegiatan atau peserta..." autocomplete="off">
-    </label>
+    <div class="db-toolbar__group">
+      <label class="db-local-search" aria-label="Cari aktivitas logbook">
+        <x-ui.icon name="search" size="16" />
+        <input type="search" data-tab-search="logbooks" placeholder="Saring kegiatan atau peserta..." autocomplete="off">
+      </label>
+
+      @unless ($isLockedIntern)
+        @php $logbooksAnalyticsOn = (bool) (($widgetPrefs ?? $user->widgetPreferences())['logbooks.analytics'] ?? false); @endphp
+        <button
+          type="button"
+          class="db-analytics-btn {{ $logbooksAnalyticsOn ? 'is-active' : '' }}"
+          data-analytics-toggle-btn="logbooks"
+          aria-pressed="{{ $logbooksAnalyticsOn ? 'true' : 'false' }}"
+          title="Tampilkan atau sembunyikan ringkasan grafik presensi dan verifikasi"
+          onclick="togglePageAnalytics('logbooks', this)"
+        >
+          <x-ui.icon name="bar-chart-2" size="15" />
+          <span>Analitik</span>
+        </button>
+      @endunless
+    </div>
   </div>
 
-  <!-- Daftar Absen & Logbook -->
-  <div class="db-card" data-prisma-swap="body">
+  <div data-prisma-swap="body" style="display:grid;gap:16px;">
+    @include('dashboard.partials.analytics-logbooks')
+
+    <!-- Daftar Absen & Logbook -->
+    <div class="db-card">
     <div class="db-table-wrap">
       <table class="db-table">
         <thead>
@@ -361,6 +381,7 @@
     @if ($logbooks instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator && $logbooks->total() > 0)
       @include('dashboard.partials.pager', ['paginator' => $logbooks])
     @endif
+    </div>
   </div>
 </div>
 

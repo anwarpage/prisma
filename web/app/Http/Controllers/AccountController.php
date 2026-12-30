@@ -8,6 +8,7 @@ use App\Models\MentorProfile;
 use App\Models\User;
 use App\Services\GovernanceAuditor;
 use App\Support\DashboardNavigation;
+use App\Support\DashboardWidgetRegistry;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -230,6 +231,8 @@ class AccountController extends Controller
             ['profile', 'settings']
         ));
 
+        $allowedWidgetKeys = DashboardWidgetRegistry::allowedKeysForRole($user->role);
+
         $data = $request->validate([
             'theme' => ['sometimes', 'required', 'in:light,dark,system'],
             'font_scale' => ['sometimes', 'required', Rule::in(User::FONT_SCALES)],
@@ -242,8 +245,26 @@ class AccountController extends Controller
             'sidebar_collapsed' => ['sometimes', 'boolean'],
             'activity_default_view' => ['sometimes', 'required', 'in:auto,todos,history'],
             'activity_auto_read' => ['sometimes', 'boolean'],
+            'widget_preset' => ['sometimes', 'required', 'in:minimal,balanced,executive'],
+            'widgets' => [
+                'sometimes',
+                'array',
+                function (string $attribute, mixed $value, \Closure $fail) use ($allowedWidgetKeys): void {
+                    if (! is_array($value)) {
+                        return;
+                    }
+                    foreach (array_keys($value) as $widgetKey) {
+                        if (! is_string($widgetKey) || ! in_array($widgetKey, $allowedWidgetKeys, true)) {
+                            $fail('Widget "'.$widgetKey.'" tidak tersedia untuk peran akun Anda.');
+
+                            return;
+                        }
+                    }
+                },
+            ],
+            'widgets.*' => ['boolean'],
             'reset_preferences' => ['sometimes', 'boolean'],
-            'section' => ['sometimes', 'nullable', 'in:appearance,workspace,security,office,policy,pdf,academic'],
+            'section' => ['sometimes', 'nullable', 'in:appearance,workspace,analytics,security,office,policy,pdf,academic'],
         ]);
 
         $updates = [];
@@ -280,6 +301,20 @@ class AccountController extends Controller
                 }
             }
 
+            if (array_key_exists('widget_preset', $data) || array_key_exists('widgets', $data)) {
+                $resolvedWidgets = array_key_exists('widget_preset', $data)
+                    ? DashboardWidgetRegistry::presetValuesForRole($user->role, (string) $data['widget_preset'])
+                    : $user->widgetPreferences();
+
+                if (array_key_exists('widgets', $data) && is_array($data['widgets'])) {
+                    foreach ($data['widgets'] as $wKey => $wVal) {
+                        $resolvedWidgets[$wKey] = (bool) $wVal;
+                    }
+                }
+
+                $prefChanges['widgets'] = DashboardWidgetRegistry::toSparseOverrides($user->role, $resolvedWidgets);
+            }
+
             if ($prefChanges !== []) {
                 $updates['preferences'] = array_merge($user->preferencesMap(), $prefChanges);
             }
@@ -296,11 +331,13 @@ class AccountController extends Controller
                 'theme' => $user->theme,
                 'font_scale' => $user->font_scale,
                 'preferences' => $user->preferencesMap(),
+                'widgets' => $user->widgetPreferences(),
+                'widget_preset' => $user->activeWidgetPreset(),
             ]);
         }
 
         $redirectParams = ['tab' => 'settings'];
-        if (! empty($data['section']) && in_array($data['section'], ['appearance', 'workspace', 'security', 'office'], true)) {
+        if (! empty($data['section']) && in_array($data['section'], ['appearance', 'workspace', 'analytics', 'security', 'office'], true)) {
             $redirectParams['section'] = $data['section'];
         }
 

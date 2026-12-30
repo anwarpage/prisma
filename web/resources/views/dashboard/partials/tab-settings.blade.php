@@ -1,17 +1,23 @@
 @php
   use App\Http\Controllers\AcademicMasterController;
   use App\Models\AppSetting;
+  use App\Support\DashboardWidgetRegistry;
 
   $canViewOfficeSettings = $canViewOfficeSettings ?? $user->canViewAllOfficeData();
   $canManageOfficeSettings = $user->isOperationalManager();
   $allowedSections = $canViewOfficeSettings
-      ? ['appearance', 'workspace', 'security', 'office', 'policy', 'pdf', 'academic']
-      : ['appearance', 'workspace', 'security'];
+      ? ['appearance', 'workspace', 'analytics', 'security', 'office', 'policy', 'pdf', 'academic']
+      : ['appearance', 'workspace', 'analytics', 'security'];
   $settingsSection = in_array($settingsSection ?? request()->query('section'), $allowedSections, true)
       ? ($settingsSection ?? request()->query('section'))
       : 'appearance';
 
   $prefs = $user->preferencesMap();
+  $resolvedWidgets = $widgetPrefs ?? $user->widgetPreferences();
+  $currentWidgetPreset = $activeWidgetPreset ?? $user->activeWidgetPreset();
+  $resolvedWidgetCatalog = ! empty($widgetCatalog)
+      ? $widgetCatalog
+      : DashboardWidgetRegistry::groupedCatalogForRole($user->role, $resolvedWidgets);
   $quotaLeft = max(0, $officeQuota - $officeActiveCount);
   $quotaPct = $officeQuota > 0 ? min(100, (int) round(($officeActiveCount / $officeQuota) * 100)) : 0;
   $activeDivCount = ($activeDivisions ?? collect())->count();
@@ -25,7 +31,7 @@
   $acadSub = ($academicSub ?? request()->query('academic_sub')) === 'majors' ? 'majors' : 'institutions';
   $instTypeLabels = AcademicMasterController::INSTITUTION_TYPES;
   $majorCatLabels = AcademicMasterController::MAJOR_CATEGORIES;
-  $isPersonalSection = in_array($settingsSection, ['appearance', 'workspace'], true);
+  $isPersonalSection = in_array($settingsSection, ['appearance', 'workspace', 'analytics'], true);
 @endphp
 
 <div class="db-settings-wrap">
@@ -77,6 +83,15 @@
         >
           <x-ui.icon name="sliders-horizontal" size="16" />
           <span>Ruang Kerja</span>
+        </a>
+
+        <a
+          href="{{ route('dashboard', ['tab' => 'settings', 'section' => 'analytics']) }}"
+          class="db-settings-nav__item {{ $settingsSection === 'analytics' ? 'is-active' : '' }}"
+          @if ($settingsSection === 'analytics') aria-current="page" @endif
+        >
+          <x-ui.icon name="bar-chart-3" size="16" />
+          <span>Ringkasan &amp; Grafik</span>
         </a>
 
         <a
@@ -616,6 +631,159 @@
                 <button type="button" class="db-btn db-btn--sm" onclick="resetPrismaPreferences()">
                   <x-ui.icon name="rotate-ccw" size="14" />
                   <span>Reset Preferensi</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        @endunless
+
+      {{-- ===================================================================== --}}
+      {{-- SECTION 2B: RINGKASAN & GRAFIK (WIDGETS & VISUALISASI DATA PERSONAL)  --}}
+      {{-- ===================================================================== --}}
+      @elseif ($settingsSection === 'analytics')
+        @if ($isLockedIntern)
+          <div class="db-banner db-banner--warn" role="status">
+            <span>Akun alumni berada dalam mode baca (arsip) sehingga perubahan visibilitas widget dinonaktifkan.</span>
+          </div>
+        @endif
+
+        <!-- Preset 1-Klik -->
+        <div class="db-card">
+          <div class="db-card__head">
+            <div>
+              <h2 class="db-card__title">Preset Visibilitas Grafik</h2>
+              <div class="db-card__sub">Atur cepat seluruh blok Ringkasan dan panel grafik direktori — berlaku khusus untuk akun Anda</div>
+            </div>
+            <span
+              id="widgetPresetCustomBadge"
+              class="ui-chip ui-chip--sky"
+              @if ($currentWidgetPreset !== 'custom') hidden @endif
+            >Kustom</span>
+          </div>
+          <div class="db-card__body">
+            <div class="db-preset-grid" role="radiogroup" aria-label="Preset tampilan grafik dan widget">
+              @foreach (DashboardWidgetRegistry::PRESETS as $presetKey => $presetMeta)
+                @php $isPresetActive = $currentWidgetPreset === $presetKey; @endphp
+                <button
+                  type="button"
+                  class="db-preset-card {{ $isPresetActive ? 'is-active' : '' }}"
+                  data-widget-preset-card="{{ $presetKey }}"
+                  role="radio"
+                  aria-checked="{{ $isPresetActive ? 'true' : 'false' }}"
+                  @disabled($isLockedIntern)
+                  onclick="applyPrismaWidgetPreset('{{ $presetKey }}')"
+                >
+                  <div class="db-preset-card__top">
+                    <span class="ui-chip {{ $presetKey === 'executive' ? 'ui-chip--sky' : ($presetKey === 'balanced' ? 'ui-chip--ok' : '') }}">{{ $presetMeta['badge'] }}</span>
+                    <span class="db-preset-card__check" aria-hidden="true">
+                      <x-ui.icon name="check" size="12" />
+                    </span>
+                  </div>
+                  <div class="db-preset-card__title">{{ $presetMeta['label'] }}</div>
+                  <div class="db-preset-card__desc">{{ $presetMeta['desc'] }}</div>
+                </button>
+              @endforeach
+            </div>
+          </div>
+        </div>
+
+        <!-- Pengaturan Per Halaman / Modul -->
+        @php
+          $kindLabels = [
+              'metric' => ['Metrik', 'ui-chip--sky'],
+              'chart' => ['Grafik', 'ui-chip--green'],
+              'operational' => ['Operasional', ''],
+          ];
+        @endphp
+
+        @foreach ($resolvedWidgetCatalog as $group)
+          @php
+            $masterWidget = $group['master'];
+            $masterEnabled = $masterWidget ? (bool) $masterWidget['enabled'] : true;
+            $enabledItemsCount = collect($group['items'])->where('enabled', true)->count();
+            $totalItemsCount = count($group['items']);
+          @endphp
+          <div class="db-card" data-widget-page-card="{{ $group['page'] }}">
+            <div class="db-card__head">
+              <div style="display:flex;align-items:flex-start;gap:11px;min-width:0;flex:1;">
+                <span class="db-widget-page-ico" aria-hidden="true">
+                  <x-ui.icon :name="$group['icon']" size="16" />
+                </span>
+                <div style="min-width:0;">
+                  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                    <h2 class="db-card__title">{{ $group['label'] }}</h2>
+                    <span class="ui-chip" data-widget-page-counter="{{ $group['page'] }}" style="font-family:var(--font-mono);font-size:11px;">
+                      {{ $enabledItemsCount }}/{{ $totalItemsCount }} aktif
+                    </span>
+                  </div>
+                  <div class="db-card__sub">{{ $group['subtitle'] }}</div>
+                </div>
+              </div>
+
+              @if ($masterWidget)
+                <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;">
+                  <span style="font-size:12px;color:var(--u-muted);font-weight:500;">Panel Grafik</span>
+                  <label class="db-switch" aria-label="{{ $masterWidget['label'] }}">
+                    <input
+                      type="checkbox"
+                      data-widget-toggle="{{ $masterWidget['key'] }}"
+                      data-widget-master="{{ $group['page'] }}"
+                      @checked($masterEnabled)
+                      @disabled($isLockedIntern)
+                      onchange="togglePrismaWidget('{{ $masterWidget['key'] }}', this.checked)"
+                    >
+                    <span class="db-switch__track"></span>
+                  </label>
+                </div>
+              @endif
+            </div>
+
+            <div
+              class="db-settings-list {{ ($masterWidget && ! $masterEnabled) ? 'is-widget-group-muted' : '' }}"
+              data-widget-children-of="{{ $group['page'] }}"
+            >
+              @foreach ($group['items'] as $item)
+                @php
+                  [$kLabel, $kClass] = $kindLabels[$item['kind']] ?? ['Widget', ''];
+                @endphp
+                <div class="db-settings-row">
+                  <div class="db-settings-row__info">
+                    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:7px;">
+                      <span class="db-settings-row__title">{{ $item['label'] }}</span>
+                      <span class="ui-chip {{ $kClass }}" style="height:20px;font-size:10.5px;padding:0 7px;">{{ $kLabel }}</span>
+                    </div>
+                    <div class="db-settings-row__desc">{{ $item['description'] }}</div>
+                  </div>
+                  <div class="db-settings-row__control">
+                    <label class="db-switch" aria-label="{{ $item['label'] }}">
+                      <input
+                        type="checkbox"
+                        data-widget-toggle="{{ $item['key'] }}"
+                        data-widget-page="{{ $group['page'] }}"
+                        @checked((bool) $item['enabled'])
+                        @disabled($isLockedIntern)
+                        onchange="togglePrismaWidget('{{ $item['key'] }}', this.checked)"
+                      >
+                      <span class="db-switch__track"></span>
+                    </label>
+                  </div>
+                </div>
+              @endforeach
+            </div>
+          </div>
+        @endforeach
+
+        @unless ($isLockedIntern)
+          <div class="db-card">
+            <div class="db-settings-row">
+              <div class="db-settings-row__info">
+                <div class="db-settings-row__title">Kembalikan Pengaturan Grafik ke Bawaan Peran</div>
+                <div class="db-settings-row__desc">Mengatur ulang visibilitas seluruh blok Ringkasan dan panel grafik direktori ke kurasi bawaan peran Anda tanpa mengubah tema atau preferensi ruang kerja lain.</div>
+              </div>
+              <div class="db-settings-row__control">
+                <button type="button" class="db-btn db-btn--sm" onclick="applyPrismaWidgetPreset('balanced')">
+                  <x-ui.icon name="rotate-ccw" size="14" />
+                  <span>Bawaan Peran</span>
                 </button>
               </div>
             </div>

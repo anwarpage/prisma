@@ -1,5 +1,7 @@
 @php
-  $hasInternFilter = request()->filled('filter_institution') || request()->filled('filter_track') || ! empty($internIssueFilter);
+  $internGenderFilter = $internGenderFilter ?? '';
+  $hasInternFilter = request()->filled('filter_institution') || request()->filled('filter_track') || $internGenderFilter !== '' || ! empty($internIssueFilter);
+  $internsAnalyticsOn = (bool) (($widgetPrefs ?? $user->widgetPreferences())['interns.analytics'] ?? false);
 @endphp
 
 <div style="display:grid;gap:16px;">
@@ -34,7 +36,7 @@
       <nav aria-label="Kelompok peserta" class="db-seg-nav">
         @foreach (['active' => 'Aktif', 'alumni' => 'Alumni', 'all' => 'Semua'] as $grp => $grpLabel)
           <a
-            href="{{ route('dashboard', ['tab' => 'interns', 'filter_group' => $grp] + request()->only(['filter_institution', 'filter_track', 'per_page', 'scope'])) }}"
+            href="{{ route('dashboard', ['tab' => 'interns', 'filter_group' => $grp] + request()->only(['filter_institution', 'filter_track', 'filter_gender', 'per_page', 'scope'])) }}"
             class="{{ $internGroup === $grp ? 'is-active' : '' }}"
             @if ($internGroup === $grp) aria-current="page" @endif
           >{{ $grpLabel }}</a>
@@ -46,6 +48,9 @@
         <input type="hidden" name="filter_group" value="{{ $internGroup }}">
         @if (($dualHatScope ?? 'all') === 'mine')
           <input type="hidden" name="scope" value="mine">
+        @endif
+        @if ($internGenderFilter !== '')
+          <input type="hidden" name="filter_gender" value="{{ $internGenderFilter }}">
         @endif
         @if (request()->filled('per_page'))
           <input type="hidden" name="per_page" value="{{ request('per_page') }}">
@@ -67,11 +72,21 @@
       </form>
 
       <span data-prisma-swap="toolbar-extra" style="display:contents;">
+        @if ($internGenderFilter !== '')
+          @php
+            $genderChipLabel = match ($internGenderFilter) {
+                'L' => 'Gender: Laki-laki',
+                'P' => 'Gender: Perempuan',
+                default => 'Gender: Belum diisi',
+            };
+          @endphp
+          <span class="ui-chip ui-chip--sky" style="height:28px;">{{ $genderChipLabel }}</span>
+        @endif
         @if ($hasInternFilter)
           <a
             href="{{ route('dashboard', array_filter(['tab' => 'interns', 'filter_group' => $internGroup, 'scope' => ($dualHatScope ?? 'all') === 'mine' ? 'mine' : null])) }}"
             class="db-btn db-btn--ghost db-btn--sm"
-            title="Hapus filter institusi dan program"
+            title="Hapus semua filter aktif"
           >
             <x-ui.icon name="rotate-ccw" size="13" />
             <span>Reset</span>
@@ -85,6 +100,20 @@
         <x-ui.icon name="search" size="16" />
         <input id="internLocalSearch" type="search" data-tab-search="interns" placeholder="Cari nama, kampus, NIM..." autocomplete="off">
       </label>
+
+      @if ($user->isStaff())
+        <button
+          type="button"
+          class="db-analytics-btn {{ $internsAnalyticsOn ? 'is-active' : '' }}"
+          data-analytics-toggle-btn="interns"
+          aria-pressed="{{ $internsAnalyticsOn ? 'true' : 'false' }}"
+          title="Tampilkan atau sembunyikan ringkasan grafik peserta"
+          onclick="togglePageAnalytics('interns', this)"
+        >
+          <x-ui.icon name="bar-chart-2" size="15" />
+          <span>Analitik</span>
+        </button>
+      @endif
 
       <div class="db-view-toggle" role="group" aria-label="Mode tampilan peserta magang" id="internViewToggle">
         <button type="button" data-view="list" onclick="setInternView('list')" title="Tampilan Tabel">
@@ -100,6 +129,8 @@
   </div>
 
   <div data-prisma-swap="body" style="display:grid;gap:16px;">
+    @include('dashboard.partials.analytics-interns')
+
     <!-- LIST TABLE VIEW -->
     <div id="internsListView" class="db-card">
       <div class="db-table-wrap">

@@ -1,10 +1,30 @@
 @php
-  // Toggle visibilitas blok Ringkasan (single source of truth dari DashboardController::OVERVIEW_WIDGETS)
-  $overviewWidgets = $overviewWidgets ?? \App\Http\Controllers\DashboardController::OVERVIEW_WIDGETS;
+  // Toggle visibilitas blok Ringkasan (personal per user via DashboardWidgetRegistry)
+  $resolvedWidgetPrefs = $widgetPrefs ?? $user->widgetPreferences();
+  $overviewWidgets = $overviewWidgets ?? [
+      'kpis' => (bool) ($resolvedWidgetPrefs['overview.kpis'] ?? true),
+      'calendar' => (bool) ($resolvedWidgetPrefs['overview.calendar'] ?? false),
+      'distributions' => (bool) ($resolvedWidgetPrefs['overview.distributions'] ?? false),
+      'demographics' => (bool) ($resolvedWidgetPrefs['overview.demographics'] ?? false),
+      'division_load' => (bool) ($resolvedWidgetPrefs['overview.division_load'] ?? false),
+      'track_and_scores' => (bool) ($resolvedWidgetPrefs['overview.track_and_scores'] ?? false),
+      'todos' => (bool) ($resolvedWidgetPrefs['overview.todos'] ?? false),
+      'activities' => (bool) ($resolvedWidgetPrefs['overview.activities'] ?? false),
+  ];
+  $showOverviewKpis = (bool) ($overviewWidgets['kpis'] ?? true);
+  $showOverviewCalendar = (bool) ($overviewWidgets['calendar'] ?? false);
+  $showOverviewDistributionsCard = (bool) ($overviewWidgets['distributions'] ?? false);
+  $showOverviewDemographics = (bool) ($overviewWidgets['demographics'] ?? false);
   $showOverviewTodos = (bool) ($overviewWidgets['todos'] ?? false);
   $showOverviewActivities = (bool) ($overviewWidgets['activities'] ?? false);
-  $showOverviewDistributions = (bool) ($overviewWidgets['distributions'] ?? false);
+  $showOverviewDistributions = (bool) ($overviewWidgets['division_load'] ?? $overviewWidgets['distributions'] ?? false);
+  // Pastikan $showOverviewDistributions merujuk ketat pada division_load (bukan distributions institusi)
+  $showOverviewDistributions = (bool) ($overviewWidgets['division_load'] ?? false);
   $showOverviewTrackAndScores = (bool) ($overviewWidgets['track_and_scores'] ?? false);
+
+  $overviewCustomizerCatalog = collect($widgetCatalog ?? \App\Support\DashboardWidgetRegistry::groupedCatalogForRole($user->role, $resolvedWidgetPrefs))
+      ->firstWhere('page', 'overview');
+  $overviewCustomizerItems = $overviewCustomizerCatalog['items'] ?? [];
 
   $today = today();
   $me = $user->internProfile;
@@ -211,7 +231,7 @@
   $kampusPct = round(($kampusCount / $trackTotal) * 100);
   $kemnakerPct = $summaryInterns->count() ? 100 - $kampusPct : 0;
 
-  $distributionChartData = $user->canViewAllOfficeData()
+  $distributionChartData = ($user->canViewAllOfficeData() && $showOverviewDistributionsCard)
       ? [
           'today' => $today->toDateString(),
           'interns' => $summaryInterns->map(fn ($i) => [
@@ -236,12 +256,81 @@
 @endphp
 
 <div style="display:grid;gap:24px;">
-  <!-- Direct-on-canvas Page Header (tanpa kotak gradien & tanpa teks redundan) -->
+  <!-- Direct-on-canvas Page Header + In-Context Customizer -->
   <header class="db-head">
     <h1>{{ $greetText }}, {{ $user->name }}</h1>
-    <div class="db-head__meta">
-      <x-ui.icon name="calendar" size="15" />
-      <span>{{ $todayLabel }}</span>
+    <div class="db-head__actions">
+      <div class="db-head__meta">
+        <x-ui.icon name="calendar" size="15" />
+        <span>{{ $todayLabel }}</span>
+      </div>
+
+      @if (! $isLockedIntern && ! $user->needsOnboarding() && count($overviewCustomizerItems) > 0)
+        <div class="db-ov-cust-wrap" id="overviewCustomizerWrap">
+          <button
+            type="button"
+            id="overviewCustomizerBtn"
+            class="db-btn db-btn--sm"
+            aria-haspopup="true"
+            aria-expanded="false"
+            aria-controls="overviewCustomizerPopover"
+            onclick="toggleOverviewCustomizer(this)"
+          >
+            <x-ui.icon name="sliders-horizontal" size="14" />
+            <span>Sesuaikan Ringkasan</span>
+          </button>
+
+          <div
+            id="overviewCustomizerPopover"
+            class="db-ov-cust-pop"
+            role="dialog"
+            aria-label="Sesuaikan tampilan blok Ringkasan"
+          >
+            <div class="db-ov-cust-pop__head">
+              <div>
+                <div class="db-ov-cust-pop__title">Tampilan Ringkasan</div>
+                <div class="db-ov-cust-pop__sub">Pilih metrik &amp; diagram yang ditampilkan</div>
+              </div>
+              <button
+                type="button"
+                class="db-btn db-btn--ghost db-btn--sm"
+                style="height:26px;padding:0 8px;font-size:11.5px;"
+                onclick="applyPrismaWidgetPreset('balanced', { refreshCurrentPage: true })"
+              >Reset</button>
+            </div>
+
+            <div class="db-ov-cust-pop__list">
+              @foreach ($overviewCustomizerItems as $ovItem)
+                <label class="db-ov-cust-row" style="cursor:pointer;">
+                  <span class="db-ov-cust-row__label">{{ $ovItem['label'] }}</span>
+                  <span class="db-switch">
+                    <input
+                      type="checkbox"
+                      data-widget-toggle="{{ $ovItem['key'] }}"
+                      @checked((bool) $ovItem['enabled'])
+                      onchange="togglePrismaWidget('{{ $ovItem['key'] }}', this.checked, { refreshCurrentPage: true })"
+                    >
+                    <span class="db-switch__track"></span>
+                  </span>
+                </label>
+              @endforeach
+            </div>
+
+            <div class="db-ov-cust-pop__foot">
+              <span style="font-size:11.5px;color:var(--u-muted);">Tersimpan otomatis per akun</span>
+              <a
+                href="{{ route('dashboard', ['tab' => 'settings', 'section' => 'analytics']) }}"
+                class="db-btn db-btn--ghost db-btn--sm"
+                style="height:26px;padding:0 8px;font-size:11.5px;"
+                onclick="closeOverviewCustomizer()"
+              >
+                <span>Semua Pengaturan Grafik</span>
+                <x-ui.icon name="chevron-right" size="13" />
+              </a>
+            </div>
+          </div>
+        </div>
+      @endif
     </div>
   </header>
 

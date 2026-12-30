@@ -554,6 +554,8 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
   const SIDEBAR_MOBILE_MAX_WIDTH = 1080;
   const isMobileSidebarViewport = () => window.innerWidth <= SIDEBAR_MOBILE_MAX_WIDTH;
   window.__prismaPrefs = @json($prismaPrefsPayload);
+  window.__prismaWidgets = @json($user->widgetPreferences());
+  window.__prismaWidgetPreset = @json($user->activeWidgetPreset());
 
   (function () {
     const rawSaved = localStorage.getItem('prisma_sidebar_collapsed');
@@ -2512,8 +2514,15 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
       if (!isMobileSidebarViewport()) {
         document.body.classList.remove('is-collapsed');
       }
+      if (data.widgets) {
+        window.__prismaWidgets = Object.assign({}, data.widgets);
+      }
+      if (data.widget_preset) {
+        window.__prismaWidgetPreset = data.widget_preset;
+      }
       applyPrefsToDom(restored);
       syncSettingsControlsToPrefs(restored);
+      syncWidgetControlsToState(window.__prismaWidgets, window.__prismaWidgetPreset);
       navCache.clear();
       if (seq === settingsSaveSeq) {
         setSettingsSavePill('saved', 'Dikembalikan ke bawaan');
@@ -2525,6 +2534,332 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     }
   }
   window.resetPrismaPreferences = resetPrismaPreferences;
+
+  // =========================================================================
+  // Widget & Analytics Visibility Engine (Dual-Entry: Settings + In-Context)
+  // =========================================================================
+  function syncWidgetControlsToState(widgetsMap, activePreset) {
+    const map = widgetsMap || window.__prismaWidgets || {};
+    const preset = activePreset || window.__prismaWidgetPreset || 'custom';
+
+    document.querySelectorAll('[data-widget-toggle]').forEach(function (input) {
+      const key = input.getAttribute('data-widget-toggle');
+      if (key && key in map) {
+        input.checked = Boolean(map[key]);
+      }
+    });
+
+    document.querySelectorAll('[data-widget-preset-card]').forEach(function (card) {
+      const key = card.getAttribute('data-widget-preset-card');
+      const isMatch = key === preset;
+      card.classList.toggle('is-active', isMatch);
+      card.setAttribute('aria-checked', isMatch ? 'true' : 'false');
+    });
+
+    const customBadge = document.getElementById('widgetPresetCustomBadge');
+    if (customBadge) {
+      customBadge.hidden = preset !== 'custom';
+    }
+
+    document.querySelectorAll('[data-widget-page-card]').forEach(function (card) {
+      const page = card.getAttribute('data-widget-page-card');
+      if (!page) return;
+      const masterInput = card.querySelector('[data-widget-master="' + page + '"]');
+      const childrenWrap = card.querySelector('[data-widget-children-of="' + page + '"]');
+      if (masterInput && childrenWrap) {
+        childrenWrap.classList.toggle('is-widget-group-muted', !masterInput.checked);
+      }
+      const childInputs = card.querySelectorAll('[data-widget-page="' + page + '"]');
+      const counter = card.querySelector('[data-widget-page-counter="' + page + '"]');
+      if (counter && childInputs.length) {
+        let onCount = 0;
+        childInputs.forEach(function (el) { if (el.checked) onCount++; });
+        counter.textContent = onCount + '/' + childInputs.length + ' aktif';
+      }
+    });
+
+    document.querySelectorAll('[data-analytics-toggle-btn]').forEach(function (btn) {
+      const page = btn.getAttribute('data-analytics-toggle-btn');
+      const masterKey = page + '.analytics';
+      if (masterKey in map) {
+        const isOn = Boolean(map[masterKey]);
+        btn.classList.toggle('is-active', isOn);
+        btn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+      }
+    });
+  }
+  window.syncWidgetControlsToState = syncWidgetControlsToState;
+
+  async function togglePrismaWidget(key, enabled, options) {
+    if (!key) return;
+    const opts = options || {};
+    const prevWidgets = Object.assign({}, window.__prismaWidgets || {});
+    const prevPreset = window.__prismaWidgetPreset || 'custom';
+    const nextWidgets = Object.assign({}, prevWidgets);
+    nextWidgets[key] = Boolean(enabled);
+
+    window.__prismaWidgets = nextWidgets;
+    syncWidgetControlsToState(nextWidgets, 'custom');
+
+    const seq = ++settingsSaveSeq;
+    setSettingsSavePill('saving', 'Menyimpan...');
+
+    try {
+      const payload = { widgets: {} };
+      payload.widgets[key] = Boolean(enabled);
+
+      const res = await fetch(prismaSettingsUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-CSRF-TOKEN': prismaCsrfToken,
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        let msg = 'Gagal menyimpan pengaturan grafik.';
+        try {
+          const errJson = await res.json();
+          if (errJson && errJson.message) msg = errJson.message;
+        } catch (_) {}
+        throw new Error(msg);
+      }
+      const data = await res.json();
+      if (seq === settingsSaveSeq) {
+        window.__prismaWidgets = Object.assign({}, data.widgets || nextWidgets);
+        window.__prismaWidgetPreset = data.widget_preset || 'custom';
+        syncWidgetControlsToState(window.__prismaWidgets, window.__prismaWidgetPreset);
+        navCache.clear();
+        setSettingsSavePill('saved', 'Tersimpan otomatis');
+      }
+      if (opts.refreshCurrentPage) {
+        navigateDashboard(window.location.href, {
+          bypassCache: true,
+          skipPushState: true,
+          preserveScroll: true,
+          forceFullSwap: true,
+        });
+      }
+    } catch (err) {
+      if (seq === settingsSaveSeq) {
+        window.__prismaWidgets = prevWidgets;
+        window.__prismaWidgetPreset = prevPreset;
+        syncWidgetControlsToState(prevWidgets, prevPreset);
+        setSettingsSavePill('error', 'Gagal menyimpan');
+      }
+      showToast(err?.message || 'Gagal menyimpan pengaturan grafik.', 'err', 4200);
+    }
+  }
+  window.togglePrismaWidget = togglePrismaWidget;
+
+  async function applyPrismaWidgetPreset(preset, options) {
+    if (!['minimal', 'balanced', 'executive'].includes(preset)) return;
+    const opts = options || {};
+    const prevWidgets = Object.assign({}, window.__prismaWidgets || {});
+    const prevPreset = window.__prismaWidgetPreset || 'custom';
+
+    const seq = ++settingsSaveSeq;
+    setSettingsSavePill('saving', 'Menerapkan preset...');
+
+    try {
+      const res = await fetch(prismaSettingsUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-CSRF-TOKEN': prismaCsrfToken,
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({ widget_preset: preset }),
+      });
+      if (!res.ok) throw new Error('Gagal menerapkan preset grafik.');
+      const data = await res.json();
+      if (seq === settingsSaveSeq) {
+        window.__prismaWidgets = Object.assign({}, data.widgets || {});
+        window.__prismaWidgetPreset = data.widget_preset || preset;
+        syncWidgetControlsToState(window.__prismaWidgets, window.__prismaWidgetPreset);
+        navCache.clear();
+        setSettingsSavePill('saved', 'Preset diterapkan');
+      }
+      const presetNames = {
+        minimal: 'Ringkas Operasional',
+        balanced: 'Seimbang (Bawaan)',
+        executive: 'Analitik Penuh',
+      };
+      showToast('Preset "' + (presetNames[preset] || preset) + '" diterapkan.', 'ok', 3000);
+      if (opts.refreshCurrentPage) {
+        navigateDashboard(window.location.href, {
+          bypassCache: true,
+          skipPushState: true,
+          preserveScroll: true,
+          forceFullSwap: true,
+        });
+      }
+    } catch (err) {
+      if (seq === settingsSaveSeq) {
+        window.__prismaWidgets = prevWidgets;
+        window.__prismaWidgetPreset = prevPreset;
+        syncWidgetControlsToState(prevWidgets, prevPreset);
+        setSettingsSavePill('error', 'Gagal menyimpan');
+      }
+      showToast(err?.message || 'Gagal menerapkan preset grafik.', 'err', 4200);
+    }
+  }
+  window.applyPrismaWidgetPreset = applyPrismaWidgetPreset;
+
+  function togglePageAnalytics(pageKey, btnEl) {
+    if (!pageKey) return;
+    const masterKey = pageKey + '.analytics';
+    const currentOn = btnEl
+      ? btnEl.getAttribute('aria-pressed') === 'true'
+      : Boolean(window.__prismaWidgets && window.__prismaWidgets[masterKey]);
+    const nextOn = !currentOn;
+    if (btnEl) {
+      btnEl.classList.toggle('is-active', nextOn);
+      btnEl.setAttribute('aria-pressed', nextOn ? 'true' : 'false');
+    }
+    togglePrismaWidget(masterKey, nextOn, { refreshCurrentPage: true });
+  }
+  window.togglePageAnalytics = togglePageAnalytics;
+
+  function closeOverviewCustomizer() {
+    const pop = document.getElementById('overviewCustomizerPopover');
+    const btn = document.getElementById('overviewCustomizerBtn');
+    if (pop) pop.classList.remove('is-open');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+  window.closeOverviewCustomizer = closeOverviewCustomizer;
+
+  function toggleOverviewCustomizer(btnEl) {
+    const pop = document.getElementById('overviewCustomizerPopover');
+    if (!pop) return;
+    const willOpen = !pop.classList.contains('is-open');
+    closeAllActionMenus();
+    closeAccountMenu();
+    pop.classList.toggle('is-open', willOpen);
+    if (btnEl) btnEl.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+  }
+  window.toggleOverviewCustomizer = toggleOverviewCustomizer;
+
+  document.addEventListener('click', function (e) {
+    const wrap = document.getElementById('overviewCustomizerWrap');
+    if (!wrap) return;
+    if (!wrap.contains(e.target)) {
+      closeOverviewCustomizer();
+    }
+  });
+
+  function exportPrismaChartPng(cardId, filePrefix) {
+    const card = document.getElementById(cardId);
+    if (!card) return;
+    const title = (card.querySelector('.db-acard__title')?.textContent || 'Grafik PRISMA').trim();
+    const sub = (card.querySelector('.db-acard__sub')?.textContent || '').trim();
+    const rows = Array.from(card.querySelectorAll('[data-export-label]')).map(function (el) {
+      return {
+        label: el.getAttribute('data-export-label') || '',
+        value: el.getAttribute('data-export-value') || '',
+        color: el.getAttribute('data-export-color') || '#005596',
+        pct: Math.max(0, Math.min(100, parseFloat(el.getAttribute('data-export-pct') || '0') || 0)),
+      };
+    });
+    const svgEl = card.querySelector('svg[data-export-svg]');
+
+    const scale = 2;
+    const width = 760;
+    const headerH = 84;
+    const footerH = 44;
+    const bodyH = svgEl ? 240 : Math.max(120, rows.length * 42 + 24);
+    const height = headerH + bodyH + footerH;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.scale(scale, scale);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.fillStyle = '#005596';
+    ctx.fillRect(0, 0, width, 4);
+
+    ctx.fillStyle = '#0f172a';
+    ctx.font = '600 18px "Public Sans", system-ui, sans-serif';
+    ctx.fillText(title, 28, 38);
+
+    if (sub) {
+      ctx.fillStyle = '#64748b';
+      ctx.font = '400 12.5px "Public Sans", system-ui, sans-serif';
+      ctx.fillText(sub, 28, 58);
+    }
+
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.moveTo(28, headerH - 8);
+    ctx.lineTo(width - 28, headerH - 8);
+    ctx.stroke();
+
+    const finishExport = function () {
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '400 11px "Public Sans", system-ui, sans-serif';
+      const stamp = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+      ctx.fillText('PRISMA · BPS Kabupaten Banjar · Diekspor ' + stamp, 28, height - 16);
+
+      const a = document.createElement('a');
+      a.download = (filePrefix || 'grafik-prisma') + '-' + new Date().toISOString().slice(0, 10) + '.png';
+      a.href = canvas.toDataURL('image/png');
+      a.click();
+      showToast('Grafik berhasil diunduh sebagai PNG.', 'ok', 2600);
+    };
+
+    if (svgEl) {
+      const clone = svgEl.cloneNode(true);
+      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      const svgText = new XMLSerializer().serializeToString(clone);
+      const img = new Image();
+      img.onload = function () {
+        ctx.drawImage(img, 28, headerH + 6, width - 56, bodyH - 18);
+        finishExport();
+      };
+      img.onerror = function () {
+        finishExport();
+      };
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgText);
+      return;
+    }
+
+    let y = headerH + 16;
+    const barX = 240;
+    const barMaxW = width - barX - 110;
+    rows.forEach(function (r) {
+      ctx.fillStyle = '#1e293b';
+      ctx.font = '500 13px "Public Sans", system-ui, sans-serif';
+      const trimmedLabel = r.label.length > 28 ? r.label.slice(0, 27) + '…' : r.label;
+      ctx.fillText(trimmedLabel, 28, y + 14);
+
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillRect(barX, y + 3, barMaxW, 14);
+
+      ctx.fillStyle = r.color;
+      ctx.fillRect(barX, y + 3, Math.max(3, (barMaxW * r.pct) / 100), 14);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '600 12.5px "JetBrains Mono", monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(r.value, width - 28, y + 14);
+      ctx.textAlign = 'left';
+
+      y += 40;
+    });
+
+    finishExport();
+  }
+  window.exportPrismaChartPng = exportPrismaChartPng;
 
   function toggleDivisionEditRow(divId, forceOpen) {
     const targetForm = document.getElementById('divEditForm-' + divId);
@@ -2791,6 +3126,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
       closeCommandPalette();
       closeAccountMenu();
       closeAllActionMenus();
+      closeOverviewCustomizer();
       closePdfPreview();
       // Modal form statis (data-static-modal="true"), modal kredensial, dan modal logout sedang memproses tidak ditutup via Escape
       document.querySelectorAll('.db-modal.is-open:not(#modalCredential)').forEach(function (m) {

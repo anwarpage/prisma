@@ -5,6 +5,7 @@
 @endif
 
 <!-- 1. 4 Metric Cards (Separate Surface Cards + Info Popovers) -->
+@if ($showOverviewKpis)
 <section class="db-metrics" aria-label="Ringkasan pembimbingan">
   <div class="db-metric">
     <div class="db-metric__label">
@@ -48,12 +49,15 @@
     <div class="db-bar db-metric__bar {{ $scoreTone($scores['INTERN_TO_MENTOR']['avg']) }}" aria-hidden="true"><span style="width:{{ $scorePct($scores['INTERN_TO_MENTOR']['avg']) }}%;"></span></div>
   </div>
 </section>
+@endif
 
 <!-- 2. Kalender Jadwal Bimbingan -->
+@if ($showOverviewCalendar)
 @include('dashboard.partials.overview-calendar', [
     'calTitle' => 'Kalender Jadwal Bimbingan',
     'calIsMentor' => true,
 ])
+@endif
 
 {{-- 3. Daftar Peserta Bimbingan (+ Perlu Ditindaklanjuti bila toggle aktif) --}}
 <div class="{{ $showOverviewTodos ? 'db-bento-main' : '' }}">

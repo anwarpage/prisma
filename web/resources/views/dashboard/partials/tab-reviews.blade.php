@@ -48,10 +48,26 @@
           </label>
         @endif
       </span>
+
+      @unless ($isLockedIntern)
+        @php $reviewsAnalyticsOn = (bool) (($widgetPrefs ?? $user->widgetPreferences())['reviews.analytics'] ?? false); @endphp
+        <button
+          type="button"
+          class="db-analytics-btn {{ $reviewsAnalyticsOn ? 'is-active' : '' }}"
+          data-analytics-toggle-btn="reviews"
+          aria-pressed="{{ $reviewsAnalyticsOn ? 'true' : 'false' }}"
+          title="Tampilkan atau sembunyikan ringkasan grafik evaluasi"
+          onclick="togglePageAnalytics('reviews', this)"
+        >
+          <x-ui.icon name="bar-chart-2" size="15" />
+          <span>Analitik</span>
+        </button>
+      @endunless
     </div>
   </div>
 
   <div data-prisma-swap="body" style="display:grid;gap:20px;">
+    @include('dashboard.partials.analytics-reviews')
   {{-- ===================================================================== --}}
   {{-- SUPER ADMIN: KELOLA ASPEK PENILAIAN STANDAR (DEFAULT 8 ASPEK)         --}}
   {{-- ===================================================================== --}}

@@ -22,6 +22,8 @@ use App\Services\EvaluationScheduleService;
 use App\Services\QrCodeSvgService;
 use App\Services\TotpService;
 use App\Support\DashboardNavigation;
+use App\Support\DashboardWidgetRegistry;
+use App\Support\EvaluationScale;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -119,6 +121,22 @@ class DashboardController extends Controller
         }
 
         $base = $this->buildBaseContext($user, $request, $activeTab, $showProjects, $isPartial);
+        $widgetPrefs = $user->widgetPreferences();
+        $activeWidgetPreset = $user->activeWidgetPreset();
+        $widgetCatalog = in_array($activeTab, ['settings', 'overview'], true)
+            ? DashboardWidgetRegistry::groupedCatalogForRole($user->role, $widgetPrefs)
+            : [];
+        $overviewWidgets = [
+            'kpis' => (bool) ($widgetPrefs['overview.kpis'] ?? true),
+            'calendar' => (bool) ($widgetPrefs['overview.calendar'] ?? false),
+            'distributions' => (bool) ($widgetPrefs['overview.distributions'] ?? false),
+            'demographics' => (bool) ($widgetPrefs['overview.demographics'] ?? false),
+            'division_load' => (bool) ($widgetPrefs['overview.division_load'] ?? false),
+            'track_and_scores' => (bool) ($widgetPrefs['overview.track_and_scores'] ?? false),
+            'todos' => (bool) ($widgetPrefs['overview.todos'] ?? false),
+            'activities' => (bool) ($widgetPrefs['overview.activities'] ?? false),
+        ];
+
         $mentorId = $user->canMentor() ? ($user->mentorProfile?->id ?? 0) : null;
         $isPureMentor = $user->isMentor();
         $isDualHat = $user->isDualHatMentor();
@@ -131,6 +149,7 @@ class DashboardController extends Controller
         $filteredMentors = collect();
         $unassignedActiveInterns = collect();
         $unassignedActiveCount = 0;
+        $mentorAnalytics = null;
         if ($activeTab === 'mentors') {
             $reqMentorView = (string) $request->query('view', $request->query('from_inbox') === 'unassigned' ? 'grouping' : 'directory');
             $mentorView = in_array($reqMentorView, ['directory', 'grouping'], true) ? $reqMentorView : 'directory';
@@ -162,14 +181,43 @@ class DashboardController extends Controller
                     ->when($filterLoad === 'active', fn ($c) => $c->filter(fn (MentorProfile $m) => (int) $m->active_interns_count > 0))
                     ->when($filterLoad === 'empty', fn ($c) => $c->filter(fn (MentorProfile $m) => (int) $m->active_interns_count === 0))
                     ->values();
+
+                if (DashboardWidgetRegistry::isPageAnalyticsActive('mentors', $widgetPrefs)) {
+                    $totalMentors = $filteredMentors->count();
+                    $activeMentorsCount = $filteredMentors->filter(fn (MentorProfile $m) => (int) $m->active_interns_count > 0)->count();
+                    $availableMentorsCount = $totalMentors - $activeMentorsCount;
+                    $totalActiveInterns = (int) $filteredMentors->sum('active_interns_count');
+
+                    $byDivision = $filteredMentors
+                        ->groupBy(fn (MentorProfile $m) => $m->division_name ?: 'Lainnya')
+                        ->map(fn (Collection $group, string $divName) => [
+                            'label' => $divName,
+                            'interns' => (int) $group->sum('active_interns_count'),
+                            'mentors' => $group->count(),
+                            'active_mentors' => $group->filter(fn (MentorProfile $m) => (int) $m->active_interns_count > 0)->count(),
+                        ])
+                        ->sortByDesc('interns')
+                        ->values()
+                        ->all();
+
+                    $mentorAnalytics = [
+                        'total_mentors' => $totalMentors,
+                        'active_mentors' => $activeMentorsCount,
+                        'available_mentors' => $availableMentorsCount,
+                        'total_active_interns' => $totalActiveInterns,
+                        'avg_load' => $activeMentorsCount > 0 ? round($totalActiveInterns / $activeMentorsCount, 1) : 0.0,
+                        'by_division' => $byDivision,
+                        'scope_label' => $filterDiv !== '' ? 'Divisi terpilih' : 'Semua divisi',
+                    ];
+                }
             }
         }
 
-        // Tab Pengaturan (Unicorn-Tech Settings Layout: appearance | workspace | security | office | policy | pdf | academic)
+        // Tab Pengaturan (Unicorn-Tech Settings Layout: appearance | workspace | analytics | security | office | policy | pdf | academic)
         $canViewOfficeSettings = $user->canViewAllOfficeData();
         $allowedSettingsSections = $canViewOfficeSettings
-            ? ['appearance', 'workspace', 'security', 'office', 'policy', 'pdf', 'academic']
-            : ['appearance', 'workspace', 'security'];
+            ? ['appearance', 'workspace', 'analytics', 'security', 'office', 'policy', 'pdf', 'academic']
+            : ['appearance', 'workspace', 'analytics', 'security'];
         $reqSettingsSection = (string) $request->query('section', '');
         if ($user->must_change_password) {
             $settingsSection = 'security';
@@ -252,44 +300,107 @@ class DashboardController extends Controller
         $internIssueFilter = in_array($request->query('filter_issue'), ['ending_soon', 'incomplete'], true)
             ? (string) $request->query('filter_issue')
             : '';
+        $internGenderFilter = in_array($request->query('filter_gender'), ['L', 'P', 'unknown'], true)
+            ? (string) $request->query('filter_gender')
+            : '';
         $interns = collect();
+        $internAnalytics = null;
         if ($activeTab === 'interns') {
-            $internsQuery = InternProfile::with([
-                'user',
-                'institution',
-                'major',
-                'mentor.user',
-                'mentor.division',
-                'mentorHistories',
-            ])
+            $internsBaseQuery = InternProfile::query()
                 ->when($user->isIntern(), fn ($q) => $q->where('user_id', $user->id))
-                ->when($scopeToOwnMentor, fn ($q) => $q->accessibleToMentor($mentorId ?? 0))
-                ->orderByDesc('start_date');
+                ->when($scopeToOwnMentor, fn ($q) => $q->accessibleToMentor($mentorId ?? 0));
 
             if ($request->filled('filter_institution')) {
-                $internsQuery->where('institution_id', $request->integer('filter_institution'));
+                $internsBaseQuery->where('institution_id', $request->integer('filter_institution'));
             }
             if ($request->filled('filter_major')) {
-                $internsQuery->where('major_id', $request->integer('filter_major'));
+                $internsBaseQuery->where('major_id', $request->integer('filter_major'));
             }
             if ($request->filled('filter_track')) {
-                $internsQuery->where('admission_track', $request->string('filter_track'));
+                $internsBaseQuery->where('admission_track', $request->string('filter_track'));
             }
             if ($user->canViewAllOfficeData() && ! $scopeToOwnMentor && $request->filled('filter_mentor')) {
-                $internsQuery->where('mentor_id', $request->integer('filter_mentor'));
+                $internsBaseQuery->where('mentor_id', $request->integer('filter_mentor'));
             }
             if ($internGroup === 'active') {
-                $internsQuery->activeNow();
+                $internsBaseQuery->activeNow();
             } elseif ($internGroup === 'alumni') {
-                $internsQuery->where(fn ($q) => $q->where('status', '!=', 'ACTIVE')->orWhereDate('end_date', '<', today()));
+                $internsBaseQuery->where(fn ($q) => $q->where('status', '!=', 'ACTIVE')->orWhereDate('end_date', '<', today()));
             }
             if ($internIssueFilter === 'ending_soon') {
-                $internsQuery->activeNow()
+                $internsBaseQuery->activeNow()
                     ->whereNotNull('end_date')
                     ->whereDate('end_date', '<=', today()->addDays($internshipPolicies['ending_soon_days']));
             } elseif ($internIssueFilter === 'incomplete') {
-                $internsQuery->activeNow()->whereNull('submitted_at');
+                $internsBaseQuery->activeNow()->whereNull('submitted_at');
             }
+
+            if (DashboardWidgetRegistry::isPageAnalyticsActive('interns', $widgetPrefs)) {
+                $analyticsRows = (clone $internsBaseQuery)
+                    ->with('institution:id,canonical_name,type')
+                    ->get(['id', 'gender', 'admission_track', 'status', 'end_date', 'institution_id']);
+
+                $genderCounts = [
+                    'L' => $analyticsRows->where('gender', 'L')->count(),
+                    'P' => $analyticsRows->where('gender', 'P')->count(),
+                    'unknown' => $analyticsRows->filter(fn (InternProfile $r) => ! in_array($r->gender, ['L', 'P'], true))->count(),
+                ];
+
+                $scopedRows = $internGenderFilter !== ''
+                    ? $analyticsRows->filter(fn (InternProfile $r) => $internGenderFilter === 'unknown'
+                        ? ! in_array($r->gender, ['L', 'P'], true)
+                        : $r->gender === $internGenderFilter)->values()
+                    : $analyticsRows;
+
+                $instTypeLabels = AcademicMasterController::INSTITUTION_TYPES;
+                $instTypes = $scopedRows
+                    ->groupBy(fn (InternProfile $r) => $r->institution?->type ?: 'UNSPECIFIED')
+                    ->map(fn (Collection $g, string $typeKey) => [
+                        'key' => $typeKey,
+                        'label' => $instTypeLabels[$typeKey] ?? 'Belum Dikategorikan',
+                        'count' => $g->count(),
+                    ])
+                    ->sortByDesc('count')
+                    ->values()
+                    ->all();
+
+                $groupLabel = match ($internGroup) {
+                    'active' => 'Peserta Aktif',
+                    'alumni' => 'Alumni',
+                    default => 'Semua Peserta',
+                };
+                $scopeSuffix = $scopeToOwnMentor ? ' · Bimbingan Saya' : '';
+
+                $internAnalytics = [
+                    'total' => $scopedRows->count(),
+                    'base_total' => $analyticsRows->count(),
+                    'scope_label' => $groupLabel.$scopeSuffix,
+                    'active_gender' => $internGenderFilter,
+                    'gender' => $genderCounts,
+                    'tracks' => [
+                        'KAMPUS_MANDIRI' => $scopedRows->where('admission_track', 'KAMPUS_MANDIRI')->count(),
+                        'MAGANGHUB_KEMNAKER' => $scopedRows->where('admission_track', 'MAGANGHUB_KEMNAKER')->count(),
+                    ],
+                    'stages' => [
+                        'active' => $scopedRows->filter(fn (InternProfile $r) => $r->is_current)->count(),
+                        'alumni' => $scopedRows->filter(fn (InternProfile $r) => ! $r->is_current)->count(),
+                    ],
+                    'institution_types' => $instTypes,
+                ];
+            }
+
+            $internsQuery = (clone $internsBaseQuery)
+                ->with([
+                    'user',
+                    'institution',
+                    'major',
+                    'mentor.user',
+                    'mentor.division',
+                    'mentorHistories',
+                ])
+                ->when($internGenderFilter === 'L' || $internGenderFilter === 'P', fn ($q) => $q->where('gender', $internGenderFilter))
+                ->when($internGenderFilter === 'unknown', fn ($q) => $q->where(fn ($gq) => $gq->whereNull('gender')->orWhereNotIn('gender', ['L', 'P'])))
+                ->orderByDesc('start_date');
 
             $interns = $this->paginateAdaptive($internsQuery, $request);
         }
@@ -315,7 +426,7 @@ class DashboardController extends Controller
         $letterYears = collect();
         $letterTotalCount = 0;
         $archiveFilters = ['type' => '', 'institution' => '', 'year' => '', 'mode' => ''];
-        if (in_array($activeTab, ['overview', 'archives'], true) && ($activeTab === 'archives' || self::OVERVIEW_WIDGETS['activities'])) {
+        if (in_array($activeTab, ['overview', 'archives'], true) && ($activeTab === 'archives' || $overviewWidgets['activities'])) {
             $lettersBase = InternshipLetter::query()
                 ->when($user->isIntern(), fn ($q) => $q->whereHas('interns', fn ($iq) => $iq->where('user_id', $user->id)))
                 ->when($isPureMentor, fn ($q) => $q->where(fn ($mq) => $mq
@@ -379,6 +490,7 @@ class DashboardController extends Controller
         $projectStats = ['total' => 0];
         $projectCategoryCounts = collect();
         $projectFilters = ['category' => '', 'team' => '', 'division' => ''];
+        $projectAnalytics = null;
         if ($showProjects && $activeTab === 'projects') {
             $projectsBase = InternProject::query()
                 ->when($user->isIntern(), fn ($q) => $q->forIntern((int) ($user->internProfile?->id ?? 0)))
@@ -408,18 +520,19 @@ class DashboardController extends Controller
                 'division' => $filterDivision,
             ];
 
-            $projectsQuery = (clone $projectsBase)
+            $applyDivisionFilter = fn (Builder $q) => $q->when($filterDivision !== '', fn (Builder $qq) => $qq->where(function (Builder $dq) use ($filterDivision) {
+                $dq->whereHas('members.mentor', fn (Builder $mq) => $mq
+                    ->where('bps_division', $filterDivision)
+                    ->orWhereHas('division', fn (Builder $dv) => $dv->where('name', $filterDivision)))
+                    ->orWhereHas('intern.mentor', fn (Builder $mq) => $mq
+                        ->where('bps_division', $filterDivision)
+                        ->orWhereHas('division', fn (Builder $dv) => $dv->where('name', $filterDivision)));
+            }));
+
+            $projectsQuery = $applyDivisionFilter(clone $projectsBase)
                 ->when($filterCategory !== '', fn ($q) => $q->where('category', $filterCategory))
                 ->when($filterTeam === 'team', fn ($q) => $q->has('members', '>=', 2))
                 ->when($filterTeam === 'solo', fn ($q) => $q->has('members', '<=', 1))
-                ->when($filterDivision !== '', fn ($q) => $q->where(function (Builder $dq) use ($filterDivision) {
-                    $dq->whereHas('members.mentor', fn (Builder $mq) => $mq
-                        ->where('bps_division', $filterDivision)
-                        ->orWhereHas('division', fn (Builder $dv) => $dv->where('name', $filterDivision)))
-                        ->orWhereHas('intern.mentor', fn (Builder $mq) => $mq
-                            ->where('bps_division', $filterDivision)
-                            ->orWhereHas('division', fn (Builder $dv) => $dv->where('name', $filterDivision)));
-                }))
                 ->with([
                     'intern.user:id,name',
                     'intern.institution:id,canonical_name',
@@ -431,6 +544,60 @@ class DashboardController extends Controller
                     'members.mentor.division:id,name',
                 ])
                 ->latest('updated_at');
+
+            if (DashboardWidgetRegistry::isPageAnalyticsActive('projects', $widgetPrefs)) {
+                $projScopeRows = $applyDivisionFilter(clone $projectsBase)
+                    ->withCount('members')
+                    ->get(['id', 'category', 'tech_stack']);
+
+                $forCatRows = $projScopeRows->when($filterTeam !== '', fn (Collection $c) => $c->filter(
+                    fn (InternProject $p) => $filterTeam === 'team' ? $p->members_count >= 2 : $p->members_count <= 1
+                ));
+                $catMap = $forCatRows->groupBy('category')->map->count();
+                $categories = [];
+                foreach (InternProject::CATEGORIES as $catKey => $catLabel) {
+                    $categories[] = [
+                        'key' => $catKey,
+                        'label' => $catLabel,
+                        'count' => (int) ($catMap[$catKey] ?? 0),
+                    ];
+                }
+                usort($categories, fn (array $a, array $b) => $b['count'] <=> $a['count']);
+
+                $forTeamRows = $projScopeRows->when($filterCategory !== '', fn (Collection $c) => $c->where('category', $filterCategory));
+                $teamCount = $forTeamRows->filter(fn (InternProject $p) => $p->members_count >= 2)->count();
+                $soloCount = $forTeamRows->count() - $teamCount;
+
+                $forStackRows = $forTeamRows->when($filterTeam !== '', fn (Collection $c) => $c->filter(
+                    fn (InternProject $p) => $filterTeam === 'team' ? $p->members_count >= 2 : $p->members_count <= 1
+                ));
+                $stackFreq = [];
+                foreach ($forStackRows as $projRow) {
+                    foreach ((array) ($projRow->tech_stack ?? []) as $tag) {
+                        $clean = trim((string) $tag);
+                        if ($clean === '') {
+                            continue;
+                        }
+                        $stackFreq[$clean] = ($stackFreq[$clean] ?? 0) + 1;
+                    }
+                }
+                arsort($stackFreq);
+                $topStacks = [];
+                foreach (array_slice($stackFreq, 0, 7, true) as $sLabel => $sCount) {
+                    $topStacks[] = ['label' => $sLabel, 'count' => $sCount];
+                }
+
+                $projectAnalytics = [
+                    'total' => $forStackRows->count(),
+                    'cat_total' => $forCatRows->count(),
+                    'team_total' => $forTeamRows->count(),
+                    'scope_label' => ($scopeToOwnMentor ? 'Bimbingan Saya' : 'Semua Proyek Kantor').($filterDivision !== '' ? ' · '.$filterDivision : ''),
+                    'categories' => $categories,
+                    'collaboration' => ['team' => $teamCount, 'solo' => $soloCount],
+                    'tech_stacks' => $topStacks,
+                ];
+            }
+
             $projects = $this->paginateAdaptive($projectsQuery, $request);
         }
 
@@ -444,6 +611,7 @@ class DashboardController extends Controller
         $logbookInterns = collect();
         $logbookAvailableMonths = collect();
         $todayLogbook = null;
+        $logbookAnalytics = null;
         if ($activeTab === 'logbooks') {
             $requestedMonth = (string) $request->query('month', now()->format('Y-m'));
             if (preg_match('/^\d{4}-\d{2}$/', $requestedMonth)) {
@@ -586,6 +754,36 @@ class DashboardController extends Controller
 
             krsort($monthBuckets);
             $logbookAvailableMonths = collect(array_values($monthBuckets));
+
+            if (DashboardWidgetRegistry::isPageAnalyticsActive('logbooks', $widgetPrefs)) {
+                $scopeLabel = $logbookMonthLabel;
+                if ($user->isIntern()) {
+                    $scopeLabel .= ' · Logbook Saya';
+                } elseif ($filterInternId !== '') {
+                    $picked = $logbookInterns->firstWhere('id', (int) $filterInternId);
+                    $scopeLabel .= ' · '.($picked?->user?->name ?? 'Peserta terpilih');
+                } elseif ($scopeToOwnMentor) {
+                    $scopeLabel .= ' · Bimbingan Saya';
+                } else {
+                    $scopeLabel .= ' · Semua Peserta';
+                }
+
+                $logbookAnalytics = [
+                    'total' => $logbookSummary['total'],
+                    'scope_label' => $scopeLabel,
+                    'attendance' => [
+                        'HADIR' => $logbookSummary['hadir'],
+                        'DINAS_LUAR' => $logbookSummary['dinas_luar'],
+                        'IZIN' => $logbookSummary['izin'],
+                        'SAKIT' => $logbookSummary['sakit'],
+                    ],
+                    'approval' => [
+                        'APPROVED' => $logbookSummary['approved'],
+                        'PENDING' => $logbookSummary['pending'],
+                        'REVISION' => $logbookSummary['revision'],
+                    ],
+                ];
+            }
         }
 
         // Pusat Aktivitas & Tindak Lanjut
@@ -672,12 +870,13 @@ class DashboardController extends Controller
         $myPeriods = collect();
         $myFeedbackState = null;
         $reviewView = $request->query('view', '');
+        $reviewAnalytics = null;
 
         if ($activeTab === 'overview') {
             $overviewMonthlyStats = $this->computeOverviewMonthlyStats($user);
             $kemnakerBatchLabels = $this->computeKemnakerBatchLabels();
 
-            if (self::OVERVIEW_WIDGETS['activities']) {
+            if ($overviewWidgets['activities']) {
                 $overviewActivities = ActivityLog::visibleTo($user)
                     ->with('actor:id,name')
                     ->orderByDesc('created_at')
@@ -744,6 +943,56 @@ class DashboardController extends Controller
             };
             if (! in_array($reviewView, $allowedViews, true)) {
                 $reviewView = $allowedViews[0];
+            }
+
+            if (DashboardWidgetRegistry::isPageAnalyticsActive('reviews', $widgetPrefs)) {
+                $evalScope = MonthlyEvaluation::accessibleTo($user);
+                $evalIds = (clone $evalScope)->pluck('id');
+                $gradeCountsRaw = (clone $evalScope)
+                    ->selectRaw('grade_summary, COUNT(*) as c')
+                    ->groupBy('grade_summary')
+                    ->pluck('c', 'grade_summary');
+
+                $evalTotal = (int) $gradeCountsRaw->sum();
+                $evalAvg = $evalTotal > 0 ? round((float) (clone $evalScope)->avg('score_avg'), 2) : null;
+
+                $grades = [];
+                foreach (['SB', 'B', 'C', 'K'] as $code) {
+                    $grades[$code] = (int) ($gradeCountsRaw[$code] ?? 0);
+                }
+
+                $aspects = [];
+                if ($evalIds->isNotEmpty()) {
+                    $aspects = DB::table('monthly_evaluation_scores')
+                        ->whereIn('monthly_evaluation_id', $evalIds)
+                        ->where('aspect_scope_snapshot', EvaluationAspect::SCOPE_GLOBAL)
+                        ->groupBy('aspect_name_snapshot')
+                        ->selectRaw('aspect_name_snapshot as name, ROUND(AVG(numeric_score), 2) as avg_score, COUNT(*) as cnt')
+                        ->orderByDesc('avg_score')
+                        ->limit(8)
+                        ->get()
+                        ->map(fn ($r) => [
+                            'label' => (string) $r->name,
+                            'avg' => (float) $r->avg_score,
+                            'grade' => EvaluationScale::gradeFromAverage((float) $r->avg_score),
+                            'count' => (int) $r->cnt,
+                        ])
+                        ->values()
+                        ->all();
+                }
+
+                $reviewAnalytics = [
+                    'total' => $evalTotal,
+                    'avg' => $evalAvg,
+                    'grade' => $evalAvg !== null ? EvaluationScale::gradeFromAverage($evalAvg) : null,
+                    'grades' => $grades,
+                    'aspects' => $aspects,
+                    'scope_label' => match (true) {
+                        $user->isIntern() => 'Evaluasi Bulanan Saya',
+                        $user->isMentor() => 'Evaluasi Peserta Bimbingan',
+                        default => 'Seluruh Evaluasi Bulanan Kantor',
+                    },
+                ];
             }
         }
 
@@ -829,7 +1078,6 @@ class DashboardController extends Controller
         }
 
         $viewName = $isPartial ? 'dashboard.partial' : 'dashboard.index';
-        $overviewWidgets = self::OVERVIEW_WIDGETS;
 
         return view($viewName, array_merge($base, compact(
             'accounts',
@@ -842,11 +1090,15 @@ class DashboardController extends Controller
             'dualHatScope',
             'activeTab',
             'overviewWidgets',
+            'widgetPrefs',
+            'activeWidgetPreset',
+            'widgetCatalog',
             'mentorView',
             'mentorFilters',
             'filteredMentors',
             'unassignedActiveInterns',
             'unassignedActiveCount',
+            'mentorAnalytics',
             'settingsSection',
             'canViewOfficeSettings',
             'activeSessions',
@@ -866,6 +1118,8 @@ class DashboardController extends Controller
             'interns',
             'internGroup',
             'internIssueFilter',
+            'internGenderFilter',
+            'internAnalytics',
             'institutions',
             'majors',
             'letters',
@@ -877,6 +1131,7 @@ class DashboardController extends Controller
             'projectStats',
             'projectCategoryCounts',
             'projectFilters',
+            'projectAnalytics',
             'logbooks',
             'logbookSummary',
             'ownPendingLogbookCount',
@@ -886,6 +1141,7 @@ class DashboardController extends Controller
             'logbookInterns',
             'logbookAvailableMonths',
             'todayLogbook',
+            'logbookAnalytics',
             'activityView',
             'activityLogs',
             'activityReadStates',
@@ -903,7 +1159,8 @@ class DashboardController extends Controller
             'mentorDueQueue',
             'myPeriods',
             'myFeedbackState',
-            'reviewView'
+            'reviewView',
+            'reviewAnalytics'
         )));
     }
 
@@ -1379,6 +1636,15 @@ class DashboardController extends Controller
             'myPeriods' => collect(),
             'myFeedbackState' => null,
             'reviewView' => '',
+            'widgetPrefs' => $user->widgetPreferences(),
+            'activeWidgetPreset' => $user->activeWidgetPreset(),
+            'widgetCatalog' => [],
+            'internGenderFilter' => '',
+            'internAnalytics' => null,
+            'projectAnalytics' => null,
+            'mentorAnalytics' => null,
+            'logbookAnalytics' => null,
+            'reviewAnalytics' => null,
         ];
     }
 

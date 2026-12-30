@@ -105,6 +105,19 @@
           <input id="mentorLocalSearch" type="search" data-tab-search="mentors" placeholder="Cari nama, divisi, NIP..." autocomplete="off">
         </label>
 
+        @php $mentorsAnalyticsOn = (bool) (($widgetPrefs ?? $user->widgetPreferences())['mentors.analytics'] ?? false); @endphp
+        <button
+          type="button"
+          class="db-analytics-btn {{ $mentorsAnalyticsOn ? 'is-active' : '' }}"
+          data-analytics-toggle-btn="mentors"
+          aria-pressed="{{ $mentorsAnalyticsOn ? 'true' : 'false' }}"
+          title="Tampilkan atau sembunyikan ringkasan grafik pembimbing"
+          onclick="togglePageAnalytics('mentors', this)"
+        >
+          <x-ui.icon name="bar-chart-2" size="15" />
+          <span>Analitik</span>
+        </button>
+
         <div class="db-view-toggle" role="group" aria-label="Mode tampilan data mentor" id="mentorViewToggle">
           <button type="button" data-view="list" onclick="setMentorView('list')" title="Tampilan Tabel">
             <x-ui.icon name="list" size="16" />
@@ -119,6 +132,7 @@
     </div>
 
     <div data-prisma-swap="body" style="display:grid;gap:16px;">
+      @include('dashboard.partials.analytics-mentors')
 
       <!-- LIST TABLE VIEW (1 kolom = 1 informasi, selaras dengan Data Peserta) -->
       <div id="mentorsListView" class="db-card">

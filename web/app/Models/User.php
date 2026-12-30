@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\DashboardWidgetRegistry;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -84,6 +85,7 @@ class User extends Authenticatable
         'sidebar_collapsed' => false,
         'activity_default_view' => 'auto',
         'activity_auto_read' => true,
+        'widgets' => [],
     ];
 
     /** @var list<string> */
@@ -225,6 +227,36 @@ class User extends Authenticatable
         $map = $this->preferencesMap();
 
         return array_key_exists($key, $map) ? $map[$key] : $default;
+    }
+
+    /**
+     * Peta visibilitas widget & grafik efektif (default peran + sparse override milik pengguna).
+     *
+     * @return array<string, bool>
+     */
+    public function widgetPreferences(): array
+    {
+        $stored = $this->preference('widgets', []);
+
+        return DashboardWidgetRegistry::resolveForRole(
+            $this->role,
+            is_array($stored) ? $stored : []
+        );
+    }
+
+    public function widgetEnabled(string $key): bool
+    {
+        return (bool) ($this->widgetPreferences()[$key] ?? false);
+    }
+
+    public function pageAnalyticsEnabled(string $page): bool
+    {
+        return DashboardWidgetRegistry::isPageAnalyticsActive($page, $this->widgetPreferences());
+    }
+
+    public function activeWidgetPreset(): string
+    {
+        return DashboardWidgetRegistry::detectPresetForRole($this->role, $this->widgetPreferences());
     }
 
     public function getPhotoUrlAttribute(): ?string

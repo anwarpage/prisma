@@ -4,6 +4,7 @@
 @endphp
 
 <!-- 1. 4 Metric Cards (Separate Surface Cards + Info Popovers) -->
+@if ($showOverviewKpis)
 <section class="db-metrics" aria-label="Ringkasan angka utama">
   <div class="db-metric">
     <div class="db-metric__label">
@@ -60,14 +61,24 @@
     </div>
   @endif
 </section>
+@endif
 
 <!-- 2. Kalender Jadwal Magang -->
+@if ($showOverviewCalendar)
 @include('dashboard.partials.overview-calendar', [
     'calTitle' => 'Kalender Jadwal Magang',
 ])
+@endif
 
 <!-- 3. Diagram Sebaran Institusi & Program Studi (Terpisah, Filter Periode, Ekspor PNG/JPG) -->
+@if ($showOverviewDistributionsCard)
 @include('dashboard.partials.overview-distributions')
+@endif
+
+<!-- 3b. Demografi Gender (L/P) & Tren Peserta Aktif Bulanan -->
+@if ($showOverviewDemographics)
+@include('dashboard.partials.overview-demographics')
+@endif
 
 {{-- 4. Distribusi Peserta per Fungsi (Manual Plotting + Kuota Kantor) + Antrean Tindakan (disembunyikan sementara via toggle) --}}
 @if ($showOverviewDistributions || $showOverviewTodos)

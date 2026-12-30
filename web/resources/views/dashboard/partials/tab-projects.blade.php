@@ -158,6 +158,21 @@
         <input id="projectLocalSearch" type="search" data-tab-search="projects" placeholder="Cari judul, peserta, kategori..." autocomplete="off">
       </label>
 
+      @if ($user->isStaff())
+        @php $projectsAnalyticsOn = (bool) (($widgetPrefs ?? $user->widgetPreferences())['projects.analytics'] ?? false); @endphp
+        <button
+          type="button"
+          class="db-analytics-btn {{ $projectsAnalyticsOn ? 'is-active' : '' }}"
+          data-analytics-toggle-btn="projects"
+          aria-pressed="{{ $projectsAnalyticsOn ? 'true' : 'false' }}"
+          title="Tampilkan atau sembunyikan ringkasan grafik proyek"
+          onclick="togglePageAnalytics('projects', this)"
+        >
+          <x-ui.icon name="bar-chart-2" size="15" />
+          <span>Analitik</span>
+        </button>
+      @endif
+
       <div class="db-view-toggle" role="group" aria-label="Mode tampilan proyek" id="projectViewToggle">
         <button type="button" data-view="list" onclick="setProjectView('list')" title="Tampilan Daftar">
           <x-ui.icon name="list" size="16" />
@@ -172,6 +187,8 @@
   </div>
 
   <div data-prisma-swap="body" style="display:grid;gap:16px;">
+    @include('dashboard.partials.analytics-projects')
+
     @if ($projectRows->isEmpty())
       <div id="projectsListView" hidden></div>
       <div id="projectsGridView" hidden></div>

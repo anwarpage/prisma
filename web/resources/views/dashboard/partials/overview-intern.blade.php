@@ -58,6 +58,7 @@
     @endphp
 
     <!-- 1. Kartu Hero Progres Masa Magang -->
+    @if ($showOverviewKpis)
     <section class="db-journey" id="internJourneyCard" aria-label="Ringkasan progres magang Anda">
       <div class="db-journey__hero">
         <div style="min-width:0;">
@@ -100,6 +101,7 @@
         </div>
       </div>
     </section>
+    @endif
 
     {{-- 2. Bento Utama: Kiri (Penempatan & Dokumen + Pembimbing BPS) | Kanan (Vertical Timeline Tahapan Magang) --}}
     <div class="db-bento-main">
