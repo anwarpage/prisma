@@ -328,315 +328,343 @@
 @endif
 
 @if ($activeTab === 'logbooks' && $user->isIntern() && ! $isLockedIntern)
-<!-- MODAL: CATAT / EDIT / REVISI ABSEN & LOGBOOK HARIAN -->
-<div id="modalLogbookForm" class="db-modal" role="dialog" aria-modal="true" aria-labelledby="logbookModalTitle" onclick="if(event.target===this)closeModal('modalLogbookForm')">
-  <div class="db-modal__panel" style="max-width:620px;">
-    <div class="db-card__head">
-      <div>
-        <h3 class="db-card__title" id="logbookModalTitle">Catat Absen &amp; Logbook Harian</h3>
-        <div class="db-card__sub" id="logbookModalSub">Semua kolom isian wajib dilengkapi. Foto dokumentasi bersifat opsional.</div>
+@php
+  $lbWin = $logbookWindow ?? \App\Models\AppSetting::logbookSubmissionWindow();
+  $wdStart = $workdayDefaults['start'] ?? \App\Models\AppSetting::DEFAULT_WORKDAY_START;
+  $wdEnd = $workdayDefaults['end'] ?? \App\Models\AppSetting::DEFAULT_WORKDAY_END;
+@endphp
+<!-- MODAL: CATAT / EDIT / REVISI LOGBOOK HARIAN (Reusable db.modal, static backdrop) -->
+<x-db.modal
+  id="modalLogbookForm"
+  title="Isi Logbook Harian"
+  title-id="logbookModalTitle"
+  subtitle="Catat kehadiran dan kegiatan kerja Anda. Foto dokumentasi bersifat opsional."
+  subtitle-id="logbookModalSub"
+  size="md"
+  :dismissable="false"
+  :form="true"
+  form-id="logbookForm"
+  :form-action="route('dashboard.logbooks.store')"
+  form-method="POST"
+  form-enctype="multipart/form-data"
+  form-onsubmit="return validateLogbookFormSubmit()"
+>
+  <input type="hidden" name="_method" id="logbookFormMethod" value="PATCH" disabled>
+  <input type="hidden" name="prevent_overwrite" id="logbookPreventOverwrite" value="1">
+
+  <!-- Kotak Peringatan Tanggal Sudah Terisi (mencegah silent overwrite) -->
+  <div id="logFormDuplicateBanner" class="db-banner db-banner--warn" style="display:none;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0;">
+    <span id="logFormDuplicateText" style="font-size:12.5px;"></span>
+    <button type="button" id="logFormDuplicateEditBtn" class="db-btn db-btn--sm" style="display:none;">Edit Tanggal Ini</button>
+  </div>
+
+  <!-- Kotak Catatan Revisi dari Pembimbing (muncul otomatis saat mode Revisi) -->
+  <div id="logFormRevisionBanner" class="db-log-rev-box" style="display:none;">
+    <div class="db-log-rev-box__title">Catatan Revisi dari Pembimbing</div>
+    <div id="logFormRevisionNote" style="white-space:pre-line;"></div>
+  </div>
+
+  <!-- Kotak Informasi Pengisian Susulan (Opsi 3A: Grace Period & Manual Review) -->
+  <div id="logFormLateBanner" class="db-banner db-banner--info" style="display:none;margin:0;font-size:12.5px;line-height:1.5;">
+    <span id="logFormLateBannerText"></span>
+  </div>
+
+  <div class="db-grid-2">
+    <div class="db-field">
+      <label class="db-label" for="logDateInput">Tanggal <span class="db-req-star" aria-hidden="true">*</span></label>
+      <input
+        id="logDateInput"
+        type="date"
+        name="log_date"
+        required
+        value="{{ now()->toDateString() }}"
+        max="{{ now()->toDateString() }}"
+        @if ($user->internProfile?->start_date) min="{{ $user->internProfile->start_date->toDateString() }}" @endif
+        onchange="checkLogbookDateDuplicate(); syncLogbookLateFields();"
+        class="db-input"
+      >
+    </div>
+    <div class="db-field">
+      <label class="db-label" for="logAttendanceInput">Status Kehadiran <span class="db-req-star" aria-hidden="true">*</span></label>
+      <select id="logAttendanceInput" name="attendance_status" required onchange="syncLogbookAttendanceFields()" class="db-select">
+        @foreach (\App\Models\DailyLogbook::ATTENDANCE_STATUSES as $attKey => $attLabel)
+          <option value="{{ $attKey }}">{{ $attLabel }}</option>
+        @endforeach
+      </select>
+    </div>
+  </div>
+
+  <div id="logTimeRow" style="display:grid;gap:6px;">
+    <div class="db-grid-2">
+      <div class="db-field">
+        <label class="db-label" for="logCheckInInput">Jam Masuk (WITA) <span class="db-req-star" aria-hidden="true">*</span></label>
+        <input id="logCheckInInput" type="time" name="check_in_time" required value="{{ $wdStart }}" class="db-input">
       </div>
-      <button type="button" class="db-icon-btn" onclick="closeModal('modalLogbookForm')" aria-label="Tutup">
-        <x-ui.icon name="x" size="16" />
-      </button>
+      <div class="db-field">
+        <label class="db-label" for="logCheckOutInput">Jam Pulang (WITA) <span class="db-req-star" aria-hidden="true">*</span></label>
+        <input id="logCheckOutInput" type="time" name="check_out_time" required value="{{ $wdEnd }}" class="db-input">
+      </div>
+    </div>
+    <div style="font-size:11.5px;color:var(--u-muted);">
+      Terisi otomatis mengikuti jam kerja standar kantor ({{ $wdStart }}–{{ $wdEnd }} WITA) dan bisa diubah manual bila jadwal Anda berbeda.
+    </div>
+  </div>
+
+  <!-- Alasan Pengisian Susulan (muncul saat log_date < today; wajib bila melewati grace period) -->
+  <div class="db-field" id="logLateReasonWrap" style="display:none;">
+    <label class="db-label" for="logLateReasonInput">
+      <span id="logLateReasonLabel">Alasan Pengisian Susulan (Opsional)</span>
+      <span id="logLateReasonStar" class="db-req-star" style="display:none;" aria-hidden="true">*</span>
+    </label>
+    <textarea
+      id="logLateReasonInput"
+      name="late_reason"
+      rows="2"
+      maxlength="500"
+      placeholder="Jelaskan secara singkat kendala atau alasan mengapa catatan tanggal ini diisi susulan..."
+      class="db-textarea"
+    ></textarea>
+  </div>
+
+  <div class="db-field">
+    <label class="db-label" for="logTitleInput"><span id="logTitleLabel">Ringkasan Kegiatan Utama</span> <span class="db-req-star" aria-hidden="true">*</span></label>
+    <input id="logTitleInput" type="text" name="activity_title" required minlength="3" maxlength="180" placeholder="Contoh: Pengolahan data kuesioner Susenas Blok IV" class="db-input">
+  </div>
+
+  <div class="db-field">
+    <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;">
+      <label class="db-label" for="logDescInput" style="margin:0;"><span id="logDescLabel">Uraian Kegiatan Harian</span> <span class="db-req-star" aria-hidden="true">*</span></label>
+      <span id="logDescCounter" style="font-size:11px;color:var(--u-muted);font-variant-numeric:tabular-nums;">0 / min. 10 karakter</span>
+    </div>
+    <textarea id="logDescInput" name="activity_description" rows="4" required minlength="10" maxlength="2000" oninput="updateLogbookDescCounter()" placeholder="Jelaskan pekerjaan yang dikerjakan, metode/alat yang dipakai, dan kendala jika ada..." class="db-textarea"></textarea>
+  </div>
+
+  <div class="db-field" id="logOutputWrap">
+    <label class="db-label" for="logOutputInput"><span id="logOutputLabel">Luaran / Hasil Kerja</span> <span class="db-req-star" aria-hidden="true">*</span></label>
+    <input id="logOutputInput" type="text" name="output_result" required minlength="3" maxlength="255" placeholder="Contoh: 35 dokumen terverifikasi / 1 modul laporan selesai" class="db-input">
+  </div>
+
+  <div class="db-field">
+    <label class="db-label" for="logPhotoInput" id="logPhotoLabel">Foto Dokumentasi Kegiatan (Opsional · JPG/PNG/WebP, maks. 3MB)</label>
+    <input id="logPhotoInput" type="file" name="photo_file" accept="image/jpeg,image/png,image/webp" onchange="previewLogbookPhoto(this)" class="db-input" style="padding-top:5px;font-size:12px;">
+
+    <div id="logPhotoNewPreviewWrap" class="db-log-photo-preview" style="display:none;margin-top:8px;">
+      <img id="logPhotoNewPreviewImg" src="" alt="Pratinjau foto dokumentasi" onclick="openPhotoLightbox(this.src, 'Pratinjau Foto Dokumentasi')">
+      <div style="min-width:0;flex:1;">
+        <div id="logPhotoNewName" style="font-size:12.5px;font-weight:600;color:var(--p-heading);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+        <div style="font-size:11.5px;color:var(--u-muted);">Siap diunggah bersama logbook</div>
+      </div>
+      <button type="button" class="db-btn db-btn--ghost db-btn--sm" onclick="clearLogbookNewPhoto()">Batal</button>
     </div>
 
-    <form id="logbookForm" action="{{ route('dashboard.logbooks.store') }}" method="POST" enctype="multipart/form-data" onsubmit="return validateLogbookFormSubmit()" class="db-card__body" style="display:grid;gap:14px;max-height:78vh;overflow-y:auto;">
-      @csrf
-      <input type="hidden" name="_method" id="logbookFormMethod" value="PATCH" disabled>
-
-      <!-- Kotak Catatan Revisi dari Pembimbing (muncul otomatis saat mode Revisi) -->
-      <div id="logFormRevisionBanner" class="db-log-rev-box" style="display:none;">
-        <div class="db-log-rev-box__title">Catatan Revisi dari Pembimbing</div>
-        <div id="logFormRevisionNote" style="white-space:pre-line;"></div>
+    <div id="logPhotoExistingWrap" class="db-log-photo-preview" style="display:none;margin-top:8px;">
+      <img id="logPhotoExistingImg" src="" alt="Foto dokumentasi tersimpan" onclick="openPhotoLightbox(this.src, 'Foto Dokumentasi Logbook')">
+      <div style="min-width:0;flex:1;">
+        <div style="font-size:12.5px;font-weight:600;color:var(--p-heading);">Foto dokumentasi tersimpan</div>
+        <div style="font-size:11.5px;color:var(--u-muted);">Pilih file baru di atas jika ingin mengganti foto.</div>
       </div>
-
-      <div class="db-grid-2">
-        <div class="db-field">
-          <label class="db-label" for="logDateInput">Tanggal <span class="db-req-star" aria-hidden="true">*</span></label>
-          <input
-            id="logDateInput"
-            type="date"
-            name="log_date"
-            required
-            value="{{ now()->toDateString() }}"
-            max="{{ now()->toDateString() }}"
-            @if ($user->internProfile?->start_date) min="{{ $user->internProfile->start_date->toDateString() }}" @endif
-            class="db-input"
-          >
-        </div>
-        <div class="db-field">
-          <label class="db-label" for="logAttendanceInput">Status Kehadiran <span class="db-req-star" aria-hidden="true">*</span></label>
-          <select id="logAttendanceInput" name="attendance_status" required onchange="syncLogbookAttendanceFields()" class="db-select">
-            @foreach (\App\Models\DailyLogbook::ATTENDANCE_STATUSES as $attKey => $attLabel)
-              <option value="{{ $attKey }}">{{ $attLabel }}</option>
-            @endforeach
-          </select>
-        </div>
-      </div>
-
-      <div class="db-grid-2" id="logTimeRow">
-        <div class="db-field">
-          <label class="db-label" for="logCheckInInput">Jam Masuk <span class="db-req-star" aria-hidden="true">*</span></label>
-          <input id="logCheckInInput" type="time" name="check_in_time" required value="{{ $workdayDefaults['start'] ?? '08:00' }}" class="db-input">
-        </div>
-        <div class="db-field">
-          <label class="db-label" for="logCheckOutInput">Jam Pulang <span class="db-req-star" aria-hidden="true">*</span></label>
-          <input id="logCheckOutInput" type="time" name="check_out_time" required value="{{ $workdayDefaults['end'] ?? '16:00' }}" class="db-input">
-        </div>
-      </div>
-
-      <div class="db-field">
-        <label class="db-label" for="logTitleInput"><span id="logTitleLabel">Ringkasan Kegiatan Utama</span> <span class="db-req-star" aria-hidden="true">*</span></label>
-        <input id="logTitleInput" type="text" name="activity_title" required minlength="3" maxlength="180" placeholder="Contoh: Pengolahan data kuesioner Susenas Blok IV" class="db-input">
-      </div>
-
-      <div class="db-field">
-        <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;">
-          <label class="db-label" for="logDescInput" style="margin:0;"><span id="logDescLabel">Uraian Kegiatan Harian</span> <span class="db-req-star" aria-hidden="true">*</span></label>
-          <span id="logDescCounter" style="font-size:11px;color:var(--u-muted);font-variant-numeric:tabular-nums;">0 / min. 10 karakter</span>
-        </div>
-        <textarea id="logDescInput" name="activity_description" rows="4" required minlength="10" maxlength="2000" oninput="updateLogbookDescCounter()" placeholder="Jelaskan pekerjaan yang dikerjakan, metode/alat yang dipakai, dan kendala jika ada..." class="db-textarea"></textarea>
-      </div>
-
-      <div class="db-field" id="logOutputWrap">
-        <label class="db-label" for="logOutputInput"><span id="logOutputLabel">Luaran / Hasil Kerja</span> <span class="db-req-star" aria-hidden="true">*</span></label>
-        <input id="logOutputInput" type="text" name="output_result" required minlength="3" maxlength="255" placeholder="Contoh: 35 dokumen terverifikasi / 1 modul laporan selesai" class="db-input">
-      </div>
-
-      <div class="db-field">
-        <label class="db-label" for="logPhotoInput">Foto Dokumentasi Kegiatan (Opsional · JPG/PNG/WebP, maks. 3MB)</label>
-        <input id="logPhotoInput" type="file" name="photo_file" accept="image/jpeg,image/png,image/webp" onchange="previewLogbookPhoto(this)" class="db-input" style="padding-top:5px;font-size:12px;">
-
-        <div id="logPhotoNewPreviewWrap" class="db-log-photo-preview" style="display:none;margin-top:8px;">
-          <img id="logPhotoNewPreviewImg" src="" alt="Pratinjau foto dokumentasi" onclick="openPhotoLightbox(this.src, 'Pratinjau Foto Dokumentasi')">
-          <div style="min-width:0;flex:1;">
-            <div id="logPhotoNewName" style="font-size:12.5px;font-weight:600;color:var(--p-heading);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
-            <div style="font-size:11.5px;color:var(--u-muted);">Siap diunggah bersama logbook</div>
-          </div>
-          <button type="button" class="db-btn db-btn--ghost db-btn--sm" onclick="clearLogbookNewPhoto()">Batal</button>
-        </div>
-
-        <div id="logPhotoExistingWrap" class="db-log-photo-preview" style="display:none;margin-top:8px;">
-          <img id="logPhotoExistingImg" src="" alt="Foto dokumentasi tersimpan" onclick="openPhotoLightbox(this.src, 'Foto Dokumentasi Logbook')">
-          <div style="min-width:0;flex:1;">
-            <div style="font-size:12.5px;font-weight:600;color:var(--p-heading);">Foto dokumentasi tersimpan</div>
-            <div style="font-size:11.5px;color:var(--u-muted);">Pilih file baru di atas jika ingin mengganti foto.</div>
-          </div>
-          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;color:var(--db-danger);flex-shrink:0;">
-            <input type="checkbox" name="remove_photo" id="logRemovePhoto" value="1">
-            <span>Hapus foto</span>
-          </label>
-        </div>
-      </div>
-
-      <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:8px;border-top:1px solid var(--u-line-soft);">
-        <button type="button" class="db-btn" onclick="closeModal('modalLogbookForm')">Batal</button>
-        <button type="submit" class="db-btn db-btn--primary" id="logbookSubmitBtn">Simpan Absen &amp; Logbook</button>
-      </div>
-    </form>
+      <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;color:var(--db-danger);flex-shrink:0;">
+        <input type="checkbox" name="remove_photo" id="logRemovePhoto" value="1">
+        <span>Hapus foto</span>
+      </label>
+    </div>
   </div>
-</div>
+
+  <x-slot:footer>
+    <span class="db-modal__foot-meta">
+      Jendela pengisian {{ $lbWin['is_all_day'] ? 'terbuka sepanjang hari' : $lbWin['open'] . '–' . $lbWin['close'] . ' WITA' }} · Toleransi H+{{ $lbWin['grace_days'] }}
+    </span>
+    <div class="db-modal__foot-actions">
+      <button type="button" class="db-btn" onclick="closeModal('modalLogbookForm')">Batal</button>
+      <button type="submit" class="db-btn db-btn--primary" id="logbookSubmitBtn">Simpan Logbook</button>
+    </div>
+  </x-slot:footer>
+</x-db.modal>
 @endif
 
 @if (in_array($activeTab, ['logbooks', 'intern-detail'], true))
-<!-- MODAL: DETAIL ABSEN & LOGBOOK HARIAN (Tersedia untuk semua peran termasuk Alumni/Mode Arsip) -->
-<div id="modalLogbookDetail" class="db-modal" role="dialog" aria-modal="true" aria-labelledby="logDetTitle" onclick="if(event.target===this)closeModal('modalLogbookDetail')">
-  <div class="db-modal__panel" style="max-width:640px;">
-    <div class="db-card__head">
-      <div style="min-width:0;">
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:4px;">
-          <span id="logDetAttendance" class="ui-chip">Hadir</span>
-          <span id="logDetApproval" class="ui-chip">Menunggu Verifikasi</span>
-        </div>
-        <h3 class="db-card__title" id="logDetTitle">Detail Logbook</h3>
-        <div class="db-card__sub" id="logDetMeta"></div>
-      </div>
-      <button type="button" class="db-icon-btn" onclick="closeModal('modalLogbookDetail')" aria-label="Tutup">
-        <x-ui.icon name="x" size="16" />
+<!-- CENTERED STRUCTURED MODAL: DETAIL & VERIFIKASI LOGBOOK HARIAN (Reusable db.modal) -->
+<x-db.modal
+  id="modalLogbookDetail"
+  title="Detail Logbook Harian"
+  title-id="logDetTitle"
+  subtitle=""
+  subtitle-id="logDetMeta"
+  size="lg"
+  :dismissable="true"
+>
+  <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+      <span id="logDetAttendance" class="ui-chip">Hadir</span>
+      <span id="logDetApproval" class="ui-chip">Menunggu Verifikasi</span>
+      <span id="logDetLateChip" class="ui-chip ui-chip--warn" style="display:none;">Susulan</span>
+    </div>
+
+    <div id="logDetNavWrap" style="display:none;align-items:center;gap:4px;">
+      <span id="logDetNavCounter" style="font-size:12px;color:var(--u-muted);font-variant-numeric:tabular-nums;margin-right:4px;"></span>
+      <button type="button" id="logDetPrevBtn" class="db-icon-btn" onclick="stepLogbookModal(-1)" aria-label="Entri sebelumnya" title="Entri sebelumnya">
+        <x-ui.icon name="chevron-left" size="15" />
+      </button>
+      <button type="button" id="logDetNextBtn" class="db-icon-btn" onclick="stepLogbookModal(1)" aria-label="Entri berikutnya" title="Entri berikutnya">
+        <x-ui.icon name="chevron-right" size="15" />
       </button>
     </div>
-
-    <div class="db-card__body" style="display:grid;gap:16px;max-height:76vh;overflow-y:auto;">
-      <!-- Box Catatan Revisi / Verifikasi Pembimbing -->
-      <div id="logDetReviewBox" style="display:none;padding:12px 14px;border-radius:10px;border:1px solid var(--u-line);background:var(--u-fill);font-size:13px;line-height:1.55;">
-        <div id="logDetReviewHead" style="font-weight:700;margin-bottom:4px;">Catatan Pembimbing</div>
-        <div id="logDetReviewNote" style="white-space:pre-line;"></div>
-      </div>
-
-      <!-- Ringkasan Meta Waktu & Peserta -->
-      <dl class="db-profile-readonly" style="margin:0;">
-        <div>
-          <dt>Tanggal</dt>
-          <dd id="logDetDate" style="font-variant-numeric:tabular-nums;">-</dd>
-        </div>
-        <div>
-          <dt>Jam Kerja</dt>
-          <dd id="logDetTime" style="font-family:var(--font-mono);font-size:12.5px;">-</dd>
-        </div>
-        <div id="logDetInternWrap" style="display:none;">
-          <dt>Peserta</dt>
-          <dd id="logDetIntern">-</dd>
-        </div>
-        <div>
-          <dt>Terakhir Diperbarui</dt>
-          <dd id="logDetUpdated" style="font-variant-numeric:tabular-nums;">-</dd>
-        </div>
-      </dl>
-
-      <div>
-        <div class="db-label" style="margin-bottom:6px;">Uraian Kegiatan Harian</div>
-        <div id="logDetDesc" style="font-size:13.5px;line-height:1.65;color:var(--u-ink);white-space:pre-line;padding:12px 14px;border-radius:10px;background:var(--u-fill);border:1px solid var(--u-line-soft);"></div>
-      </div>
-
-      <div id="logDetOutputWrap">
-        <div class="db-label" style="margin-bottom:6px;">Luaran / Hasil Kerja</div>
-        <div id="logDetOutput" style="font-size:13px;line-height:1.55;color:var(--p-heading);font-weight:500;"></div>
-      </div>
-
-      <div id="logDetPhotoWrap" style="display:none;">
-        <div class="db-label" style="margin-bottom:6px;">Foto Dokumentasi Kegiatan</div>
-        <img id="logDetPhotoImg" src="" alt="Foto dokumentasi logbook" class="db-log-photo-thumb" onclick="openPhotoLightbox(this.src, document.getElementById('logDetTitle')?.textContent || 'Foto Dokumentasi')">
-        <div style="font-size:11.5px;color:var(--u-muted);margin-top:4px;">Klik foto untuk memperbesar</div>
-      </div>
-
-      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding-top:10px;border-top:1px solid var(--u-line-soft);">
-        <div id="logDetReviewerFoot" style="font-size:12px;color:var(--u-muted);"></div>
-        <div style="display:inline-flex;flex-wrap:wrap;gap:8px;">
-          <button type="button" id="logDetReviewBtn" class="db-btn db-btn--primary db-btn--sm" style="display:none;">Verifikasi / Revisi</button>
-          <button type="button" id="logDetEditBtn" class="db-btn db-btn--sm" style="display:none;">Edit Logbook</button>
-          <button type="button" class="db-btn db-btn--sm" onclick="closeModal('modalLogbookDetail')">Tutup</button>
-        </div>
-      </div>
-    </div>
   </div>
-</div>
+
+  <!-- Box Catatan Revisi / Verifikasi Pembimbing -->
+  <div id="logDetReviewBox" style="display:none;padding:12px 14px;border-radius:10px;border:1px solid var(--u-line);background:var(--u-fill);font-size:13px;line-height:1.55;">
+    <div id="logDetReviewHead" style="font-weight:700;margin-bottom:4px;">Catatan Pembimbing</div>
+    <div id="logDetReviewNote" style="white-space:pre-line;"></div>
+  </div>
+
+  <!-- Box Informasi Pengisian Susulan (Opsi 3A) -->
+  <div id="logDetLateBox" style="display:none;padding:12px 14px;border-radius:10px;border:1px solid color-mix(in oklab, #d97706 38%, var(--u-line));background:color-mix(in oklab, #d97706 8%, var(--p-surface));font-size:12.5px;line-height:1.55;">
+    <div id="logDetLateHead" style="font-weight:700;color:#b45309;margin-bottom:3px;">Pengisian Susulan</div>
+    <div id="logDetLateReason" style="white-space:pre-line;color:var(--u-ink);"></div>
+  </div>
+
+  <!-- Ringkasan Meta Waktu & Peserta -->
+  <dl class="db-profile-readonly" style="margin:0;">
+    <div>
+      <dt>Tanggal</dt>
+      <dd id="logDetDate" style="font-variant-numeric:tabular-nums;">-</dd>
+    </div>
+    <div>
+      <dt>Jam Kerja</dt>
+      <dd id="logDetTime" style="font-family:var(--font-mono);font-size:12.5px;">-</dd>
+    </div>
+    <div id="logDetInternWrap" style="display:none;">
+      <dt>Peserta</dt>
+      <dd id="logDetIntern">-</dd>
+    </div>
+    <div>
+      <dt>Dicatat / Diperbarui</dt>
+      <dd id="logDetUpdated" style="font-variant-numeric:tabular-nums;">-</dd>
+    </div>
+  </dl>
+
+  <div>
+    <div class="db-label" style="margin-bottom:6px;">Uraian Kegiatan Harian</div>
+    <div id="logDetDesc" style="font-size:13.5px;line-height:1.65;color:var(--u-ink);white-space:pre-line;padding:12px 14px;border-radius:10px;background:var(--u-fill);border:1px solid var(--u-line-soft);"></div>
+  </div>
+
+  <div id="logDetOutputWrap">
+    <div class="db-label" style="margin-bottom:6px;">Luaran / Hasil Kerja</div>
+    <div id="logDetOutput" style="font-size:13px;line-height:1.55;color:var(--p-heading);font-weight:500;"></div>
+  </div>
+
+  <div id="logDetPhotoWrap" style="display:none;">
+    <div class="db-label" style="margin-bottom:6px;">Lampiran Foto Dokumentasi</div>
+    <img id="logDetPhotoImg" src="" alt="Foto dokumentasi logbook" class="db-log-photo-thumb" onclick="openPhotoLightbox(this.src, document.getElementById('logDetTitle')?.textContent || 'Foto Dokumentasi')">
+    <div style="font-size:11.5px;color:var(--u-muted);margin-top:4px;">Klik foto untuk memperbesar</div>
+  </div>
+
+  <!-- Inline Form Verifikasi Pembimbing (1-Step Review di dalam modal) -->
+  @if ($user->canMentor())
+    <form id="logDetInlineReviewForm" action="#" method="POST" style="display:none;padding-top:14px;border-top:1px solid var(--u-line-soft);gap:12px;">
+      @csrf
+      @method('PATCH')
+      <input type="hidden" name="approval_status" id="logDetRevStatusInput" value="APPROVED">
+      <input type="hidden" name="view" id="logDetRevViewInput" value="">
+      <input type="hidden" name="filter_intern" id="logDetRevInternInput" value="">
+      <input type="hidden" name="redirect_to" id="logDetRevRedirectInput" value="">
+
+      <div class="db-field" style="margin:0;">
+        <label class="db-label" for="logDetRevNoteInput">Verifikasi Pembimbing <span style="font-weight:400;color:var(--u-muted);">(catatan wajib jika meminta revisi)</span></label>
+        <textarea id="logDetRevNoteInput" name="mentor_note" rows="3" maxlength="500" placeholder="Tuliskan catatan verifikasi atau poin perbaikan untuk peserta..." class="db-textarea"></textarea>
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;">
+        <button type="button" class="db-btn db-btn--danger db-btn--sm" onclick="submitModalLogbookReview('REVISION')">Minta Revisi</button>
+        <button type="button" class="db-btn db-btn--primary db-btn--sm" onclick="submitModalLogbookReview('APPROVED')">Setujui Logbook</button>
+      </div>
+    </form>
+  @endif
+
+  <x-slot:footer>
+    <span id="logDetReviewerFoot" class="db-modal__foot-meta"></span>
+    <div class="db-modal__foot-actions">
+      <button type="button" id="logDetEditBtn" class="db-btn db-btn--sm" style="display:none;">Edit Logbook</button>
+      <button type="button" class="db-btn db-btn--sm" onclick="closeModal('modalLogbookDetail')">Tutup</button>
+    </div>
+  </x-slot:footer>
+</x-db.modal>
 @endif
 
 @if ($activeTab === 'logbooks')
 <!-- MODAL: UNDUH / PREVIEW REKAP PDF LOGBOOK (PILIH BULAN) -->
-<div id="modalLogbookExport" class="db-modal" role="dialog" aria-modal="true" aria-labelledby="logExportTitle" onclick="if(event.target===this)closeModal('modalLogbookExport')">
-  <div class="db-modal__panel" style="max-width:520px;">
-    <div class="db-card__head">
-      <div>
-        <h3 class="db-card__title" id="logExportTitle">Unduh Rekap PDF Logbook</h3>
-        <div class="db-card__sub">Pilih bulan laporan yang ingin diunduh atau dipratinjau dalam format resmi A4 BPS.</div>
+<x-db.modal
+  id="modalLogbookExport"
+  title="Unduh Rekap PDF Logbook"
+  title-id="logExportTitle"
+  subtitle="Pilih bulan laporan yang ingin diunduh atau dipratinjau dalam format resmi A4 BPS."
+  size="md"
+  :dismissable="true"
+>
+  @unless ($user->isIntern())
+    <div class="db-field">
+      <label class="db-label" for="logExportInternSelect">Peserta Magang <span class="db-req-star" aria-hidden="true">*</span></label>
+      <select id="logExportInternSelect" class="db-select" onchange="syncLogbookExportMonths()">
+        <option value="">-- Pilih peserta --</option>
+        @foreach ($logbookInterns as $li)
+          <option value="{{ $li->id }}" @selected(($logbookFilters['intern_id'] ?? '') === (string) $li->id)>
+            {{ $li->user?->name }} — {{ $li->institution?->canonical_name ?? '-' }}
+          </option>
+        @endforeach
+      </select>
+    </div>
+  @endunless
+
+  @if (($logbookAvailableMonths ?? collect())->isNotEmpty())
+    <div class="db-field">
+      <label class="db-label">Pilih Bulan Cepat</label>
+      <div class="db-export-month-list" id="logExportMonthList">
+        @foreach ($logbookAvailableMonths as $mOpt)
+          <button
+            type="button"
+            class="db-export-month-item {{ $mOpt['value'] === $logbookMonth ? 'is-selected' : '' }}"
+            data-export-month="{{ $mOpt['value'] }}"
+            data-export-label="{{ $mOpt['label'] }}"
+            onclick="selectLogbookExportMonth({{ Js::from($mOpt['value']) }})"
+          >
+            <div style="text-align:left;">
+              <div style="font-size:13.5px;font-weight:600;color:var(--p-heading);">{{ $mOpt['label'] }}</div>
+              <div style="font-size:11.5px;color:var(--u-muted);margin-top:2px;">
+                {{ $mOpt['total'] }} catatan · {{ $mOpt['approved'] }} disetujui{{ $mOpt['revision'] > 0 ? ' · ' . $mOpt['revision'] . ' revisi' : '' }}
+              </div>
+            </div>
+            <span class="ui-chip {{ $mOpt['total'] > 0 ? ($mOpt['approved'] === $mOpt['total'] ? 'ui-chip--ok' : 'ui-chip--sky') : '' }}" style="font-size:11px;">
+              {{ $mOpt['total'] > 0 ? $mOpt['total'] . ' entri' : 'Kosong' }}
+            </span>
+          </button>
+        @endforeach
       </div>
-      <button type="button" class="db-icon-btn" onclick="closeModal('modalLogbookExport')" aria-label="Tutup">
-        <x-ui.icon name="x" size="16" />
+    </div>
+  @endif
+
+  <div class="db-field">
+    <label class="db-label" for="logExportMonthInput">Atau Pilih Bulan Lainnya</label>
+    <input
+      id="logExportMonthInput"
+      type="month"
+      value="{{ $logbookMonth }}"
+      onchange="selectLogbookExportMonth(this.value)"
+      class="db-input"
+    >
+  </div>
+
+  <x-slot:footer>
+    <span class="db-modal__foot-meta">Format resmi A4 BPS siap tanda tangan</span>
+    <div class="db-modal__foot-actions">
+      <button type="button" class="db-btn" onclick="closeModal('modalLogbookExport')">Batal</button>
+      <button type="button" class="db-btn" onclick="triggerLogbookPdfExport(true)">Preview PDF</button>
+      <button type="button" class="db-btn db-btn--primary" onclick="triggerLogbookPdfExport(false)">
+        <x-ui.icon name="download" size="15" />
+        <span>Unduh PDF</span>
       </button>
     </div>
-
-    <div class="db-card__body" style="display:grid;gap:14px;">
-      @unless ($user->isIntern())
-        <div class="db-field">
-          <label class="db-label" for="logExportInternSelect">Peserta Magang <span class="db-req-star" aria-hidden="true">*</span></label>
-          <select id="logExportInternSelect" class="db-select">
-            <option value="">-- Pilih peserta --</option>
-            @foreach ($logbookInterns as $li)
-              <option value="{{ $li->id }}" @selected(($logbookFilters['intern_id'] ?? '') === (string) $li->id)>
-                {{ $li->user?->name }} — {{ $li->institution?->canonical_name ?? '-' }}
-              </option>
-            @endforeach
-          </select>
-        </div>
-      @endunless
-
-      @if (($logbookAvailableMonths ?? collect())->isNotEmpty())
-        <div class="db-field">
-          <label class="db-label">Pilih Bulan Cepat</label>
-          <div class="db-export-month-list" id="logExportMonthList">
-            @foreach ($logbookAvailableMonths as $mOpt)
-              <button
-                type="button"
-                class="db-export-month-item {{ $mOpt['value'] === $logbookMonth ? 'is-selected' : '' }}"
-                data-export-month="{{ $mOpt['value'] }}"
-                data-export-label="{{ $mOpt['label'] }}"
-                onclick="selectLogbookExportMonth({{ Js::from($mOpt['value']) }})"
-              >
-                <div style="text-align:left;">
-                  <div style="font-size:13.5px;font-weight:600;color:var(--p-heading);">{{ $mOpt['label'] }}</div>
-                  <div style="font-size:11.5px;color:var(--u-muted);margin-top:2px;">
-                    {{ $mOpt['total'] }} catatan · {{ $mOpt['approved'] }} disetujui{{ $mOpt['revision'] > 0 ? ' · ' . $mOpt['revision'] . ' revisi' : '' }}
-                  </div>
-                </div>
-                <span class="ui-chip {{ $mOpt['total'] > 0 ? ($mOpt['approved'] === $mOpt['total'] ? 'ui-chip--ok' : 'ui-chip--sky') : '' }}" style="font-size:11px;">
-                  {{ $mOpt['total'] > 0 ? $mOpt['total'] . ' entri' : 'Kosong' }}
-                </span>
-              </button>
-            @endforeach
-          </div>
-        </div>
-      @endif
-
-      <div class="db-field">
-        <label class="db-label" for="logExportMonthInput">Atau Pilih Bulan Lainnya</label>
-        <input
-          id="logExportMonthInput"
-          type="month"
-          value="{{ $logbookMonth }}"
-          onchange="selectLogbookExportMonth(this.value)"
-          class="db-input"
-        >
-      </div>
-
-      <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding-top:8px;border-top:1px solid var(--u-line-soft);">
-        <button type="button" class="db-btn" onclick="closeModal('modalLogbookExport')">Batal</button>
-        <button type="button" class="db-btn" onclick="triggerLogbookPdfExport(true)">Preview PDF</button>
-        <button type="button" class="db-btn db-btn--primary" onclick="triggerLogbookPdfExport(false)">
-          <x-ui.icon name="download" size="15" />
-          <span>Unduh PDF</span>
-        </button>
-      </div>
-    </div>
-  </div>
-</div>
-@endif
-
-@if (in_array($activeTab, ['logbooks', 'intern-detail'], true) && $user->canMentor())
-<!-- MODAL: VERIFIKASI / REVISI LOGBOOK (KHUSUS PEMBIMBING) -->
-<div id="modalLogbookReview" class="db-modal" onclick="if(event.target===this)closeModal('modalLogbookReview')">
-  <div class="db-modal__panel">
-    <div class="db-card__head">
-      <div>
-        <h3 class="db-card__title" id="logRevTitle">Verifikasi Logbook Harian</h3>
-        <div class="db-card__sub" id="logRevMeta"></div>
-      </div>
-      <button type="button" class="db-icon-btn" onclick="closeModal('modalLogbookReview')" aria-label="Tutup">
-        <x-ui.icon name="x" size="16" />
-      </button>
-    </div>
-
-    <form id="logbookReviewForm" action="#" method="POST" class="db-card__body" style="display:grid;gap:14px;">
-      @csrf
-      @method('PATCH')
-      <input type="hidden" name="approval_status" id="logRevStatusInput" value="APPROVED">
-      @if ($activeTab === 'intern-detail')
-        <input type="hidden" name="redirect_to" value="intern-detail">
-      @endif
-
-      <div style="padding:12px 14px;border-radius:8px;background:var(--u-fill);border:1px solid var(--u-line-soft);display:grid;gap:6px;font-size:13px;">
-        <div style="font-weight:600;color:var(--p-heading);" id="logRevActivityTitle"></div>
-        <div style="color:var(--p-body);line-height:1.5;white-space:pre-line;" id="logRevActivityDesc"></div>
-        <div id="logRevOutput" style="font-size:12px;color:var(--u-muted);display:none;"></div>
-        <div id="logRevPhotoWrap" style="display:none;margin-top:6px;">
-          <img id="logRevPhotoImg" src="" alt="Foto dokumentasi logbook" class="db-log-photo-thumb" style="max-height:180px;" onclick="openPhotoLightbox(this.src, 'Foto Dokumentasi Peserta')">
-        </div>
-      </div>
-
-      <div class="db-field">
-        <label class="db-label" for="logRevNoteInput">Catatan Pembimbing (wajib diisi jika meminta revisi)</label>
-        <textarea id="logRevNoteInput" name="mentor_note" rows="3" maxlength="500" placeholder="Tuliskan catatan verifikasi atau poin perbaikan untuk peserta..." class="db-textarea"></textarea>
-      </div>
-
-      <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding-top:4px;">
-        <button type="button" class="db-btn" onclick="closeModal('modalLogbookReview')">Batal</button>
-        <button type="button" class="db-btn db-btn--danger" onclick="submitLogbookReview('REVISION')">Minta Revisi</button>
-        <button type="button" class="db-btn db-btn--primary" onclick="submitLogbookReview('APPROVED')">Setujui Logbook</button>
-      </div>
-    </form>
-  </div>
-</div>
+  </x-slot:footer>
+</x-db.modal>
 @endif
 
 @if ($user->isOperationalManager() && in_array($activeTab, ['mentors', 'users'], true))
@@ -1356,6 +1384,16 @@
     if (wrap) wrap.style.display = 'flex';
   }
 
+  const __prismaWorkdayDefaults = @json([
+    'start' => $workdayDefaults['start'] ?? \App\Models\AppSetting::DEFAULT_WORKDAY_START,
+    'end' => $workdayDefaults['end'] ?? \App\Models\AppSetting::DEFAULT_WORKDAY_END,
+  ]);
+  const __prismaLogbookPolicy = @json([
+    'today' => now()->toDateString(),
+    'grace_days' => (int) (($logbookWindow ?? \App\Models\AppSetting::logbookSubmissionWindow())['grace_days'] ?? 3),
+  ]);
+  let __editingLogbookRecord = null;
+
   function syncLogbookAttendanceFields() {
     const att = document.getElementById('logAttendanceInput')?.value || 'HADIR';
     const isWorking = att === 'HADIR' || att === 'DINAS_LUAR';
@@ -1364,29 +1402,87 @@
     const checkOut = document.getElementById('logCheckOutInput');
     const titleLabel = document.getElementById('logTitleLabel');
     const descLabel = document.getElementById('logDescLabel');
-    const outLabel = document.getElementById('logOutputLabel');
+    const outWrap = document.getElementById('logOutputWrap');
     const outInput = document.getElementById('logOutputInput');
+    const photoLabel = document.getElementById('logPhotoLabel');
 
-    if (timeRow) timeRow.style.display = isWorking ? '' : 'none';
+    if (timeRow) timeRow.style.display = isWorking ? 'grid' : 'none';
     if (checkIn) {
       checkIn.required = isWorking;
-      if (isWorking && !checkIn.value) checkIn.value = '08:00';
+      if (isWorking && !checkIn.value) checkIn.value = __prismaWorkdayDefaults.start || '08:00';
       if (!isWorking) checkIn.value = '';
     }
     if (checkOut) {
       checkOut.required = isWorking;
-      if (isWorking && !checkOut.value) checkOut.value = '16:00';
+      if (isWorking && !checkOut.value) checkOut.value = __prismaWorkdayDefaults.end || '16:00';
       if (!isWorking) checkOut.value = '';
     }
     if (titleLabel) titleLabel.textContent = isWorking ? 'Ringkasan Kegiatan Utama' : (att === 'IZIN' ? 'Alasan Izin' : 'Keterangan Sakit');
     if (descLabel) descLabel.textContent = isWorking ? 'Uraian Kegiatan Harian' : 'Penjelasan Singkat';
-    if (outLabel) outLabel.textContent = isWorking ? 'Luaran / Hasil Kerja' : 'Tindak Lanjut / Keterangan Pendukung';
+    if (outWrap) outWrap.style.display = isWorking ? '' : 'none';
     if (outInput) {
-      outInput.required = true;
-      outInput.placeholder = isWorking
-        ? 'Contoh: 35 dokumen terverifikasi / 1 modul laporan selesai'
-        : 'Contoh: Sudah koordinasi pembimbing & tugas dilanjutkan besok';
+      outInput.required = isWorking;
+      if (!isWorking) outInput.value = '';
     }
+    if (photoLabel) {
+      photoLabel.textContent = isWorking
+        ? 'Foto Dokumentasi Kegiatan (Opsional · JPG/PNG/WebP, maks. 3MB)'
+        : 'Lampiran Surat Dokter / Bukti Izin (Opsional · JPG/PNG/WebP, maks. 3MB)';
+    }
+  }
+
+  function syncLogbookLateFields() {
+    const dateEl = document.getElementById('logDateInput');
+    const banner = document.getElementById('logFormLateBanner');
+    const bannerText = document.getElementById('logFormLateBannerText');
+    const wrap = document.getElementById('logLateReasonWrap');
+    const label = document.getElementById('logLateReasonLabel');
+    const star = document.getElementById('logLateReasonStar');
+    const input = document.getElementById('logLateReasonInput');
+    if (!dateEl || !wrap || !input) return;
+
+    let isLate = false;
+    let daysLate = 0;
+    let requiresManual = false;
+
+    if (__editingLogbookRecord && __editingLogbookRecord.id) {
+      isLate = Boolean(__editingLogbookRecord.is_late_submission);
+      daysLate = Number(__editingLogbookRecord.late_days || 0);
+      requiresManual = Boolean(__editingLogbookRecord.requires_manual_review);
+    } else if (dateEl.value && __prismaLogbookPolicy.today) {
+      const dSelected = Date.parse(dateEl.value + 'T00:00:00Z');
+      const dToday = Date.parse(__prismaLogbookPolicy.today + 'T00:00:00Z');
+      if (!Number.isNaN(dSelected) && !Number.isNaN(dToday)) {
+        daysLate = Math.max(0, Math.round((dToday - dSelected) / 86400000));
+        isLate = daysLate > 0;
+        requiresManual = daysLate > __prismaLogbookPolicy.grace_days;
+      }
+    }
+
+    if (!isLate) {
+      if (banner) banner.style.display = 'none';
+      wrap.style.display = 'none';
+      input.required = false;
+      input.minLength = 0;
+      return;
+    }
+
+    wrap.style.display = '';
+    if (banner && bannerText) {
+      banner.style.display = '';
+      banner.className = 'db-banner ' + (requiresManual ? 'db-banner--warn' : 'db-banner--info');
+      bannerText.innerHTML = requiresManual
+        ? '<strong>Pengajuan Susulan Lewat Batas (+' + daysLate + ' hari):</strong> Melewati toleransi H+' + __prismaLogbookPolicy.grace_days + ' hari. Alasan pengisian susulan wajib diisi dan entri ini akan ditinjau manual satu per satu oleh pembimbing.'
+        : '<strong>Catatan Susulan (+' + daysLate + ' hari):</strong> Masih dalam batas toleransi H+' + __prismaLogbookPolicy.grace_days + ' hari. Entri akan ditandai sebagai susulan agar transparan bagi pembimbing.';
+    }
+    if (label) {
+      label.textContent = requiresManual
+        ? 'Alasan Pengisian Susulan (Wajib · min. 10 karakter)'
+        : 'Alasan Pengisian Susulan (Opsional)';
+    }
+    if (star) star.style.display = requiresManual ? '' : 'none';
+    input.required = requiresManual;
+    input.minLength = requiresManual ? 10 : 0;
   }
 
   function validateLogbookFormSubmit() {
@@ -1403,7 +1499,54 @@
         return false;
       }
     }
+    const lateInput = document.getElementById('logLateReasonInput');
+    if (lateInput && lateInput.required && lateInput.value.trim().length < 10) {
+      lateInput.focus();
+      lateInput.setCustomValidity('Alasan pengisian susulan wajib diisi minimal 10 karakter.');
+      lateInput.reportValidity();
+      lateInput.setCustomValidity('');
+      return false;
+    }
     return true;
+  }
+
+  function checkLogbookDateDuplicate() {
+    const banner = document.getElementById('logFormDuplicateBanner');
+    const textEl = document.getElementById('logFormDuplicateText');
+    const editBtn = document.getElementById('logFormDuplicateEditBtn');
+    const submitBtn = document.getElementById('logbookSubmitBtn');
+    const methodEl = document.getElementById('logbookFormMethod');
+    const dateEl = document.getElementById('logDateInput');
+    if (!banner || !dateEl || !methodEl) return;
+
+    // Hanya berlaku pada mode buat baru (methodEl.disabled === true)
+    if (!methodEl.disabled) {
+      banner.style.display = 'none';
+      if (submitBtn) submitBtn.disabled = false;
+      return;
+    }
+
+    const datesMap = window.__prismaInternDatesMap || {};
+    const existing = datesMap[dateEl.value] || null;
+    if (!existing) {
+      banner.style.display = 'none';
+      if (submitBtn) submitBtn.disabled = false;
+      return;
+    }
+
+    banner.style.display = 'flex';
+    if (existing.approval_status === 'APPROVED') {
+      textEl.textContent = 'Tanggal ' + (existing.log_date_label || dateEl.value) + ' sudah disetujui pembimbing dan terkunci.';
+      if (editBtn) editBtn.style.display = 'none';
+      if (submitBtn) submitBtn.disabled = true;
+    } else {
+      textEl.textContent = 'Tanggal ' + (existing.log_date_label || dateEl.value) + ' sudah tercatat. Gunakan mode Edit agar tidak menimpa data lama secara tidak sengaja.';
+      if (editBtn) {
+        editBtn.style.display = '';
+        editBtn.onclick = function () { openLogbookFormModal(existing); };
+      }
+      if (submitBtn) submitBtn.disabled = true;
+    }
   }
 
   function openLogbookFormModal(data) {
@@ -1411,23 +1554,26 @@
     if (!form) return;
     const isEdit = Boolean(data && data.id);
     const isRevision = Boolean(isEdit && data.is_revision);
+    __editingLogbookRecord = isEdit ? data : null;
     const methodEl = document.getElementById('logbookFormMethod');
+    const preventEl = document.getElementById('logbookPreventOverwrite');
     const dateEl = document.getElementById('logDateInput');
 
     form.action = isEdit ? data.update_url : @json(route('dashboard.logbooks.store'));
     methodEl.disabled = !isEdit;
+    if (preventEl) preventEl.disabled = isEdit;
 
     document.getElementById('logbookModalTitle').textContent = isRevision
-      ? 'Revisi Absen & Logbook'
-      : (isEdit ? 'Edit Absen & Logbook' : 'Catat Absen & Logbook Harian');
+      ? 'Revisi Logbook Harian'
+      : (isEdit ? 'Edit Logbook Harian' : 'Isi Logbook Harian');
     document.getElementById('logbookModalSub').textContent = isRevision
       ? 'Perbaiki catatan tanggal ' + (data.log_date_label || '') + ' sesuai masukan pembimbing lalu kirim ulang.'
       : (isEdit
           ? 'Perbarui catatan tanggal ' + (data.log_date_label || '') + '. Perubahan akan diajukan ulang ke pembimbing.'
-          : 'Semua kolom isian wajib dilengkapi. Foto dokumentasi bersifat opsional.');
+          : 'Catat kehadiran dan kegiatan kerja Anda. Foto dokumentasi bersifat opsional.');
     document.getElementById('logbookSubmitBtn').textContent = isRevision
       ? 'Kirim Ulang Revisi'
-      : (isEdit ? 'Simpan Perubahan' : 'Simpan Absen & Logbook');
+      : (isEdit ? 'Simpan Perubahan' : 'Simpan Logbook');
 
     const revBanner = document.getElementById('logFormRevisionBanner');
     const revNote = document.getElementById('logFormRevisionNote');
@@ -1446,11 +1592,13 @@
       dateEl.readOnly = isEdit;
     }
     document.getElementById('logAttendanceInput').value = isEdit ? (data.attendance_status || 'HADIR') : 'HADIR';
-    document.getElementById('logCheckInInput').value = isEdit ? (data.check_in_time || '') : @json($workdayDefaults['start'] ?? '08:00');
-    document.getElementById('logCheckOutInput').value = isEdit ? (data.check_out_time || '') : @json($workdayDefaults['end'] ?? '16:00');
+    document.getElementById('logCheckInInput').value = isEdit ? (data.check_in_time || '') : (__prismaWorkdayDefaults.start || '08:00');
+    document.getElementById('logCheckOutInput').value = isEdit ? (data.check_out_time || '') : (__prismaWorkdayDefaults.end || '16:00');
     document.getElementById('logTitleInput').value = isEdit ? (data.activity_title || '') : '';
     document.getElementById('logDescInput').value = isEdit ? (data.activity_description || '') : '';
     document.getElementById('logOutputInput').value = isEdit ? (data.output_result || '') : '';
+    const lateReasonEl = document.getElementById('logLateReasonInput');
+    if (lateReasonEl) lateReasonEl.value = isEdit ? (data.late_reason || '') : '';
 
     clearLogbookNewPhoto();
     const existingWrap = document.getElementById('logPhotoExistingWrap');
@@ -1468,12 +1616,49 @@
     }
 
     syncLogbookAttendanceFields();
+    syncLogbookLateFields();
     updateLogbookDescCounter();
+    checkLogbookDateDuplicate();
     openModal('modalLogbookForm');
   }
 
-  function openLogbookDetailModal(data) {
+  let __activeLogbookModalIndex = -1;
+
+  function openLogbookModalByIndex(idx, focusReview) {
+    const list = Array.isArray(window.__prismaLogbookPayloads) ? window.__prismaLogbookPayloads : [];
+    if (idx < 0 || idx >= list.length) return;
+    __activeLogbookModalIndex = idx;
+    openLogbookDetailModal(list[idx], Boolean(focusReview), idx, list.length);
+  }
+  const openLogbookDrawerByIndex = openLogbookModalByIndex;
+
+  function stepLogbookModal(delta) {
+    const list = Array.isArray(window.__prismaLogbookPayloads) ? window.__prismaLogbookPayloads : [];
+    if (!list.length || __activeLogbookModalIndex < 0) return;
+    const next = __activeLogbookModalIndex + delta;
+    if (next < 0 || next >= list.length) return;
+    openLogbookModalByIndex(next, false);
+  }
+
+  function openLogbookDetailModal(data, focusReview, idx, total) {
     if (!data) return;
+
+    const navWrap = document.getElementById('logDetNavWrap');
+    const navCounter = document.getElementById('logDetNavCounter');
+    const prevBtn = document.getElementById('logDetPrevBtn');
+    const nextBtn = document.getElementById('logDetNextBtn');
+    if (navWrap) {
+      if (typeof idx === 'number' && typeof total === 'number' && total > 1) {
+        navWrap.style.display = 'inline-flex';
+        if (navCounter) navCounter.textContent = (idx + 1) + ' / ' + total;
+        if (prevBtn) prevBtn.disabled = idx <= 0;
+        if (nextBtn) nextBtn.disabled = idx >= total - 1;
+      } else {
+        navWrap.style.display = 'none';
+        __activeLogbookModalIndex = -1;
+      }
+    }
+
     const attChip = document.getElementById('logDetAttendance');
     if (attChip) {
       attChip.className = 'ui-chip ' + (data.attendance_tone || '');
@@ -1484,8 +1669,18 @@
       appChip.className = 'ui-chip ' + (data.approval_tone || '');
       appChip.innerHTML = '<span class="ui-dot"></span>' + (data.approval_label || '-');
     }
+    const lateChip = document.getElementById('logDetLateChip');
+    if (lateChip) {
+      if (data.is_late_submission) {
+        lateChip.style.display = '';
+        lateChip.className = 'ui-chip ' + (data.requires_manual_review ? 'ui-chip--danger' : 'ui-chip--warn');
+        lateChip.textContent = data.late_label || 'Susulan';
+      } else {
+        lateChip.style.display = 'none';
+      }
+    }
 
-    document.getElementById('logDetTitle').textContent = data.activity_title || 'Detail Logbook';
+    document.getElementById('logDetTitle').textContent = data.activity_title || 'Detail Logbook Harian';
     document.getElementById('logDetMeta').textContent = (data.log_date_label || '-')
       + (data.work_duration ? ' · Durasi ' + data.work_duration : '');
 
@@ -1501,9 +1696,26 @@
     if (internWrap && internEl) {
       if (!@json($user->isIntern()) && data.intern_name) {
         internWrap.style.display = '';
-        internEl.textContent = data.intern_name + (data.division ? ' (Fungsi ' + data.division + ')' : '');
+        internEl.textContent = data.intern_name + (data.division ? ' · ' + data.division : '');
       } else {
         internWrap.style.display = 'none';
+      }
+    }
+
+    const lateBox = document.getElementById('logDetLateBox');
+    const lateHead = document.getElementById('logDetLateHead');
+    const lateReason = document.getElementById('logDetLateReason');
+    if (lateBox && lateHead && lateReason) {
+      if (data.is_late_submission) {
+        lateBox.style.display = '';
+        lateHead.textContent = data.requires_manual_review
+          ? (data.late_label || 'Pengajuan Susulan Lewat Batas') + ' · Wajib Tinjau Manual'
+          : (data.late_label || 'Pengisian Susulan');
+        lateReason.textContent = data.late_reason
+          ? data.late_reason
+          : 'Diisi melewati tanggal kegiatan tanpa catatan tambahan.';
+      } else {
+        lateBox.style.display = 'none';
       }
     }
 
@@ -1578,20 +1790,47 @@
       }
     }
 
-    const reviewBtn = document.getElementById('logDetReviewBtn');
-    if (reviewBtn) {
-      if (data.can_review && document.getElementById('modalLogbookReview')) {
-        reviewBtn.style.display = '';
-        reviewBtn.onclick = function () {
-          closeModal('modalLogbookDetail');
-          openLogbookReviewModal(data);
-        };
+    // Inline Mentor Review Form di dalam Centered Modal
+    const inlineRevForm = document.getElementById('logDetInlineReviewForm');
+    if (inlineRevForm) {
+      if (data.can_review) {
+        inlineRevForm.style.display = 'grid';
+        inlineRevForm.action = data.review_url;
+        const noteInput = document.getElementById('logDetRevNoteInput');
+        if (noteInput) noteInput.value = data.mentor_note || '';
+        const viewInput = document.getElementById('logDetRevViewInput');
+        if (viewInput) viewInput.value = window.__prismaLogbookActiveView || '';
+        const internInput = document.getElementById('logDetRevInternInput');
+        if (internInput) internInput.value = window.__prismaLogbookFilterIntern || '';
+        const redirectInput = document.getElementById('logDetRevRedirectInput');
+        if (redirectInput) redirectInput.value = window.__prismaLogbookRedirectTo || '';
       } else {
-        reviewBtn.style.display = 'none';
+        inlineRevForm.style.display = 'none';
       }
     }
 
     openModal('modalLogbookDetail');
+    if (focusReview) {
+      setTimeout(function () {
+        document.getElementById('logDetRevNoteInput')?.focus();
+      }, 120);
+    }
+  }
+
+  function submitModalLogbookReview(status) {
+    const form = document.getElementById('logDetInlineReviewForm');
+    const noteEl = document.getElementById('logDetRevNoteInput');
+    const statusEl = document.getElementById('logDetRevStatusInput');
+    if (!form || !statusEl) return;
+    if (status === 'REVISION' && noteEl && !noteEl.value.trim()) {
+      noteEl.focus();
+      noteEl.setCustomValidity('Tuliskan catatan revisi agar peserta tahu bagian yang perlu diperbaiki.');
+      noteEl.reportValidity();
+      noteEl.setCustomValidity('');
+      return;
+    }
+    statusEl.value = status;
+    form.submit();
   }
 
   function selectLogbookExportMonth(monthVal) {
@@ -1603,13 +1842,50 @@
     });
   }
 
+  function syncLogbookExportMonths() {
+    const internSelect = document.getElementById('logExportInternSelect');
+    const listWrap = document.getElementById('logExportMonthList');
+    if (!internSelect || !listWrap) return;
+
+    const internId = internSelect.value;
+    const activeMonth = document.getElementById('logExportMonthInput')?.value || @json($logbookMonth ?? now()->format('Y-m'));
+    const map = window.__prismaLogbookInternMonthsMap || {};
+
+    if (!internId) {
+      listWrap.innerHTML = '<div style="font-size:12.5px;color:var(--u-muted);padding:10px 12px;border-radius:8px;background:var(--u-fill);border:1px solid var(--u-line-soft);">Pilih peserta di atas untuk melihat daftar bulan yang tersedia.</div>';
+      return;
+    }
+
+    const months = Array.isArray(map[internId]) ? map[internId] : [];
+    if (!months.length) {
+      listWrap.innerHTML = '<div style="font-size:12.5px;color:var(--u-muted);padding:10px 12px;border-radius:8px;background:var(--u-fill);border:1px solid var(--u-line-soft);">Peserta ini belum memiliki entri logbook. Anda tetap dapat memilih bulan di bawah untuk pratinjau format kosong.</div>';
+      return;
+    }
+
+    listWrap.innerHTML = months.map(function (mOpt) {
+      const isSel = mOpt.value === activeMonth ? ' is-selected' : '';
+      const chipTone = mOpt.total > 0 ? (mOpt.approved === mOpt.total ? 'ui-chip--ok' : 'ui-chip--sky') : '';
+      const revStr = mOpt.revision > 0 ? ' · ' + mOpt.revision + ' revisi' : '';
+      return '<button type="button" class="db-export-month-item' + isSel + '" data-export-month="' + mOpt.value + '" data-export-label="' + mOpt.label + '" onclick="selectLogbookExportMonth(\'' + mOpt.value + '\')">'
+        + '<div style="text-align:left;">'
+        + '<div style="font-size:13.5px;font-weight:600;color:var(--p-heading);">' + mOpt.label + '</div>'
+        + '<div style="font-size:11.5px;color:var(--u-muted);margin-top:2px;">' + mOpt.total + ' catatan · ' + mOpt.approved + ' disetujui' + revStr + '</div>'
+        + '</div>'
+        + '<span class="ui-chip ' + chipTone + '" style="font-size:11px;">' + mOpt.total + ' entri</span>'
+        + '</button>';
+    }).join('');
+  }
+
   function openLogbookExportModal() {
     const activeMonth = document.getElementById('logbookMonthPicker')?.value || @json($logbookMonth ?? now()->format('Y-m'));
     selectLogbookExportMonth(activeMonth);
     const internFilter = document.getElementById('logbookInternFilter');
     const internSelect = document.getElementById('logExportInternSelect');
-    if (internSelect && internFilter && internFilter.value) {
-      internSelect.value = internFilter.value;
+    if (internSelect) {
+      if (internFilter && internFilter.value) {
+        internSelect.value = internFilter.value;
+      }
+      syncLogbookExportMonths();
     }
     openModal('modalLogbookExport');
   }
@@ -1646,52 +1922,5 @@
     }
 
     window.location.href = downloadUrl;
-  }
-
-  function openLogbookReviewModal(data) {
-    const form = document.getElementById('logbookReviewForm');
-    if (!form || !data) return;
-    form.action = data.review_url;
-    document.getElementById('logRevTitle').textContent = 'Verifikasi Logbook — ' + (data.intern_name || '');
-    document.getElementById('logRevMeta').textContent = (data.log_date_label || '')
-      + ' · ' + (data.attendance_label || '')
-      + (data.check_in_time ? ' (' + data.check_in_time + (data.check_out_time ? '–' + data.check_out_time : '') + ')' : '');
-    document.getElementById('logRevActivityTitle').textContent = data.activity_title || '-';
-    document.getElementById('logRevActivityDesc').textContent = data.activity_description || '-';
-    const outEl = document.getElementById('logRevOutput');
-    if (outEl) {
-      if (data.output_result) {
-        outEl.style.display = '';
-        outEl.textContent = 'Luaran: ' + data.output_result;
-      } else {
-        outEl.style.display = 'none';
-      }
-    }
-    const revPhotoWrap = document.getElementById('logRevPhotoWrap');
-    const revPhotoImg = document.getElementById('logRevPhotoImg');
-    if (revPhotoWrap && revPhotoImg) {
-      if (data.photo_url) {
-        revPhotoImg.src = data.photo_url;
-        revPhotoWrap.style.display = '';
-      } else {
-        revPhotoImg.src = '';
-        revPhotoWrap.style.display = 'none';
-      }
-    }
-    document.getElementById('logRevNoteInput').value = data.mentor_note || '';
-    openModal('modalLogbookReview');
-  }
-
-  function submitLogbookReview(status) {
-    const noteEl = document.getElementById('logRevNoteInput');
-    if (status === 'REVISION' && !noteEl.value.trim()) {
-      noteEl.focus();
-      noteEl.setCustomValidity('Tuliskan catatan revisi agar peserta tahu bagian yang perlu diperbaiki.');
-      noteEl.reportValidity();
-      noteEl.setCustomValidity('');
-      return;
-    }
-    document.getElementById('logRevStatusInput').value = status;
-    document.getElementById('logbookReviewForm').submit();
   }
 </script>

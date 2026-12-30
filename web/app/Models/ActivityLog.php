@@ -11,7 +11,7 @@ class ActivityLog extends Model
     public $timestamps = false;
 
     public const CATEGORIES = [
-        'LOGBOOK' => 'Absen & Logbook',
+        'LOGBOOK' => 'Logbook Harian',
         'PROJECT' => 'Proyek Akhir',
         'MILESTONE' => 'Milestone Proyek',
         'EVALUATION' => 'Evaluasi',
@@ -197,7 +197,7 @@ class ActivityLog extends Model
             'overview' => 'Ringkasan',
             'interns' => 'Data Peserta',
             'mentors' => 'Data Mentor',
-            'logbooks' => 'Absen & Logbook',
+            'logbooks' => 'Logbook Harian',
             'projects' => 'Proyek Akhir',
             'reviews' => 'Evaluasi',
             'archives' => 'Dokumen',

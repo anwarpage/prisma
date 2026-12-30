@@ -18,9 +18,15 @@ class AppSetting extends Model
 
     public const DEFAULT_WORKDAY_END = '16:00';
 
+    public const DEFAULT_LOGBOOK_OPEN_TIME = '00:00';
+
+    public const DEFAULT_LOGBOOK_CLOSE_TIME = '23:59';
+
+    public const DEFAULT_LOGBOOK_GRACE_DAYS = 3;
+
     public const DEFAULT_OFFICE_NAME = 'Badan Pusat Statistik Kabupaten Banjar';
 
-    public const DEFAULT_OFFICE_SUBTITLE = 'Sistem PRISMA — Rekapitulasi Absensi & Logbook Harian Peserta Magang';
+    public const DEFAULT_OFFICE_SUBTITLE = 'Sistem PRISMA — Rekapitulasi Logbook Harian Peserta Magang';
 
     public const DEFAULT_OFFICE_ADDRESS = '';
 
@@ -138,10 +144,64 @@ class AppSetting extends Model
         return preg_match('/^\d{2}:\d{2}$/', $val) ? $val : self::DEFAULT_WORKDAY_END;
     }
 
+    public static function logbookOpenTime(): string
+    {
+        $val = static::getString('logbook_open_time', self::DEFAULT_LOGBOOK_OPEN_TIME);
+
+        return preg_match('/^\d{2}:\d{2}$/', $val) ? $val : self::DEFAULT_LOGBOOK_OPEN_TIME;
+    }
+
+    public static function logbookCloseTime(): string
+    {
+        $val = static::getString('logbook_close_time', self::DEFAULT_LOGBOOK_CLOSE_TIME);
+
+        return preg_match('/^\d{2}:\d{2}$/', $val) ? $val : self::DEFAULT_LOGBOOK_CLOSE_TIME;
+    }
+
+    public static function logbookGraceDays(): int
+    {
+        return static::getInt('logbook_grace_days', self::DEFAULT_LOGBOOK_GRACE_DAYS, 0, 30);
+    }
+
+    /**
+     * Status jendela waktu pengisian & toleransi susulan logbook harian saat ini.
+     *
+     * @return array{open: string, close: string, grace_days: int, is_open: bool, current_time: string, is_all_day: bool}
+     */
+    public static function logbookSubmissionWindow(): array
+    {
+        $policies = static::internshipPolicies();
+        $open = $policies['logbook_open_time'];
+        $close = $policies['logbook_close_time'];
+        $graceDays = $policies['logbook_grace_days'];
+        $currentTime = now()->format('H:i');
+
+        $isOpen = $currentTime >= $open && $currentTime <= $close;
+        $isAllDay = $open <= '00:01' && $close >= '23:59';
+
+        return [
+            'open' => $open,
+            'close' => $close,
+            'grace_days' => $graceDays,
+            'is_open' => $isOpen,
+            'current_time' => $currentTime,
+            'is_all_day' => $isAllDay,
+        ];
+    }
+
     /**
      * Seluruh kebijakan operasional magang & evaluasi dalam 1 query ringan.
      *
-     * @return array{evaluation_open_days: int, evaluation_min_tail_days: int, ending_soon_days: int, workday_start: string, workday_end: string}
+     * @return array{
+     *     evaluation_open_days: int,
+     *     evaluation_min_tail_days: int,
+     *     ending_soon_days: int,
+     *     workday_start: string,
+     *     workday_end: string,
+     *     logbook_open_time: string,
+     *     logbook_close_time: string,
+     *     logbook_grace_days: int
+     * }
      */
     public static function internshipPolicies(): array
     {
@@ -151,10 +211,15 @@ class AppSetting extends Model
             'ending_soon_days',
             'workday_start',
             'workday_end',
+            'logbook_open_time',
+            'logbook_close_time',
+            'logbook_grace_days',
         ]);
 
         $start = $map['workday_start'] ?? self::DEFAULT_WORKDAY_START;
         $end = $map['workday_end'] ?? self::DEFAULT_WORKDAY_END;
+        $openTime = $map['logbook_open_time'] ?? self::DEFAULT_LOGBOOK_OPEN_TIME;
+        $closeTime = $map['logbook_close_time'] ?? self::DEFAULT_LOGBOOK_CLOSE_TIME;
 
         return [
             'evaluation_open_days' => max(1, min(30, (int) ($map['evaluation_open_days'] ?? self::DEFAULT_EVALUATION_OPEN_DAYS))),
@@ -162,6 +227,9 @@ class AppSetting extends Model
             'ending_soon_days' => max(1, min(60, (int) ($map['ending_soon_days'] ?? self::DEFAULT_ENDING_SOON_DAYS))),
             'workday_start' => preg_match('/^\d{2}:\d{2}$/', $start) ? $start : self::DEFAULT_WORKDAY_START,
             'workday_end' => preg_match('/^\d{2}:\d{2}$/', $end) ? $end : self::DEFAULT_WORKDAY_END,
+            'logbook_open_time' => preg_match('/^\d{2}:\d{2}$/', $openTime) ? $openTime : self::DEFAULT_LOGBOOK_OPEN_TIME,
+            'logbook_close_time' => preg_match('/^\d{2}:\d{2}$/', $closeTime) ? $closeTime : self::DEFAULT_LOGBOOK_CLOSE_TIME,
+            'logbook_grace_days' => max(0, min(30, (int) ($map['logbook_grace_days'] ?? self::DEFAULT_LOGBOOK_GRACE_DAYS))),
         ];
     }
 

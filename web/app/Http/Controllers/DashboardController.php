@@ -607,17 +607,23 @@ class DashboardController extends Controller
             $projects = $this->paginateAdaptive($projectsQuery, $request);
         }
 
-        // Absen & Logbook Harian + Ekspor PDF Bulanan
+        // Presensi & Logbook Harian + Ekspor PDF Bulanan
         $logbooks = collect();
         $logbookSummary = ['total' => 0, 'hadir' => 0, 'dinas_luar' => 0, 'izin' => 0, 'sakit' => 0, 'pending' => 0, 'approved' => 0, 'revision' => 0];
         $ownPendingLogbookCount = 0;
         $logbookMonth = now()->format('Y-m');
         $logbookMonthLabel = now()->locale('id')->translatedFormat('F Y');
-        $logbookFilters = ['month' => $logbookMonth, 'intern_id' => '', 'status' => ''];
+        $logbookFilters = ['month' => $logbookMonth, 'intern_id' => '', 'status' => '', 'attendance' => '', 'q' => ''];
         $logbookInterns = collect();
         $logbookAvailableMonths = collect();
+        $logbookInternMonthsMap = [];
         $todayLogbook = null;
         $logbookAnalytics = null;
+        $logbookView = $user->isIntern() ? 'entries' : ($user->isMentor() ? 'queue' : 'entries');
+        $logbookInternSummaries = collect();
+        $missingTodayInterns = collect();
+        $missingTodayCount = 0;
+        $internMonthDatesMap = [];
         if ($activeTab === 'logbooks') {
             $requestedMonth = (string) $request->query('month', now()->format('Y-m'));
             if (preg_match('/^\d{4}-\d{2}$/', $requestedMonth)) {
@@ -629,10 +635,31 @@ class DashboardController extends Controller
             [$ly, $lm] = array_map('intval', explode('-', $logbookMonth));
             $logbookMonthLabel = Carbon::create($ly, $lm, 1)->locale('id')->translatedFormat('F Y');
 
+            // Tentukan sub-tampilan (view) yang valid per peran
+            $reqLogView = (string) $request->query('view', '');
+            if ($user->isIntern()) {
+                $allowedLogViews = ['entries', 'calendar'];
+                $defaultLogView = 'entries';
+            } elseif ($user->isMentor()) {
+                $allowedLogViews = ['queue', 'entries', 'summary', 'missing', 'calendar'];
+                $defaultLogView = 'queue';
+            } else {
+                $allowedLogViews = $user->canMentor()
+                    ? ['entries', 'summary', 'missing', 'queue', 'my_entries', 'calendar']
+                    : ['entries', 'summary', 'missing', 'calendar'];
+                $defaultLogView = ($isDualHat && $dualHatScope === 'mine') ? 'queue' : 'entries';
+            }
+            $logbookView = in_array($reqLogView, $allowedLogViews, true) ? $reqLogView : $defaultLogView;
+
+            // Untuk Dual-Hat: view di grup Bimbingan Saya (queue / my_entries) otomatis scope ke bimbingan sendiri
+            $logbookOwnMentorOnly = $user->isMentor()
+                || ($isDualHat && in_array($logbookView, ['queue', 'my_entries'], true))
+                || ($isDualHat && $dualHatScope === 'mine');
+
             if (! $user->isIntern()) {
                 $logbookInterns = InternProfile::query()
-                    ->when($scopeToOwnMentor, fn ($q) => $q->accessibleToMentor($mentorId ?? 0))
-                    ->with(['user:id,name', 'institution:id,canonical_name', 'mentor:id,division_id,bps_division', 'mentor.division:id,name'])
+                    ->when($logbookOwnMentorOnly, fn ($q) => $q->accessibleToMentor($mentorId ?? 0))
+                    ->with(['user:id,name,is_active', 'institution:id,canonical_name', 'mentor:id,user_id,division_id,bps_division', 'mentor.user:id,name', 'mentor.division:id,name'])
                     ->orderByDesc('start_date')
                     ->get();
             }
@@ -640,25 +667,40 @@ class DashboardController extends Controller
             $filterInternId = (! $user->isIntern() && $request->filled('filter_intern'))
                 ? (string) $request->integer('filter_intern')
                 : '';
-            if ($filterInternId !== '' && $scopeToOwnMentor && ! $logbookInterns->contains('id', (int) $filterInternId)) {
+            if ($filterInternId !== '' && $logbookOwnMentorOnly && ! $logbookInterns->contains('id', (int) $filterInternId)) {
                 $filterInternId = '';
             }
             $filterLogStatus = in_array($request->query('filter_status'), array_keys(DailyLogbook::APPROVAL_STATUSES), true)
                 ? (string) $request->query('filter_status')
                 : '';
+            $filterAttendance = in_array($request->query('filter_attendance'), array_keys(DailyLogbook::ATTENDANCE_STATUSES), true)
+                ? (string) $request->query('filter_attendance')
+                : '';
+            $filterSearch = trim((string) $request->query('q', ''));
+            if (mb_strlen($filterSearch) > 100) {
+                $filterSearch = mb_substr($filterSearch, 0, 100);
+            }
 
             $logbookFilters = [
                 'month' => $logbookMonth,
                 'intern_id' => $filterInternId,
                 'status' => $filterLogStatus,
+                'attendance' => $filterAttendance,
+                'q' => $filterSearch,
             ];
 
             $logbookBase = DailyLogbook::visibleTo($user)
-                ->when($isDualHat && $dualHatScope === 'mine', fn ($q) => $q->whereHas('intern', fn ($iq) => $iq->accessibleToMentor($mentorId ?? 0)))
+                ->when($logbookOwnMentorOnly && ! $user->isIntern(), function ($q) use ($logbookView, $mentorId) {
+                    if ($logbookView === 'queue') {
+                        return $q->whereHas('intern', fn ($iq) => $iq->where('mentor_id', $mentorId ?? 0));
+                    }
+
+                    return $q->whereHas('intern', fn ($iq) => $iq->accessibleToMentor($mentorId ?? 0));
+                })
                 ->forYearMonth($ly, $lm)
                 ->when($filterInternId !== '', fn ($q) => $q->where('intern_id', (int) $filterInternId));
 
-            $allMonthRows = (clone $logbookBase)->get(['id', 'attendance_status', 'approval_status']);
+            $allMonthRows = (clone $logbookBase)->get(['id', 'intern_id', 'log_date', 'attendance_status', 'approval_status', 'is_late_submission', 'requires_manual_review']);
             $logbookSummary = [
                 'total' => $allMonthRows->count(),
                 'hadir' => $allMonthRows->where('attendance_status', 'HADIR')->count(),
@@ -668,6 +710,8 @@ class DashboardController extends Controller
                 'pending' => $allMonthRows->where('approval_status', 'PENDING')->count(),
                 'approved' => $allMonthRows->where('approval_status', 'APPROVED')->count(),
                 'revision' => $allMonthRows->where('approval_status', 'REVISION')->count(),
+                'late' => $allMonthRows->where('is_late_submission', true)->count(),
+                'manual_review' => $allMonthRows->where('approval_status', 'PENDING')->where('requires_manual_review', true)->count(),
             ];
 
             if ($user->canMentor() && $mentorId) {
@@ -679,8 +723,93 @@ class DashboardController extends Controller
                     ->count();
             }
 
+            // Peserta aktif yang belum mengisi presensi hari ini (untuk Staff)
+            if (! $user->isIntern()) {
+                $activeInternsScope = InternProfile::query()
+                    ->activeNow()
+                    ->where(fn ($q) => $q->whereNull('start_date')->orWhereDate('start_date', '<=', today()))
+                    ->whereHas('user', fn ($uq) => $uq->where('is_active', true))
+                    ->when($user->isMentor(), fn ($q) => $q->where('mentor_id', $mentorId ?? 0))
+                    ->with(['user:id,name', 'institution:id,canonical_name', 'mentor:id,user_id,division_id,bps_division', 'mentor.user:id,name', 'mentor.division:id,name'])
+                    ->get();
+
+                $loggedTodayIds = DailyLogbook::whereDate('log_date', today())
+                    ->whereIn('intern_id', $activeInternsScope->pluck('id'))
+                    ->pluck('intern_id')
+                    ->flip();
+
+                $missingTodayInterns = $activeInternsScope
+                    ->reject(fn ($ip) => $loggedTodayIds->has($ip->id))
+                    ->sortBy(fn ($ip) => mb_strtolower($ip->user?->name ?? ''))
+                    ->values();
+                $missingTodayCount = $missingTodayInterns->count();
+            }
+
+            // Rekap per peserta untuk view=summary
+            if (! $user->isIntern() && $logbookView === 'summary') {
+                $groupedRows = $allMonthRows->groupBy('intern_id');
+                $summaryInterns = $filterInternId !== ''
+                    ? $logbookInterns->where('id', (int) $filterInternId)
+                    : $logbookInterns;
+
+                $logbookInternSummaries = $summaryInterns
+                    ->map(function (InternProfile $ip) use ($groupedRows, $ly, $lm) {
+                        $rows = $groupedRows->get($ip->id, collect());
+                        $total = $rows->count();
+                        $approved = $rows->where('approval_status', 'APPROVED')->count();
+                        $loggedDates = $rows
+                            ->map(fn ($r) => $r->log_date?->toDateString())
+                            ->filter()
+                            ->flip();
+                        $missedWorkdays = $this->countMissedWorkdaysInMonth($ly, $lm, $ip->start_date, $ip->end_date, $loggedDates);
+
+                        return (object) [
+                            'intern' => $ip,
+                            'total' => $total,
+                            'hadir' => $rows->where('attendance_status', 'HADIR')->count(),
+                            'dinas_luar' => $rows->where('attendance_status', 'DINAS_LUAR')->count(),
+                            'izin' => $rows->where('attendance_status', 'IZIN')->count(),
+                            'sakit' => $rows->where('attendance_status', 'SAKIT')->count(),
+                            'approved' => $approved,
+                            'pending' => $rows->where('approval_status', 'PENDING')->count(),
+                            'revision' => $rows->where('approval_status', 'REVISION')->count(),
+                            'late' => $rows->where('is_late_submission', true)->count(),
+                            'missed_workdays' => $missedWorkdays,
+                            'approval_rate' => $total > 0 ? (int) round(($approved / $total) * 100) : 0,
+                        ];
+                    })
+                    ->filter(function ($item) use ($filterSearch) {
+                        if ($filterSearch === '') {
+                            return $item->intern->is_current || $item->total > 0;
+                        }
+                        $needle = mb_strtolower($filterSearch);
+                        $hay = mb_strtolower(implode(' ', [
+                            $item->intern->user?->name ?? '',
+                            $item->intern->institution?->canonical_name ?? '',
+                            $item->intern->mentor?->division_name ?? '',
+                            $item->intern->mentor?->user?->name ?? '',
+                        ]));
+
+                        return str_contains($hay, $needle);
+                    })
+                    ->sortByDesc(fn ($item) => [$item->pending > 0 ? 1 : 0, $item->total, $item->intern->is_current ? 1 : 0])
+                    ->values();
+            }
+
+            $effectiveStatusFilter = $logbookView === 'queue' ? 'PENDING' : $filterLogStatus;
             $logbooksQuery = (clone $logbookBase)
-                ->when($filterLogStatus !== '', fn ($q) => $q->where('approval_status', $filterLogStatus))
+                ->when($effectiveStatusFilter !== '', fn ($q) => $q->where('approval_status', $effectiveStatusFilter))
+                ->when($filterAttendance !== '', fn ($q) => $q->where('attendance_status', $filterAttendance))
+                ->when($filterSearch !== '', function ($q) use ($filterSearch) {
+                    $like = '%'.str_replace(['%', '_'], ['\\%', '\\_'], $filterSearch).'%';
+
+                    return $q->where(function ($sq) use ($like) {
+                        $sq->where('activity_title', 'like', $like)
+                            ->orWhere('activity_description', 'like', $like)
+                            ->orWhere('output_result', 'like', $like)
+                            ->orWhereHas('intern.user', fn ($uq) => $uq->where('name', 'like', $like));
+                    });
+                })
                 ->with(['intern.user:id,name', 'intern.institution:id,canonical_name', 'intern.mentor:id,division_id,bps_division', 'intern.mentor.division:id,name', 'reviewer:id,name'])
                 ->orderByDesc('log_date')
                 ->orderByDesc('id');
@@ -691,23 +820,53 @@ class DashboardController extends Controller
                     ->whereDate('log_date', today())
                     ->with(['intern.user:id,name', 'intern.institution:id,canonical_name', 'intern.mentor:id,division_id,bps_division', 'intern.mentor.division:id,name', 'reviewer:id,name'])
                     ->first();
+
+                $internMonthEntries = DailyLogbook::where('intern_id', $user->internProfile->id)
+                    ->forYearMonth($ly, $lm)
+                    ->with(['intern.user:id,name', 'intern.institution:id,canonical_name', 'intern.mentor:id,division_id,bps_division', 'intern.mentor.division:id,name', 'reviewer:id,name'])
+                    ->get();
+
+                foreach ($internMonthEntries as $ime) {
+                    if ($ime->log_date) {
+                        $internMonthDatesMap[$ime->log_date->toDateString()] = $ime->payload($user);
+                    }
+                }
+            } elseif (! $user->isIntern() && $logbookView === 'calendar') {
+                $calTargetId = $filterInternId !== ''
+                    ? (int) $filterInternId
+                    : (int) ($logbookInterns->firstWhere('is_current', true)?->id ?? $logbookInterns->first()?->id ?? 0);
+                if ($calTargetId > 0) {
+                    $filterInternId = (string) $calTargetId;
+                    $logbookFilters['intern_id'] = $filterInternId;
+                    $staffCalEntries = DailyLogbook::where('intern_id', $calTargetId)
+                        ->forYearMonth($ly, $lm)
+                        ->with(['intern.user:id,name', 'intern.institution:id,canonical_name', 'intern.mentor:id,division_id,bps_division', 'intern.mentor.division:id,name', 'reviewer:id,name'])
+                        ->get();
+                    foreach ($staffCalEntries as $sce) {
+                        if ($sce->log_date) {
+                            $internMonthDatesMap[$sce->log_date->toDateString()] = $sce->payload($user);
+                        }
+                    }
+                }
             }
 
             $monthStatsRows = DailyLogbook::visibleTo($user)
-                ->when($isDualHat && $dualHatScope === 'mine', fn ($q) => $q->whereHas('intern', fn ($iq) => $iq->accessibleToMentor($mentorId ?? 0)))
+                ->when($logbookOwnMentorOnly && ! $user->isIntern(), fn ($q) => $q->whereHas('intern', fn ($iq) => $iq->accessibleToMentor($mentorId ?? 0)))
                 ->when($filterInternId !== '', fn ($q) => $q->where('intern_id', (int) $filterInternId))
-                ->get(['log_date', 'approval_status']);
+                ->get(['intern_id', 'log_date', 'approval_status']);
 
             $monthBuckets = [];
+            $perInternBuckets = [];
             foreach ($monthStatsRows as $mrow) {
                 if (! $mrow->log_date) {
                     continue;
                 }
                 $key = $mrow->log_date->format('Y-m');
+                $label = $mrow->log_date->copy()->startOfMonth()->locale('id')->translatedFormat('F Y');
                 if (! isset($monthBuckets[$key])) {
                     $monthBuckets[$key] = [
                         'value' => $key,
-                        'label' => $mrow->log_date->copy()->startOfMonth()->locale('id')->translatedFormat('F Y'),
+                        'label' => $label,
                         'total' => 0,
                         'approved' => 0,
                         'revision' => 0,
@@ -718,6 +877,32 @@ class DashboardController extends Controller
                     $monthBuckets[$key]['approved']++;
                 } elseif ($mrow->approval_status === 'REVISION') {
                     $monthBuckets[$key]['revision']++;
+                }
+
+                if (! $user->isIntern()) {
+                    $iid = (string) $mrow->intern_id;
+                    if (! isset($perInternBuckets[$iid][$key])) {
+                        $perInternBuckets[$iid][$key] = [
+                            'value' => $key,
+                            'label' => $label,
+                            'total' => 0,
+                            'approved' => 0,
+                            'revision' => 0,
+                        ];
+                    }
+                    $perInternBuckets[$iid][$key]['total']++;
+                    if ($mrow->approval_status === 'APPROVED') {
+                        $perInternBuckets[$iid][$key]['approved']++;
+                    } elseif ($mrow->approval_status === 'REVISION') {
+                        $perInternBuckets[$iid][$key]['revision']++;
+                    }
+                }
+            }
+
+            if (! $user->isIntern()) {
+                foreach ($perInternBuckets as $iid => $buckets) {
+                    krsort($buckets);
+                    $logbookInternMonthsMap[$iid] = array_values($buckets);
                 }
             }
 
@@ -1239,6 +1424,12 @@ class DashboardController extends Controller
             'logbookFilters',
             'logbookInterns',
             'logbookAvailableMonths',
+            'logbookInternMonthsMap',
+            'logbookView',
+            'logbookInternSummaries',
+            'missingTodayInterns',
+            'missingTodayCount',
+            'internMonthDatesMap',
             'todayLogbook',
             'logbookAnalytics',
             'activityView',
@@ -1390,13 +1581,20 @@ class DashboardController extends Controller
         if (! preg_match('/^\d{4}-\d{2}$/', $detailLogbookMonth)) {
             $detailLogbookMonth = now()->format('Y-m');
         }
+        $detailLogbookView = $request->query('log_view') === 'calendar' ? 'calendar' : 'entries';
         [$dly, $dlm] = array_map('intval', explode('-', $detailLogbookMonth));
         $detailLogbooks = DailyLogbook::where('intern_id', $intern->id)
             ->forYearMonth($dly, $dlm)
-            ->with('reviewer:id,name')
+            ->with(['intern.user:id,name', 'intern.institution:id,canonical_name', 'intern.mentor:id,division_id,bps_division', 'intern.mentor.division:id,name', 'reviewer:id,name'])
             ->orderByDesc('log_date')
             ->get();
         $detailLogbookTotalCount = DailyLogbook::where('intern_id', $intern->id)->count();
+        $detailLogbookDatesMap = [];
+        foreach ($detailLogbooks as $dlEntry) {
+            if ($dlEntry->log_date) {
+                $detailLogbookDatesMap[$dlEntry->log_date->toDateString()] = $dlEntry->payload($user);
+            }
+        }
 
         $viewName = $isPartial ? 'dashboard.partial' : 'dashboard.index';
 
@@ -1409,7 +1607,9 @@ class DashboardController extends Controller
             'detailSelectedSlot' => $selectedSlot,
             'detailAspectAverages' => $detailAspectAverages,
             'detailLogbookMonth' => $detailLogbookMonth,
+            'detailLogbookView' => $detailLogbookView,
             'detailLogbooks' => $detailLogbooks,
+            'detailLogbookDatesMap' => $detailLogbookDatesMap,
             'detailLogbookTotalCount' => $detailLogbookTotalCount,
             'activeGlobalAspects' => $activeGlobalAspects,
             'activeCurriculumAspects' => $activeCurriculumAspects,
@@ -1720,9 +1920,15 @@ class DashboardController extends Controller
             'ownPendingLogbookCount' => 0,
             'logbookMonth' => $month,
             'logbookMonthLabel' => now()->locale('id')->translatedFormat('F Y'),
-            'logbookFilters' => ['month' => $month, 'intern_id' => '', 'status' => ''],
+            'logbookFilters' => ['month' => $month, 'intern_id' => '', 'status' => '', 'attendance' => '', 'q' => ''],
             'logbookInterns' => collect(),
             'logbookAvailableMonths' => collect(),
+            'logbookInternMonthsMap' => [],
+            'logbookView' => 'entries',
+            'logbookInternSummaries' => collect(),
+            'missingTodayInterns' => collect(),
+            'missingTodayCount' => 0,
+            'internMonthDatesMap' => [],
             'todayLogbook' => null,
             'activityView' => 'todos',
             'activityLogs' => collect(),
@@ -2157,12 +2363,14 @@ class DashboardController extends Controller
             'start' => AppSetting::workdayStart(),
             'end' => AppSetting::workdayEnd(),
         ];
+        $logbookWindow = AppSetting::logbookSubmissionWindow();
 
         return compact(
             'user',
             'officeQuota',
             'officeActiveCount',
             'workdayDefaults',
+            'logbookWindow',
             'divisions',
             'activeDivisions',
             'mentors',
@@ -2251,5 +2459,43 @@ class DashboardController extends Controller
             'avg' => $avg,
             'aspects' => $aspects,
         ];
+    }
+
+    /**
+     * Hitung jumlah hari kerja (Sen–Jum) yang sudah lewat pada bulan terpilih tanpa entri logbook.
+     *
+     * @param  Collection<string, int|string>  $loggedDatesMap
+     */
+    private function countMissedWorkdaysInMonth(
+        int $year,
+        int $month,
+        ?Carbon $startDate,
+        ?Carbon $endDate,
+        Collection $loggedDatesMap
+    ): int {
+        $monthStart = Carbon::create($year, $month, 1)->startOfDay();
+        $monthEnd = $monthStart->copy()->endOfMonth()->startOfDay();
+        $yesterday = today()->subDay()->startOfDay();
+
+        $rangeStart = $startDate ? $monthStart->copy()->max($startDate->copy()->startOfDay()) : $monthStart;
+        $rangeEnd = $monthEnd->copy()->min($yesterday);
+        if ($endDate) {
+            $rangeEnd = $rangeEnd->min($endDate->copy()->startOfDay());
+        }
+
+        if ($rangeStart->gt($rangeEnd)) {
+            return 0;
+        }
+
+        $missed = 0;
+        $cursor = $rangeStart->copy();
+        while ($cursor->lte($rangeEnd)) {
+            if (! $cursor->isWeekend() && ! $loggedDatesMap->has($cursor->toDateString())) {
+                $missed++;
+            }
+            $cursor->addDay();
+        }
+
+        return $missed;
     }
 }

@@ -1519,8 +1519,8 @@
           <div class="db-card">
             <div class="db-card__head">
               <div>
-                <h2 class="db-card__title">Jam Kerja Standar Absensi &amp; Logbook</h2>
-                <div class="db-card__sub">Nilai jam masuk dan pulang bawaan saat peserta membuka formulir absensi harian baru</div>
+                <h2 class="db-card__title">Kebijakan Logbook Harian &amp; Jam Kerja</h2>
+                <div class="db-card__sub">Atur jam kerja standar (bawaan otomatis di form), jendela jam buka–tutup pengisian, dan batas toleransi isi susulan</div>
               </div>
             </div>
 
@@ -1537,6 +1537,7 @@
                     @disabled(! $canManageOfficeSettings)
                     class="db-input"
                   >
+                  <div style="font-size:11.5px;color:var(--u-muted);line-height:1.4;">Terisi otomatis pada form logbook dan tetap bisa diubah manual oleh peserta bila berbeda.</div>
                 </div>
 
                 <div class="db-field">
@@ -1550,6 +1551,55 @@
                     @disabled(! $canManageOfficeSettings)
                     class="db-input"
                   >
+                  <div style="font-size:11.5px;color:var(--u-muted);line-height:1.4;">Bisa disesuaikan kapan saja (misal saat Ramadan atau jadwal kerja khusus).</div>
+                </div>
+              </div>
+
+              <div style="border-top:1px solid var(--u-line-soft);padding-top:14px;display:grid;gap:14px;">
+                <div class="db-grid-3">
+                  <div class="db-field">
+                    <label class="db-label" for="policyLogbookOpenTime">Jam Buka Pengisian (WITA)</label>
+                    <input
+                      id="policyLogbookOpenTime"
+                      type="time"
+                      name="logbook_open_time"
+                      required
+                      value="{{ old('logbook_open_time', $policies['logbook_open_time']) }}"
+                      @disabled(! $canManageOfficeSettings)
+                      class="db-input"
+                    >
+                    <div style="font-size:11.5px;color:var(--u-muted);line-height:1.4;">Contoh: <code>00:01</code> (sepanjang hari) atau <code>07:30</code>.</div>
+                  </div>
+
+                  <div class="db-field">
+                    <label class="db-label" for="policyLogbookCloseTime">Jam Tutup Pengisian (WITA)</label>
+                    <input
+                      id="policyLogbookCloseTime"
+                      type="time"
+                      name="logbook_close_time"
+                      required
+                      value="{{ old('logbook_close_time', $policies['logbook_close_time']) }}"
+                      @disabled(! $canManageOfficeSettings)
+                      class="db-input"
+                    >
+                    <div style="font-size:11.5px;color:var(--u-muted);line-height:1.4;">Contoh: <code>23:59</code> (sepanjang hari) atau <code>21:00</code>.</div>
+                  </div>
+
+                  <div class="db-field">
+                    <label class="db-label" for="policyLogbookGraceDays">Toleransi Susulan (Hari)</label>
+                    <input
+                      id="policyLogbookGraceDays"
+                      type="number"
+                      name="logbook_grace_days"
+                      min="0"
+                      max="30"
+                      required
+                      value="{{ old('logbook_grace_days', $policies['logbook_grace_days']) }}"
+                      @disabled(! $canManageOfficeSettings)
+                      class="db-input"
+                    >
+                    <div style="font-size:11.5px;color:var(--u-muted);line-height:1.4;">Melewati <strong>H+{{ $policies['logbook_grace_days'] }}</strong>, peserta wajib menulis alasan susulan dan dikecualikan dari persetujuan massal.</div>
+                  </div>
                 </div>
               </div>
 
@@ -1708,7 +1758,7 @@
                     <div id="pdfPrevAddress" class="db-pdf-sheet__addr" @if ($pdfConf['office_address'] === '') hidden @endif>{{ $pdfConf['office_address'] }}</div>
                   </div>
 
-                  <div class="db-pdf-sheet__doc-title">Laporan Absensi &amp; Logbook Harian Magang</div>
+                  <div class="db-pdf-sheet__doc-title">Laporan Logbook Harian Magang</div>
 
                   <div class="db-pdf-sheet__skeleton" aria-hidden="true">
                     <span class="db-pdf-sheet__bar" style="width:72%;"></span>

@@ -263,7 +263,8 @@ class DashboardAnalyticsAndWidgetsTest extends TestCase
             ->get(route('dashboard', ['tab' => 'logbooks']))
             ->assertOk()
             ->assertSee('id="logbooksAnalyticsStrip"', false)
-            ->assertSee('Komposisi Presensi Bulanan')
+            ->assertSee('id="logbooksKpiGrid"', false)
+            ->assertSee('Komposisi Kehadiran Bulanan')
             ->assertSee('Status Verifikasi Logbook');
 
         $this->actingAs($admin->fresh())

@@ -46,7 +46,7 @@ final class DashboardNavigation
             'items' => [
                 ['id' => 'interns', 'label' => 'Data Peserta', 'icon' => 'users', 'roles' => self::STAFF_ROLES],
                 ['id' => 'mentors', 'label' => 'Data Mentor', 'icon' => 'folder-user', 'roles' => self::DIRECTORY_ROLES],
-                ['id' => 'logbooks', 'label' => 'Logbook', 'icon' => 'folder-clock', 'roles' => self::ALL_ROLES, 'search' => 'absen presensi harian'],
+                ['id' => 'logbooks', 'label' => 'Logbook Harian', 'icon' => 'folder-clock', 'roles' => self::ALL_ROLES, 'search' => 'logbook harian absen absensi presensi kehadiran jurnal'],
                 ['id' => 'projects', 'label' => 'Proyek Akhir', 'icon' => 'folder-code', 'roles' => self::ALL_ROLES, 'requires_projects' => true],
                 ['id' => 'reviews', 'label' => 'Evaluasi', 'icon' => 'file-check', 'roles' => self::ALL_ROLES],
                 ['id' => 'archives', 'label' => 'Dokumen', 'icon' => 'folder-open', 'roles' => self::ALL_ROLES, 'search' => 'dokumen arsip surat cv resume curriculum vitae riwayat hidup pengantar penerimaan'],

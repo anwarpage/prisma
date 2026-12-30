@@ -158,15 +158,27 @@ class AccountController extends Controller
     {
         Gate::authorize('settings.manage-policy');
 
+        $currentPolicies = AppSetting::internshipPolicies();
+
         $data = $request->validate([
             'evaluation_open_days' => ['required', 'integer', 'min:1', 'max:30'],
             'evaluation_min_tail_days' => ['required', 'integer', 'min:1', 'max:28'],
             'ending_soon_days' => ['required', 'integer', 'min:1', 'max:60'],
             'workday_start' => ['required', 'date_format:H:i'],
             'workday_end' => ['required', 'date_format:H:i', 'after:workday_start'],
+            'logbook_open_time' => ['nullable', 'date_format:H:i'],
+            'logbook_close_time' => ['nullable', 'date_format:H:i', 'after:logbook_open_time'],
+            'logbook_grace_days' => ['nullable', 'integer', 'min:0', 'max:30'],
         ], [
             'workday_end.after' => 'Jam pulang standar harus lebih akhir daripada jam masuk standar.',
+            'logbook_close_time.after' => 'Jam tutup pengisian logbook harus lebih akhir daripada jam buka.',
         ]);
+
+        $openTime = $data['logbook_open_time'] ?? $currentPolicies['logbook_open_time'];
+        $closeTime = $data['logbook_close_time'] ?? $currentPolicies['logbook_close_time'];
+        $graceDays = array_key_exists('logbook_grace_days', $data) && $data['logbook_grace_days'] !== null
+            ? (int) $data['logbook_grace_days']
+            : $currentPolicies['logbook_grace_days'];
 
         AppSetting::setMany([
             'evaluation_open_days' => (int) $data['evaluation_open_days'],
@@ -174,19 +186,26 @@ class AccountController extends Controller
             'ending_soon_days' => (int) $data['ending_soon_days'],
             'workday_start' => $data['workday_start'],
             'workday_end' => $data['workday_end'],
+            'logbook_open_time' => $openTime,
+            'logbook_close_time' => $closeTime,
+            'logbook_grace_days' => $graceDays,
         ]);
 
         GovernanceAuditor::record(
             action: 'office_policy_updated',
-            reason: 'Evaluasi H-'.$data['evaluation_open_days'].', sisa hari < '.$data['evaluation_min_tail_days'].'h, pengingat selesai H-'.$data['ending_soon_days'].', jam kerja '.$data['workday_start'].'–'.$data['workday_end'],
+            reason: 'Evaluasi H-'.$data['evaluation_open_days'].', sisa hari < '.$data['evaluation_min_tail_days'].'h, pengingat selesai H-'.$data['ending_soon_days'].', jam kerja '.$data['workday_start'].'–'.$data['workday_end'].', jendela logbook '.$openTime.'–'.$closeTime.' (toleransi H+'.$graceDays.')',
             metadata: [
                 'target_name' => 'Kebijakan Magang & Evaluasi',
-                'policies' => $data,
+                'policies' => array_merge($data, [
+                    'logbook_open_time' => $openTime,
+                    'logbook_close_time' => $closeTime,
+                    'logbook_grace_days' => $graceDays,
+                ]),
             ]
         );
 
         return redirect()->route('dashboard', ['tab' => 'settings', 'section' => 'policy'])
-            ->with('status', 'Kebijakan magang, evaluasi, dan jam kerja standar berhasil diperbarui.');
+            ->with('status', 'Kebijakan magang, evaluasi, dan logbook harian berhasil diperbarui.');
     }
 
     public function updatePdfIdentity(Request $request): RedirectResponse

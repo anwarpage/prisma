@@ -3160,7 +3160,7 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
 
   function updatePdfLivePreview() {
     const nameVal = (document.getElementById('pdfOfficeName')?.value || '').trim() || 'Badan Pusat Statistik Kabupaten Banjar';
-    const subVal = (document.getElementById('pdfOfficeSubtitle')?.value || '').trim() || 'Sistem PRISMA — Rekapitulasi Absensi & Logbook Harian Peserta Magang';
+    const subVal = (document.getElementById('pdfOfficeSubtitle')?.value || '').trim() || 'Sistem PRISMA — Rekapitulasi Logbook Harian Peserta Magang';
     const addrVal = (document.getElementById('pdfOfficeAddress')?.value || '').trim();
     const cityVal = (document.getElementById('pdfCity')?.value || '').trim() || 'Martapura';
     const footVal = (document.getElementById('pdfFooterNote')?.value || '').trim() || 'Dokumen ini dicetak secara otomatis melalui PRISMA BPS Kabupaten Banjar';

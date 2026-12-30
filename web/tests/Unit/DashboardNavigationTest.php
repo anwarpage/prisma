@@ -130,7 +130,7 @@ class DashboardNavigationTest extends TestCase
 
         $this->assertSame('Utama', $byTab['overview']['meta']);
         $this->assertStringContainsString('utama', $byTab['overview']['search']);
-        $this->assertSame('Logbook', $byTab['logbooks']['title']);
+        $this->assertSame('Logbook Harian', $byTab['logbooks']['title']);
         $this->assertStringContainsString('absen', $byTab['logbooks']['search']);
         $this->assertStringContainsString('presensi', $byTab['logbooks']['search']);
         $this->assertSame('Utama', $byTab['activities']['meta']);

@@ -193,9 +193,9 @@ class DashboardTodoService
                 'n' => $pendingLogbooks,
                 'priority' => 'medium',
                 'category' => 'Logbook',
-                'text' => $pendingLogbooks.' entri absen & logbook harian menunggu verifikasi pembimbing',
+                'text' => $pendingLogbooks.' entri logbook harian menunggu verifikasi pembimbing',
                 'tab' => 'logbooks',
-                'label' => 'Absen & Logbook',
+                'label' => 'Logbook Harian',
                 'action_label' => 'Buka Pending',
                 'url' => route('dashboard', ['tab' => 'logbooks', 'filter_status' => 'PENDING', 'from_inbox' => 'pending_logbooks']),
             ]);
@@ -268,7 +268,7 @@ class DashboardTodoService
                     'category' => 'Logbook',
                     'text' => $pendingLogbookCount.' entri logbook harian peserta bimbingan menunggu verifikasi Anda',
                     'tab' => 'logbooks',
-                    'label' => 'Absen & Logbook',
+                    'label' => 'Logbook Harian',
                     'action_label' => 'Verifikasi Logbook',
                     'url' => route('dashboard', ['tab' => 'logbooks', 'filter_status' => 'PENDING', 'from_inbox' => 'pending_logbooks']),
                 ]);
@@ -307,9 +307,9 @@ class DashboardTodoService
                 $todos->push([
                     'priority' => 'medium',
                     'category' => 'Logbook',
-                    'text' => 'Anda belum mencatat absen & logbook harian hari ini',
+                    'text' => 'Anda belum mencatat logbook harian hari ini',
                     'tab' => 'logbooks',
-                    'label' => 'Absen & Logbook',
+                    'label' => 'Logbook Harian',
                     'action_label' => 'Isi Logbook',
                     'url' => route('dashboard', ['tab' => 'logbooks', 'from_inbox' => 'today_logbook']),
                 ]);
@@ -323,7 +323,7 @@ class DashboardTodoService
                     'category' => 'Logbook',
                     'text' => $revisionLogbooks.' entri logbook harian perlu direvisi sesuai catatan pembimbing',
                     'tab' => 'logbooks',
-                    'label' => 'Absen & Logbook',
+                    'label' => 'Logbook Harian',
                     'action_label' => 'Revisi Logbook',
                     'url' => route('dashboard', ['tab' => 'logbooks', 'filter_status' => 'REVISION', 'from_inbox' => 'revision_logbooks']),
                 ]);

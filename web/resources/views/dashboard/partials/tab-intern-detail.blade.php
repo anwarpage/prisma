@@ -37,7 +37,7 @@
           'active' => $detailSection === 'profile',
       ],
       [
-          'label' => 'Absen & Logbook',
+          'label' => 'Logbook Harian',
           'href' => route('dashboard.interns.show', ['intern' => $di, 'section' => 'logbooks']),
           'active' => $detailSection === 'logbooks',
           'count' => $detailLogbookTotalCount ?? 0,
@@ -697,101 +697,75 @@
     @endif
   @endif
 
-  <!-- SECTION 1B: ABSEN & LOGBOOK HARIAN -->
+  <!-- SECTION 1B: LOGBOOK HARIAN -->
   @if ($detailSection === 'logbooks')
     @php
       $dlMonth = $detailLogbookMonth ?? now()->format('Y-m');
+      $dlView = $detailLogbookView ?? 'entries';
       [$dly, $dlm] = array_map('intval', explode('-', $dlMonth));
-      $dlMonthLabel = \Carbon\Carbon::create($dly, $dlm, 1)->locale('id')->translatedFormat('F Y');
+      $dlBaseDate = \Carbon\Carbon::create($dly, $dlm, 1);
+      $dlMonthLabel = $dlBaseDate->locale('id')->translatedFormat('F Y');
+      $dlPrevMonth = $dlBaseDate->copy()->subMonth()->format('Y-m');
+      $dlNextMonth = $dlBaseDate->copy()->addMonth()->format('Y-m');
+      $dlTodayMonth = now()->format('Y-m');
     @endphp
-    <div class="db-card">
-      <div class="db-card__head">
-        <div>
-          <h2 class="db-card__title">Absen &amp; Logbook Harian · {{ $dlMonthLabel }}</h2>
-          <div class="db-card__sub">Rekap kehadiran dan aktivitas harian {{ $di->user->name }}</div>
+    <div style="display:grid;gap:16px;">
+      <div class="db-toolbar">
+        <div class="db-toolbar__group">
+          <nav class="db-seg-nav" aria-label="Mode tampilan logbook peserta">
+            <a href="{{ route('dashboard.interns.show', ['intern' => $di, 'section' => 'logbooks', 'month' => $dlMonth, 'log_view' => 'entries']) }}" class="{{ $dlView === 'entries' ? 'is-active' : '' }}">Daftar</a>
+            <a href="{{ route('dashboard.interns.show', ['intern' => $di, 'section' => 'logbooks', 'month' => $dlMonth, 'log_view' => 'calendar']) }}" class="{{ $dlView === 'calendar' ? 'is-active' : '' }}">Kalender</a>
+          </nav>
+
+          @if ($dlView !== 'calendar')
+            <form action="{{ route('dashboard.interns.show', $di) }}" method="GET" style="display:inline-flex;align-items:center;gap:6px;">
+              <input type="hidden" name="section" value="logbooks">
+              <input type="hidden" name="log_view" value="{{ $dlView }}">
+              <input type="month" name="month" value="{{ $dlMonth }}" onchange="this.form.requestSubmit()" class="db-input" style="width:auto;height:34px;font-size:12.5px;" aria-label="Pilih bulan logbook">
+            </form>
+          @endif
         </div>
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-          <form action="{{ route('dashboard.interns.show', $di) }}" method="GET" style="display:inline-flex;align-items:center;gap:6px;">
-            <input type="hidden" name="section" value="logbooks">
-            <input type="month" name="month" value="{{ $dlMonth }}" onchange="this.form.requestSubmit()" class="db-input" style="width:auto;height:32px;font-size:12px;">
-          </form>
+
+        <div class="db-toolbar__group">
           <a href="{{ route('dashboard.logbooks.pdf', ['intern_id' => $di->id, 'month' => $dlMonth]) }}" data-no-pjax class="db-btn db-btn--primary db-btn--sm">
-            Unduh PDF Bulanan
+            <x-ui.icon name="download" size="14" />
+            <span>Unduh PDF Bulanan</span>
           </a>
         </div>
       </div>
 
-      <div class="db-table-wrap">
-        <table class="db-table">
-          <thead>
-            <tr>
-              <th style="width:130px;">Tanggal</th>
-              <th style="width:140px;">Kehadiran</th>
-              <th>Uraian Kegiatan &amp; Luaran</th>
-              <th style="width:140px;">Status</th>
-              <th style="text-align:right;width:165px;">Aksi</th>
-            </tr>
-          </thead>
-          <tbody>
-            @forelse (($detailLogbooks ?? collect()) as $dl)
-              @php $dlPayload = $dl->payload($user); @endphp
-              <tr>
-                <td style="font-variant-numeric:tabular-nums;white-space:nowrap;">
-                  <div style="font-weight:600;">{{ $dl->log_date->format('d M Y') }}</div>
-                  <div style="font-size:11.5px;color:var(--u-muted);">{{ $dl->log_date->locale('id')->translatedFormat('l') }}</div>
-                </td>
-                <td>
-                  <span class="ui-chip {{ $dl->attendance_tone }}"><span class="ui-dot"></span>{{ $dl->attendance_label }}</span>
-                  @if ($dl->check_in_time)
-                    <div style="font-size:11.5px;color:var(--u-muted);margin-top:4px;font-family:var(--font-mono);">{{ $dl->check_in_time }}{{ $dl->check_out_time ? ' – ' . $dl->check_out_time : '' }}</div>
-                  @endif
-                </td>
-                <td>
-                  <button type="button" class="db-log-title-btn" onclick="openLogbookDetailModal({{ Js::from($dlPayload) }})">{{ $dl->activity_title }}</button>
-                  <div class="db-log-clamp">{{ $dl->activity_description }}</div>
-                  <div class="db-log-meta-row">
-                    @if ($dl->output_result)
-                      <span><strong>Luaran:</strong> {{ \Illuminate\Support\Str::limit($dl->output_result, 60) }}</span>
-                    @endif
-                    @if ($dl->photo_path)
-                      <span class="db-log-pill"><x-ui.icon name="image" size="12" /><span>Foto</span></span>
-                    @endif
-                    @if ($dl->mentor_note)
-                      <span class="db-log-pill {{ $dl->approval_status === 'REVISION' ? 'db-log-pill--rev' : '' }}">Ada catatan pembimbing</span>
-                    @endif
-                  </div>
-                </td>
-                <td>
-                  <span class="ui-chip {{ $dl->approval_tone }}"><span class="ui-dot"></span>{{ $dl->approval_label }}</span>
-                </td>
-                <td style="text-align:right;white-space:nowrap;">
-                  <div style="display:inline-flex;gap:6px;">
-                    <button type="button" onclick="openLogbookDetailModal({{ Js::from($dlPayload) }})" class="db-btn db-btn--ghost db-btn--sm">Detail</button>
-                    @if (! empty($isCurrentMentor))
-                      @if ($dl->approval_status !== 'APPROVED')
-                        <form action="{{ route('dashboard.logbooks.review', $dl) }}" method="POST" style="display:inline;">
-                          @csrf
-                          @method('PATCH')
-                          <input type="hidden" name="approval_status" value="APPROVED">
-                          <input type="hidden" name="redirect_to" value="intern-detail">
-                          <button type="submit" class="db-btn db-btn--primary db-btn--sm">Setujui</button>
-                        </form>
-                      @endif
-                      <button type="button" onclick="openLogbookReviewModal({{ Js::from($dlPayload) }})" class="db-btn db-btn--sm">Revisi</button>
-                    @endif
-                  </div>
-                </td>
-              </tr>
-            @empty
-              <tr>
-                <td colspan="5" style="text-align:center;padding:30px;color:var(--u-muted);">
-                  Belum ada entri absen &amp; logbook pada bulan {{ $dlMonthLabel }}.
-                </td>
-              </tr>
-            @endforelse
-          </tbody>
-        </table>
-      </div>
+      @if ($dlView === 'calendar')
+        <x-db.logbook-calendar
+          :month="$dlMonth"
+          :month-label="$dlMonthLabel"
+          :dates-map="$detailLogbookDatesMap ?? []"
+          :intern="$di"
+          :can-write="false"
+          :window="$logbookWindow ?? \App\Models\AppSetting::logbookSubmissionWindow()"
+          :prev-url="route('dashboard.interns.show', ['intern' => $di, 'section' => 'logbooks', 'month' => $dlPrevMonth, 'log_view' => 'calendar'])"
+          :today-url="route('dashboard.interns.show', ['intern' => $di, 'section' => 'logbooks', 'month' => $dlTodayMonth, 'log_view' => 'calendar'])"
+          :next-url="route('dashboard.interns.show', ['intern' => $di, 'section' => 'logbooks', 'month' => $dlNextMonth, 'log_view' => 'calendar'])"
+        />
+      @else
+        <div class="db-card">
+          <div class="db-card__head">
+            <div>
+              <h2 class="db-card__title">Logbook Harian · {{ $dlMonthLabel }}</h2>
+              <div class="db-card__sub">Rekap kehadiran dan aktivitas harian {{ $di->user->name }}</div>
+            </div>
+          </div>
+
+          <x-db.logbook-table
+            :entries="$detailLogbooks ?? collect()"
+            :user="$user"
+            :show-intern="false"
+            :selectable="false"
+            :month="$dlMonth"
+            :month-label="$dlMonthLabel"
+            redirect-to="intern-detail"
+          />
+        </div>
+      @endif
     </div>
   @endif
 

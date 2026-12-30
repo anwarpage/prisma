@@ -31,6 +31,10 @@ class DailyLogbook extends Model
         'activity_description',
         'output_result',
         'photo_path',
+        'is_late_submission',
+        'late_days',
+        'late_reason',
+        'requires_manual_review',
         'approval_status',
         'mentor_note',
         'reviewed_by',
@@ -42,6 +46,9 @@ class DailyLogbook extends Model
         return [
             'log_date' => 'date',
             'reviewed_at' => 'datetime',
+            'is_late_submission' => 'boolean',
+            'late_days' => 'integer',
+            'requires_manual_review' => 'boolean',
         ];
     }
 
@@ -83,6 +90,18 @@ class DailyLogbook extends Model
             'REVISION' => 'ui-chip--danger',
             default => 'ui-chip--warn',
         };
+    }
+
+    public function getLateLabelAttribute(): ?string
+    {
+        if (! $this->is_late_submission) {
+            return null;
+        }
+        $days = max(1, (int) ($this->late_days ?? 1));
+
+        return $this->requires_manual_review
+            ? 'Susulan Lewat Batas (+'.$days.' hr)'
+            : 'Susulan (+'.$days.' hr)';
     }
 
     public function getPhotoUrlAttribute(): ?string
@@ -175,6 +194,11 @@ class DailyLogbook extends Model
             'output_result' => $this->output_result,
             'photo_url' => $this->photo_url,
             'has_photo' => (bool) $this->photo_path,
+            'is_late_submission' => (bool) $this->is_late_submission,
+            'late_days' => (int) ($this->late_days ?? 0),
+            'late_reason' => $this->late_reason,
+            'requires_manual_review' => (bool) $this->requires_manual_review,
+            'late_label' => $this->late_label,
             'approval_status' => $this->approval_status,
             'approval_label' => $this->approval_label,
             'approval_tone' => $this->approval_tone,

@@ -163,7 +163,7 @@
     @endif
   </div>
 
-  <div class="doc-title">Laporan Absensi &amp; Logbook Harian Magang</div>
+  <div class="doc-title">Laporan Logbook Harian Magang</div>
   <div class="doc-period">Periode Bulan: <strong>{{ $monthLabel }}</strong></div>
 
   <table class="meta-table">
@@ -248,6 +248,9 @@
           </td>
           <td>
             <span class="badge {{ $appBadge }}">{{ $entry->approval_label }}</span>
+            @if ($entry->is_late_submission)
+              <div class="muted" style="margin-top:2px;"><em>{{ $entry->late_label }}</em></div>
+            @endif
             @if ($entry->reviewed_at)
               <div class="muted" style="margin-top:3px;">{{ $entry->reviewed_at->format('d/m/Y') }}</div>
             @endif
@@ -259,7 +262,7 @@
       @empty
         <tr>
           <td colspan="5" style="text-align:center;padding:18px;color:#64748b;">
-            Belum ada catatan absensi dan logbook harian pada bulan {{ $monthLabel }}.
+            Belum ada catatan logbook harian pada bulan {{ $monthLabel }}.
           </td>
         </tr>
       @endforelse

@@ -43,9 +43,9 @@ final class DashboardWidgetRegistry
             'roles' => User::LEADERSHIP_ROLES,
         ],
         'logbooks' => [
-            'label' => 'Absen & Logbook',
+            'label' => 'Logbook Harian',
             'icon' => 'folder-clock',
-            'subtitle' => 'Panel komposisi kehadiran bulanan dan status verifikasi logbook harian.',
+            'subtitle' => 'Kartu metrik ringkasan, komposisi kehadiran bulanan, dan status verifikasi logbook harian.',
             'roles' => User::ALL_ROLES,
         ],
         'reviews' => [
@@ -379,12 +379,12 @@ final class DashboardWidgetRegistry
         ],
 
         // =====================================================================
-        // 5. ABSEN & LOGBOOK (LOGBOOKS)
+        // 5. LOGBOOK HARIAN (LOGBOOKS)
         // =====================================================================
         'logbooks.analytics' => [
             'page' => 'logbooks',
-            'label' => 'Tampilkan Panel Grafik Logbook',
-            'description' => 'Menampilkan ringkasan visual kehadiran dan status verifikasi bulan terpilih.',
+            'label' => 'Tampilkan Panel Analitik Logbook',
+            'description' => 'Menampilkan kartu ringkasan angka dan grafik kehadiran serta verifikasi bulan terpilih.',
             'kind' => 'panel',
             'roles' => User::ALL_ROLES,
             'defaults' => [
@@ -396,10 +396,26 @@ final class DashboardWidgetRegistry
             ],
             'minimal' => false,
         ],
+        'logbooks.kpis' => [
+            'page' => 'logbooks',
+            'parent' => 'logbooks.analytics',
+            'label' => 'Kartu Ringkasan Angka (KPI)',
+            'description' => 'Empat kartu metrik cepat (Total Catatan, Hadir, Menunggu Verifikasi, Disetujui) yang juga berfungsi sebagai filter klik.',
+            'kind' => 'metric',
+            'roles' => User::ALL_ROLES,
+            'defaults' => [
+                User::ROLE_SUPER_ADMIN => true,
+                User::ROLE_KEPALA_BPS => true,
+                User::ROLE_ADMIN => true,
+                User::ROLE_MENTOR => true,
+                User::ROLE_INTERN => true,
+            ],
+            'minimal' => true,
+        ],
         'logbooks.attendance_chart' => [
             'page' => 'logbooks',
             'parent' => 'logbooks.analytics',
-            'label' => 'Komposisi Presensi Bulanan',
+            'label' => 'Komposisi Kehadiran Bulanan',
             'description' => 'Proporsi status Hadir, Dinas Luar / WFH, Izin, dan Sakit pada bulan terpilih.',
             'kind' => 'chart',
             'roles' => User::ALL_ROLES,

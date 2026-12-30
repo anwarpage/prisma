@@ -129,17 +129,28 @@ class InternDashboardRevisionTest extends TestCase
         $nadia = $this->u('nadia.putri@mhs.ulm.ac.id');
         $rizkyAlumni = $this->u('rizky.pratama@poliban.ac.id');
 
-        // 1. Halaman logbook menampilkan metrik tunggal "Hadir", modal detail, dan modal unduh pilih bulan
+        // 1. Halaman logbook menampilkan modal detail terpusat, modal unduh pilih bulan, dan metrik opsional via toggle Analitik
         $this->actingAs($kaspul)
             ->get('/dashboard?tab=logbooks&month=2026-12')
             ->assertOk()
-            ->assertSee('Total Catatan')
-            ->assertSee('>Hadir<', false)
-            ->assertDontSee('Hadir &amp; Dinas Luar', false)
-            ->assertDontSee('Disetujui / Revisi')
+            ->assertDontSee('id="logbooksKpiGrid"', false)
             ->assertSee('id="modalLogbookDetail"', false)
             ->assertSee('id="modalLogbookExport"', false)
             ->assertSee('enctype="multipart/form-data"', false);
+
+        // Saat Analitik diaktifkan, kartu metrik reusable tampil dengan label tunggal "Hadir"
+        $this->actingAs($kaspul)
+            ->postJson(route('dashboard.settings.update'), ['widgets' => ['logbooks.analytics' => true]])
+            ->assertOk();
+
+        $this->actingAs($kaspul->fresh())
+            ->get('/dashboard?tab=logbooks&month=2026-12')
+            ->assertOk()
+            ->assertSee('id="logbooksKpiGrid"', false)
+            ->assertSee('Total Catatan')
+            ->assertSee('>Hadir<', false)
+            ->assertDontSee('Hadir &amp; Dinas Luar', false)
+            ->assertDontSee('Disetujui / Revisi');
 
         // 2. Validasi ketat: jam pulang dan luaran wajib diisi untuk HADIR
         $this->actingAs($kaspul)->post(route('dashboard.logbooks.store'), [
@@ -150,13 +161,13 @@ class InternDashboardRevisionTest extends TestCase
             'activity_description' => 'Memastikan tidak ada kolom wajib yang boleh dikosongkan pada form absen.',
         ])->assertSessionHasErrors(['check_out_time', 'output_result']);
 
-        // Validasi ketat: luaran / tindak lanjut wajib diisi juga untuk IZIN
+        // Low-friction IZIN: tidak memaksa kolom luaran (output_result opsional), tetapi uraian tetap wajib
         $this->actingAs($kaspul)->post(route('dashboard.logbooks.store'), [
             'log_date' => '2026-12-14',
             'attendance_status' => 'IZIN',
             'activity_title' => 'Izin bimbingan skripsi di kampus',
-            'activity_description' => 'Menghadiri jadwal konsultasi skripsi dengan dosen pembimbing.',
-        ])->assertSessionHasErrors(['output_result']);
+            'activity_description' => 'Singkat',
+        ])->assertSessionHasErrors(['activity_description']);
 
         // 3. Simpan logbook lengkap + foto dokumentasi opsional
         $this->actingAs($kaspul)->post(route('dashboard.logbooks.store'), [
@@ -198,7 +209,7 @@ class InternDashboardRevisionTest extends TestCase
             ->assertOk()
             ->assertSee('logbook perlu direvisi')
             ->assertSee('Catatan Revisi Pembimbing')
-            ->assertSee('Revisi Hari Ini');
+            ->assertSee('>Revisi<', false);
 
         $this->actingAs($kaspul)->patch(route('dashboard.logbooks.update', $entry), [
             'attendance_status' => 'HADIR',

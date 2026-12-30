@@ -4,51 +4,39 @@
   @include('dashboard.partials.mentor-onboarding-form')
 @endif
 
-<!-- 1. 4 Metric Cards (Separate Surface Cards + Info Popovers) -->
+<!-- 1. 4 Metric Cards (Reusable Metric Grid + Info Popovers) -->
 @if ($showOverviewKpis)
-<section class="db-metrics" aria-label="Ringkasan pembimbingan">
-  <div class="db-metric">
-    <div class="db-metric__label">
-      <span>Bimbingan Aktif</span>
-      <button type="button" class="db-info-tip" aria-label="Info Bimbingan Aktif" data-tip="Jumlah peserta yang sedang aktif Anda bimbing hari ini.">
-        <x-ui.icon name="info" size="14" />
-      </button>
-    </div>
-    <div class="db-metric__val">{{ $activeNow->count() }}</div>
-  </div>
+<x-db.metric-grid label="Ringkasan pembimbingan">
+  <x-db.metric-card
+    label="Bimbingan Aktif"
+    :value="$activeNow->count()"
+    tip="Jumlah peserta yang sedang aktif Anda bimbing hari ini."
+  />
 
-  <div class="db-metric">
-    <div class="db-metric__label">
-      <span>Total Bimbingan</span>
-      <button type="button" class="db-info-tip" aria-label="Info Total Bimbingan" data-tip="Gabungan {{ $activeNow->count() }} bimbingan aktif dan {{ $alumniCount }} alumni.">
-        <x-ui.icon name="info" size="14" />
-      </button>
-    </div>
-    <div class="db-metric__val">{{ $summaryInterns->count() }}</div>
-  </div>
+  <x-db.metric-card
+    label="Total Bimbingan"
+    :value="$summaryInterns->count()"
+    :tip="'Gabungan ' . $activeNow->count() . ' bimbingan aktif dan ' . $alumniCount . ' alumni.'"
+  />
 
-  <div class="db-metric">
-    <div class="db-metric__label">
-      <span>Evaluasi Peserta</span>
-      <button type="button" class="db-info-tip" aria-label="Info Evaluasi Peserta" data-tip="Predikat rata-rata evaluasi bulanan Anda ke peserta bimbingan ({{ $scores['MENTOR_TO_INTERN']['n'] }} penilaian).">
-        <x-ui.icon name="info" size="14" />
-      </button>
-    </div>
-    <div class="db-metric__val" style="font-size:20px;">{{ \App\Support\EvaluationScale::labelOf($scores['MENTOR_TO_INTERN']['grade']) }}</div>
-    <div class="db-bar db-metric__bar {{ $scoreTone($scores['MENTOR_TO_INTERN']['avg']) }}" aria-hidden="true"><span style="width:{{ $scorePct($scores['MENTOR_TO_INTERN']['avg']) }}%;"></span></div>
-  </div>
+  <x-db.metric-card
+    label="Evaluasi Peserta"
+    :value="\App\Support\EvaluationScale::labelOf($scores['MENTOR_TO_INTERN']['grade'])"
+    value-size="20px"
+    :tip="'Predikat rata-rata evaluasi bulanan Anda ke peserta bimbingan (' . $scores['MENTOR_TO_INTERN']['n'] . ' penilaian).'"
+    :bar-pct="$scorePct($scores['MENTOR_TO_INTERN']['avg'])"
+    :bar-tone="$scoreTone($scores['MENTOR_TO_INTERN']['avg'])"
+  />
 
-  <div class="db-metric">
-    <div class="db-metric__label">
-      <span>Evaluasi Pembimbing</span>
-      <button type="button" class="db-info-tip" aria-label="Info Evaluasi Pembimbing" data-tip="Predikat rata-rata umpan balik akhir peserta yang sudah terbuka setelah magang selesai ({{ $scores['INTERN_TO_MENTOR']['n'] }} ulasan).">
-        <x-ui.icon name="info" size="14" />
-      </button>
-    </div>
-    <div class="db-metric__val" style="font-size:20px;">{{ \App\Support\EvaluationScale::labelOf($scores['INTERN_TO_MENTOR']['grade']) }}</div>
-    <div class="db-bar db-metric__bar {{ $scoreTone($scores['INTERN_TO_MENTOR']['avg']) }}" aria-hidden="true"><span style="width:{{ $scorePct($scores['INTERN_TO_MENTOR']['avg']) }}%;"></span></div>
-  </div>
-</section>
+  <x-db.metric-card
+    label="Evaluasi Pembimbing"
+    :value="\App\Support\EvaluationScale::labelOf($scores['INTERN_TO_MENTOR']['grade'])"
+    value-size="20px"
+    :tip="'Predikat rata-rata umpan balik akhir peserta yang sudah terbuka setelah magang selesai (' . $scores['INTERN_TO_MENTOR']['n'] . ' ulasan).'"
+    :bar-pct="$scorePct($scores['INTERN_TO_MENTOR']['avg'])"
+    :bar-tone="$scoreTone($scores['INTERN_TO_MENTOR']['avg'])"
+  />
+</x-db.metric-grid>
 @endif
 
 <!-- 2. Kalender Jadwal Bimbingan -->
