@@ -77,7 +77,7 @@ class MonthlyEvaluation extends Model
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
         return $this->scopeAccessibleTo($query, $user)
-            ->with(['intern.user', 'intern.institution', 'intern.major', 'mentor.user', 'scores'])
+            ->with(['intern.user:id,name', 'intern.institution:id,canonical_name', 'mentor.user:id,name', 'mentor.division:id,name', 'scores'])
             ->latest('submitted_at');
     }
 }

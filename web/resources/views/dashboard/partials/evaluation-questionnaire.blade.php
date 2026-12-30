@@ -1,12 +1,14 @@
-{{-- Kuesioner Evaluasi Bulanan (Gaya MagangHub: 8 Aspek Standar + Capaian Kurikulum + Komentar Mentor) --}}
+{{-- Kuesioner Evaluasi Bulanan (Skala 5 Tingkat Verbal-Only: Aspek Standar + Capaian Kurikulum + Komentar Mentor) --}}
 @php
   use App\Support\EvaluationScale;
 
   $eval = $slot['evaluation'];
-  $isEditable = $canSubmit && $slot['can_submit'];
+  $isAlumniLocked = $intern->is_locked && $eval !== null;
+  $isEditable = $canSubmit && $slot['can_submit'] && ! $isAlumniLocked;
   $forceEdit = $forceEdit ?? false;
   $showForm = $isEditable && ($eval === null || $forceEdit || $errors->any());
-  $gradeCodes = EvaluationScale::GRADE_CODES;
+  $inputOrder = EvaluationScale::INPUT_ORDER;
+  $fromQueue = request()->query('from') === 'queue';
 
   $statusBadge = match ($slot['status']) {
       'COMPLETED' => ['Sudah Dinilai', 'ui-chip--ok'],
@@ -37,26 +39,27 @@
 
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
       @if ($eval)
+        @php
+          $evalLowCount = EvaluationScale::attentionCount($eval->scores->pluck('grade'), $eval->grade_summary);
+        @endphp
         <span class="ui-chip {{ EvaluationScale::toneOf($eval->grade_summary) }}">
-          {{ $eval->grade_summary }} · {{ number_format($eval->score_avg, 2) }}/4.00
+          {{ EvaluationScale::labelOf($eval->grade_summary) }}
         </span>
+        @if ($evalLowCount > 0)
+          <span class="ui-chip ui-chip--orange" style="font-size:11px;" title="Terdapat aspek dengan predikat Kurang atau Sangat Kurang">
+            {{ $evalLowCount }} aspek perlu perhatian
+          </span>
+        @endif
       @endif
       <span class="ui-chip {{ $statusBadge[1] }}"><span class="ui-dot"></span>{{ $statusBadge[0] }}</span>
     </div>
   </div>
 
-  <div class="db-card__body" style="display:grid;gap:14px;">
-    <!-- Legend Skala SB / B / C / K -->
-    <div class="db-eval-legend" aria-label="Keterangan skala penilaian">
-      @foreach (EvaluationScale::GRADES as $code => $meta)
-        <span><strong>{{ $code }}</strong> = {{ $meta['label'] }}</span>
-      @endforeach
-    </div>
-
+  <div class="db-card__body" style="display:grid;gap:16px;">
     @if ($slot['status'] === 'UPCOMING')
       <div style="padding:20px;border-radius:10px;background:var(--u-fill);border:1px dashed var(--u-line-2);text-align:center;color:var(--u-muted);font-size:13px;line-height:1.6;">
         Penilaian untuk <strong>{{ $slot['label'] }}</strong> belum dibuka.<br>
-        Form kuesioner otomatis terbuka mulai <strong>{{ $slot['opens_at']->locale('id')->translatedFormat('d F Y') }}</strong> (H-7 sebelum akhir siklus bulan).
+        Form kuesioner otomatis terbuka mulai <strong>{{ $slot['opens_at']->locale('id')->translatedFormat('d F Y') }}</strong>.
       </div>
     @elseif ($showForm)
       @php
@@ -70,108 +73,92 @@
         data-eval-form
       >
         @csrf
+        @if ($fromQueue)
+          <input type="hidden" name="redirect_to" value="queue">
+        @endif
 
         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--u-muted);">
           <span>
             <strong style="color:var(--p-heading);font-variant-numeric:tabular-nums;" data-eval-filled>0</strong>
-            dari <strong style="color:var(--p-heading);font-variant-numeric:tabular-nums;">{{ $totalFormAspects }}</strong> aspek telah dinilai.
+            dari <strong style="color:var(--p-heading);font-variant-numeric:tabular-nums;">{{ $totalFormAspects }}</strong> aspek telah dipilih.
           </span>
           @if ($eval)
             <span style="font-size:12px;">Mode pembaruan penilaian tersimpan</span>
           @endif
         </div>
 
-        <!-- 1. Aspek Penilaian Standar (diatur Super Admin) -->
-        <div class="db-eval-table-wrap">
-          <table class="db-eval-table">
-            <thead>
-              <tr>
-                <th>Aspek Penilaian</th>
-                @foreach ($gradeCodes as $g)
-                  <th class="db-eval-col-grade">{{ $g }}</th>
+        @include('dashboard.partials.scale-calibration-guide')
+
+        <!-- 1. Aspek Penilaian Standar (diatur Super Admin / Admin) -->
+        <div class="db-rating-section">
+          <div class="db-rating-section__head">
+            <span>Aspek Penilaian Standar</span>
+            <span style="font-weight:400;color:var(--u-muted);">Pilih predikat per aspek</span>
+          </div>
+          @foreach ($globalAspects as $idx => $aspect)
+            @php
+              $picked = old('grades.' . $aspect->id, $existingGrades[$aspect->id] ?? null);
+            @endphp
+            <div class="db-rating-row">
+              <div class="db-rating-row__label">{{ $idx + 1 }}. {{ $aspect->name }}</div>
+              <div class="db-rating-pills" role="radiogroup" aria-label="{{ $aspect->name }}">
+                @foreach ($inputOrder as $g)
+                  <label class="db-rating-pill" data-grade="{{ $g }}">
+                    <input
+                      type="radio"
+                      name="grades[{{ $aspect->id }}]"
+                      value="{{ $g }}"
+                      @checked($picked === $g)
+                      required
+                      data-eval-input
+                    >
+                    <span>{{ EvaluationScale::labelOf($g) }}</span>
+                  </label>
                 @endforeach
-              </tr>
-            </thead>
-            <tbody>
-              @foreach ($globalAspects as $idx => $aspect)
-                @php
-                  $picked = old('grades.' . $aspect->id, $existingGrades[$aspect->id] ?? null);
-                @endphp
-                <tr>
-                  <td>{{ $idx + 1 }}. {{ $aspect->name }}</td>
-                  @foreach ($gradeCodes as $g)
-                    <td class="db-eval-col-grade">
-                      <label class="db-eval-radio" title="{{ EvaluationScale::labelOf($g) }}">
-                        <input
-                          type="radio"
-                          name="grades[{{ $aspect->id }}]"
-                          value="{{ $g }}"
-                          @checked($picked === $g)
-                          required
-                          data-eval-input
-                        >
-                        <span class="db-eval-radio__dot" aria-hidden="true"></span>
-                      </label>
-                    </td>
-                  @endforeach
-                </tr>
-              @endforeach
-            </tbody>
-          </table>
+              </div>
+            </div>
+          @endforeach
         </div>
 
         <!-- 2. Capaian Kurikulum (diatur masing-masing Pembimbing, maks 5 aktif) -->
-        <div class="db-eval-table-wrap db-eval-table-wrap--curriculum">
-          <table class="db-eval-table db-eval-table--curriculum">
-            <thead>
-              <tr>
-                <th>
-                  Capaian Kurikulum
-                  <span style="font-weight:400;color:var(--u-muted);margin-left:6px;">(diatur pembimbing)</span>
-                </th>
-                @foreach ($gradeCodes as $g)
-                  <th class="db-eval-col-grade">{{ $g }}</th>
+        <div class="db-rating-section db-rating-section--curriculum">
+          <div class="db-rating-section__head">
+            <span>Capaian Kurikulum</span>
+            <span style="font-weight:400;color:var(--u-muted);">Kompetensi khusus pembimbing</span>
+          </div>
+          @forelse ($curriculumAspects as $aspect)
+            @php
+              $picked = old('grades.' . $aspect->id, $existingGrades[$aspect->id] ?? null);
+            @endphp
+            <div class="db-rating-row">
+              <div class="db-rating-row__label">{{ $aspect->name }}</div>
+              <div class="db-rating-pills" role="radiogroup" aria-label="{{ $aspect->name }}">
+                @foreach ($inputOrder as $g)
+                  <label class="db-rating-pill" data-grade="{{ $g }}">
+                    <input
+                      type="radio"
+                      name="grades[{{ $aspect->id }}]"
+                      value="{{ $g }}"
+                      @checked($picked === $g)
+                      required
+                      data-eval-input
+                    >
+                    <span>{{ EvaluationScale::labelOf($g) }}</span>
+                  </label>
                 @endforeach
-              </tr>
-            </thead>
-            <tbody>
-              @forelse ($curriculumAspects as $aspect)
-                @php
-                  $picked = old('grades.' . $aspect->id, $existingGrades[$aspect->id] ?? null);
-                @endphp
-                <tr>
-                  <td>{{ $aspect->name }}</td>
-                  @foreach ($gradeCodes as $g)
-                    <td class="db-eval-col-grade">
-                      <label class="db-eval-radio" title="{{ EvaluationScale::labelOf($g) }}">
-                        <input
-                          type="radio"
-                          name="grades[{{ $aspect->id }}]"
-                          value="{{ $g }}"
-                          @checked($picked === $g)
-                          required
-                          data-eval-input
-                        >
-                        <span class="db-eval-radio__dot" aria-hidden="true"></span>
-                      </label>
-                    </td>
-                  @endforeach
-                </tr>
-              @empty
-                <tr>
-                  <td colspan="5" style="color:var(--u-muted);font-size:12.5px;">
-                    Anda belum menambahkan aspek Capaian Kurikulum.
-                    <a href="{{ route('dashboard', ['tab' => 'reviews', 'view' => 'curriculum']) }}" style="color:var(--p-accent);font-weight:500;display:inline-flex;align-items:center;gap:3px;"><span>Atur Capaian Kurikulum (maks. 5)</span><x-ui.icon name="chevron-right" size="14" class="db-link-chev" /></a>
-                  </td>
-                </tr>
-              @endforelse
-            </tbody>
-          </table>
+              </div>
+            </div>
+          @empty
+            <div style="padding:14px;color:var(--u-muted);font-size:12.5px;">
+              Anda belum menambahkan aspek Capaian Kurikulum.
+              <a href="{{ route('dashboard', ['tab' => 'reviews', 'view' => 'curriculum']) }}" style="color:var(--p-accent);font-weight:500;display:inline-flex;align-items:center;gap:3px;"><span>Atur Kurikulum</span><x-ui.icon name="chevron-right" size="14" class="db-link-chev" /></a>
+            </div>
+          @endforelse
         </div>
 
         <!-- 3. Komentar Mentor -->
         <div class="db-eval-comment-box">
-          <label class="db-label" for="{{ $formId }}_comment" style="color:var(--p-heading);">Komentar Mentor</label>
+          <label class="db-label" for="{{ $formId }}_comment" style="color:var(--p-heading);">Komentar Pembimbing</label>
           <textarea
             id="{{ $formId }}_comment"
             name="comment_text"
@@ -192,9 +179,11 @@
           <div style="display:flex;gap:8px;">
             @if ($eval)
               <a href="{{ route('dashboard.interns.show', ['intern' => $intern, 'section' => 'evaluations', 'period' => $slot['period_number']]) }}" class="db-btn">Batal</a>
+            @elseif ($fromQueue)
+              <a href="{{ route('dashboard', ['tab' => 'reviews', 'view' => 'queue']) }}" class="db-btn">Kembali ke Antrean</a>
             @endif
             <button type="submit" class="db-btn db-btn--primary">
-              {{ $eval ? 'Perbarui Penilaian' : 'Simpan Penilaian' }}
+              {{ $eval ? 'Perbarui Penilaian' : ($fromQueue ? 'Simpan & Kembali ke Antrean' : 'Simpan Penilaian') }}
             </button>
           </div>
         </div>
@@ -215,6 +204,8 @@
           <a href="{{ route('dashboard.interns.show', ['intern' => $intern, 'section' => 'evaluations', 'period' => $slot['period_number'], 'edit' => 1]) }}" class="db-btn db-btn--sm">
             Ubah Penilaian
           </a>
+        @elseif ($isAlumniLocked && $canSubmit)
+          <span class="ui-chip" style="font-size:11px;">Terkunci (Alumni)</span>
         @endif
       </div>
 
@@ -223,7 +214,7 @@
           <thead>
             <tr>
               <th>Aspek Penilaian</th>
-              <th style="width:140px;text-align:right;">Hasil</th>
+              <th style="width:160px;text-align:right;">Predikat</th>
             </tr>
           </thead>
           <tbody>
@@ -232,7 +223,7 @@
                 <td>{{ $idx + 1 }}. {{ $sc->aspect_name_snapshot }}</td>
                 <td style="text-align:right;">
                   <span class="ui-chip {{ EvaluationScale::toneOf($sc->grade) }}">
-                    {{ $sc->grade }} · {{ EvaluationScale::labelOf($sc->grade) }}
+                    {{ EvaluationScale::labelOf($sc->grade) }}
                   </span>
                 </td>
               </tr>
@@ -247,7 +238,7 @@
             <thead>
               <tr>
                 <th>Capaian Kurikulum</th>
-                <th style="width:140px;text-align:right;">Hasil</th>
+                <th style="width:160px;text-align:right;">Predikat</th>
               </tr>
             </thead>
             <tbody>
@@ -256,7 +247,7 @@
                   <td>{{ $sc->aspect_name_snapshot }}</td>
                   <td style="text-align:right;">
                     <span class="ui-chip {{ EvaluationScale::toneOf($sc->grade) }}">
-                      {{ $sc->grade }} · {{ EvaluationScale::labelOf($sc->grade) }}
+                      {{ EvaluationScale::labelOf($sc->grade) }}
                     </span>
                   </td>
                 </tr>
@@ -267,7 +258,7 @@
       @endif
 
       <div class="db-eval-comment-box">
-        <div style="font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;color:var(--u-muted);">Komentar Mentor</div>
+        <div style="font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;color:var(--u-muted);">Komentar Pembimbing</div>
         <p style="margin:0;font-size:13.5px;line-height:1.6;color:var(--u-ink);white-space:pre-line;">{{ $eval->comment_text }}</p>
       </div>
     @else

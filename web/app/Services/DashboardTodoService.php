@@ -135,7 +135,7 @@ class DashboardTodoService
                 'tab' => 'reviews',
                 'label' => 'Evaluasi',
                 'action_label' => 'Tinjau Evaluasi',
-                'url' => route('dashboard', ['tab' => 'reviews', 'view' => 'evaluations', 'from_inbox' => 'due_evaluations']),
+                'url' => route('dashboard', ['tab' => 'reviews', 'view' => 'pending', 'from_inbox' => 'due_evaluations']),
             ]);
         }
 

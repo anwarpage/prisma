@@ -245,6 +245,7 @@ class DashboardController extends Controller
             ? (string) $request->query('academic_sub')
             : 'institutions';
         $activeGlobalAspectsCount = 0;
+        $activeMentorFeedbackAspectsCount = 0;
 
         if ($activeTab === 'settings') {
             $activeSessions = $this->buildActiveSessions($user, $request);
@@ -273,7 +274,9 @@ class DashboardController extends Controller
             if ($canViewOfficeSettings) {
                 if ($settingsSection === 'policy') {
                     EvaluationAspect::ensureDefaultGlobalAspects();
+                    EvaluationAspect::ensureDefaultMentorFeedbackAspects();
                     $activeGlobalAspectsCount = EvaluationAspect::global()->active()->count();
+                    $activeMentorFeedbackAspectsCount = EvaluationAspect::mentorFeedback()->active()->count();
                 } elseif ($settingsSection === 'academic') {
                     $settingsInstitutions = Institution::query()
                         ->withCount([
@@ -865,11 +868,17 @@ class DashboardController extends Controller
         $overviewActivities = collect();
         $kemnakerBatchLabels = collect();
         $globalAspects = collect();
+        $mentorFeedbackAspects = collect();
         $myCurriculumAspects = collect();
         $mentorDueQueue = collect();
+        $officePendingQueue = collect();
+        $officePendingCount = 0;
+        $visibleMentorFeedbackCount = 0;
+        $activeCurriculumAspectsCount = 0;
         $myPeriods = collect();
         $myFeedbackState = null;
-        $reviewView = $request->query('view', '');
+        $reviewView = (string) $request->query('view', '');
+        $reviewRubric = $request->query('rubric') === 'mentor' ? 'mentor' : 'intern';
         $reviewAnalytics = null;
 
         if ($activeTab === 'overview') {
@@ -899,17 +908,103 @@ class DashboardController extends Controller
             $visibleMentorFeedbacks = $allFeedbacks;
             $unlockedMentorFeedbacks = $allFeedbacks->filter(fn (MentorFeedback $f) => $f->isUnlockedFor($user))->values();
         } elseif ($activeTab === 'reviews') {
-            EvaluationAspect::ensureDefaultGlobalAspects();
+            if ($isDualHat && in_array($reviewView, ['queue', 'history', 'curriculum', 'feedbacks'], true)) {
+                $dualHatScope = 'mine';
+                $scopeToOwnMentor = true;
+            } elseif ($isDualHat && in_array($reviewView, ['evaluations', 'pending', 'aspects'], true)) {
+                $dualHatScope = 'all';
+                $scopeToOwnMentor = false;
+            }
 
-            $allFeedbacks = MentorFeedback::visibleTo($user)->get();
-            $visibleMentorFeedbacks = $allFeedbacks;
-            $unlockedMentorFeedbacks = $allFeedbacks->filter(fn (MentorFeedback $f) => $f->isUnlockedFor($user))->values();
+            $allowedViews = match (true) {
+                $user->isKepalaBps() => ['evaluations', 'pending', 'feedbacks'],
+                $user->isOperationalManager() && $isDualHat => $dualHatScope === 'mine'
+                    ? ['queue', 'history', 'feedbacks', 'curriculum', 'evaluations', 'pending', 'aspects']
+                    : ['evaluations', 'pending', 'aspects', 'queue', 'history', 'feedbacks', 'curriculum'],
+                $user->isOperationalManager() => ['evaluations', 'pending', 'aspects'],
+                $user->isMentor() => ['queue', 'history', 'feedbacks', 'curriculum'],
+                default => ['monthly', 'feedback'],
+            };
+            if (! in_array($reviewView, $allowedViews, true)) {
+                $reviewView = $allowedViews[0];
+            }
 
-            $visibleMonthlyEvaluations = $this->paginateAdaptive(MonthlyEvaluation::visibleTo($user), $request);
-            $globalAspects = EvaluationAspect::global()->ordered()->get();
+            // Hanya muat daftar feedback penuh saat di tab feedbacks; selain itu cukup count ringan untuk badge nav
+            if ($user->isKepalaBps() || $user->canMentor()) {
+                if ($reviewView === 'feedbacks') {
+                    $visibleMentorFeedbacks = MentorFeedback::visibleTo($user)->get();
+                    $visibleMentorFeedbackCount = $visibleMentorFeedbacks->count();
+                } else {
+                    $visibleMentorFeedbackCount = MentorFeedback::accessibleTo($user)->count();
+                }
+            }
+
+            // Hanya muat paginasi evaluasi bulanan saat di view evaluations/history
+            if (in_array($reviewView, ['evaluations', 'history'], true)) {
+                $monthlyQuery = MonthlyEvaluation::visibleTo($user);
+                if ($scopeToOwnMentor && $mentorId) {
+                    $monthlyQuery->where(function (Builder $q) use ($mentorId) {
+                        $q->where('mentor_id', $mentorId)
+                            ->orWhereHas('intern', fn (Builder $iq) => $iq->where('mentor_id', $mentorId));
+                    });
+                }
+                $visibleMonthlyEvaluations = $this->paginateAdaptive($monthlyQuery, $request);
+            }
+
+            // Badge & daftar aspek rubrik kantor (lazy sesuai sub-menu)
+            if ($user->isOperationalManager()) {
+                if ($reviewView === 'aspects') {
+                    EvaluationAspect::ensureDefaultGlobalAspects();
+                    EvaluationAspect::ensureDefaultMentorFeedbackAspects();
+                }
+                $officeAspectCounts = EvaluationAspect::whereNull('mentor_id')
+                    ->whereIn('scope', [EvaluationAspect::SCOPE_GLOBAL, EvaluationAspect::SCOPE_MENTOR_FEEDBACK])
+                    ->active()
+                    ->selectRaw('scope, COUNT(*) as c')
+                    ->groupBy('scope')
+                    ->pluck('c', 'scope');
+                $activeGlobalAspectsCount = (int) ($officeAspectCounts[EvaluationAspect::SCOPE_GLOBAL] ?? 0);
+                $activeMentorFeedbackAspectsCount = (int) ($officeAspectCounts[EvaluationAspect::SCOPE_MENTOR_FEEDBACK] ?? 0);
+
+                if ($reviewView === 'aspects') {
+                    if ($reviewRubric === 'mentor') {
+                        $mentorFeedbackAspects = EvaluationAspect::mentorFeedback()->ordered()->get();
+                    } else {
+                        $globalAspects = EvaluationAspect::global()->ordered()->get();
+                    }
+                }
+            }
+
+            if ($user->canViewAllOfficeData()) {
+                $officePendingCount = DashboardTodoService::countAllDueEvaluationsFast();
+                if ($reviewView === 'pending') {
+                    $officePendingQueue = InternProfile::query()
+                        ->whereNotNull('start_date')
+                        ->whereNotNull('end_date')
+                        ->with([
+                            'user:id,name',
+                            'institution:id,canonical_name',
+                            'mentor.user:id,name',
+                            'mentor.division:id,name',
+                            'monthlyEvaluations:id,intern_id,period_number',
+                        ])
+                        ->get()
+                        ->flatMap(fn (InternProfile $intern) => EvaluationScheduleService::periodsFor($intern)
+                            ->whereIn('status', ['OVERDUE', 'OPEN'])
+                            ->map(fn (array $slot) => ['intern' => $intern, 'slot' => $slot]))
+                        ->sortBy(fn ($item) => ($item['slot']['status'] === 'OVERDUE' ? '0' : '1').$item['slot']['period_end']->toDateString())
+                        ->values();
+                }
+            }
 
             if ($user->canMentor() && $user->mentorProfile) {
-                $myCurriculumAspects = EvaluationAspect::curriculumForMentor($user->mentorProfile->id)->ordered()->get();
+                if ($reviewView === 'curriculum') {
+                    $myCurriculumAspects = EvaluationAspect::curriculumForMentor($user->mentorProfile->id)->ordered()->get();
+                    $activeCurriculumAspectsCount = $myCurriculumAspects->where('is_active', true)->count();
+                } else {
+                    $activeCurriculumAspectsCount = EvaluationAspect::curriculumForMentor($user->mentorProfile->id)->active()->count();
+                }
+
                 $mentorDueQueue = $base['mySupervisedInterns']
                     ->where('mentor_id', $user->mentorProfile->id)
                     ->flatMap(function (InternProfile $intern) use ($base) {
@@ -930,24 +1025,24 @@ class DashboardController extends Controller
             }
 
             if ($user->isIntern() && $user->internProfile) {
-                $myPeriods = EvaluationScheduleService::periodsFor($user->internProfile);
+                if ($reviewView === 'monthly') {
+                    $myPeriods = EvaluationScheduleService::periodsFor($user->internProfile);
+                }
                 $myFeedbackState = MentorFeedback::submissionStateFor($user->internProfile);
-            }
-
-            $allowedViews = match (true) {
-                $user->isKepalaBps() => ['evaluations', 'feedbacks'],
-                $user->isOperationalManager() && $user->canMentor() => ['evaluations', 'queue', 'curriculum', 'feedbacks', 'aspects'],
-                $user->isOperationalManager() => ['evaluations', 'aspects'],
-                $user->isMentor() => ['queue', 'history', 'curriculum', 'feedbacks'],
-                default => ['monthly', 'feedback'],
-            };
-            if (! in_array($reviewView, $allowedViews, true)) {
-                $reviewView = $allowedViews[0];
+                if ($reviewView === 'feedback' && ($myFeedbackState['can'] ?? false)) {
+                    EvaluationAspect::ensureDefaultMentorFeedbackAspects();
+                    $mentorFeedbackAspects = EvaluationAspect::mentorFeedback()->active()->ordered()->get();
+                }
             }
 
             if (DashboardWidgetRegistry::isPageAnalyticsActive('reviews', $widgetPrefs)) {
                 $evalScope = MonthlyEvaluation::accessibleTo($user);
-                $evalIds = (clone $evalScope)->pluck('id');
+                if ($scopeToOwnMentor && $mentorId) {
+                    $evalScope->where(function (Builder $q) use ($mentorId) {
+                        $q->where('mentor_id', $mentorId)
+                            ->orWhereHas('intern', fn (Builder $iq) => $iq->where('mentor_id', $mentorId));
+                    });
+                }
                 $gradeCountsRaw = (clone $evalScope)
                     ->selectRaw('grade_summary, COUNT(*) as c')
                     ->groupBy('grade_summary')
@@ -957,14 +1052,14 @@ class DashboardController extends Controller
                 $evalAvg = $evalTotal > 0 ? round((float) (clone $evalScope)->avg('score_avg'), 2) : null;
 
                 $grades = [];
-                foreach (['SB', 'B', 'C', 'K'] as $code) {
+                foreach (EvaluationScale::GRADE_CODES as $code) {
                     $grades[$code] = (int) ($gradeCountsRaw[$code] ?? 0);
                 }
 
                 $aspects = [];
-                if ($evalIds->isNotEmpty()) {
+                if ($evalTotal > 0) {
                     $aspects = DB::table('monthly_evaluation_scores')
-                        ->whereIn('monthly_evaluation_id', $evalIds)
+                        ->whereIn('monthly_evaluation_id', (clone $evalScope)->select('id'))
                         ->where('aspect_scope_snapshot', EvaluationAspect::SCOPE_GLOBAL)
                         ->groupBy('aspect_name_snapshot')
                         ->selectRaw('aspect_name_snapshot as name, ROUND(AVG(numeric_score), 2) as avg_score, COUNT(*) as cnt')
@@ -989,7 +1084,7 @@ class DashboardController extends Controller
                     'aspects' => $aspects,
                     'scope_label' => match (true) {
                         $user->isIntern() => 'Evaluasi Bulanan Saya',
-                        $user->isMentor() => 'Evaluasi Peserta Bimbingan',
+                        $scopeToOwnMentor => 'Evaluasi Peserta Bimbingan',
                         default => 'Seluruh Evaluasi Bulanan Kantor',
                     },
                 ];
@@ -1115,6 +1210,7 @@ class DashboardController extends Controller
             'settingsMajors',
             'academicSub',
             'activeGlobalAspectsCount',
+            'activeMentorFeedbackAspectsCount',
             'interns',
             'internGroup',
             'internIssueFilter',
@@ -1155,11 +1251,17 @@ class DashboardController extends Controller
             'overviewActivities',
             'kemnakerBatchLabels',
             'globalAspects',
+            'mentorFeedbackAspects',
             'myCurriculumAspects',
             'mentorDueQueue',
+            'officePendingQueue',
+            'officePendingCount',
+            'visibleMentorFeedbackCount',
+            'activeCurriculumAspectsCount',
             'myPeriods',
             'myFeedbackState',
             'reviewView',
+            'reviewRubric',
             'reviewAnalytics'
         )));
     }
@@ -1595,6 +1697,7 @@ class DashboardController extends Controller
             'settingsMajors' => collect(),
             'academicSub' => 'institutions',
             'activeGlobalAspectsCount' => 0,
+            'activeMentorFeedbackAspectsCount' => 0,
             'interns' => collect(),
             'internGroup' => 'active',
             'internIssueFilter' => '',
@@ -1631,11 +1734,17 @@ class DashboardController extends Controller
             'overviewActivities' => collect(),
             'kemnakerBatchLabels' => collect(),
             'globalAspects' => collect(),
+            'mentorFeedbackAspects' => collect(),
             'myCurriculumAspects' => collect(),
             'mentorDueQueue' => collect(),
+            'officePendingQueue' => collect(),
+            'officePendingCount' => 0,
+            'visibleMentorFeedbackCount' => 0,
+            'activeCurriculumAspectsCount' => 0,
             'myPeriods' => collect(),
             'myFeedbackState' => null,
             'reviewView' => '',
+            'reviewRubric' => 'intern',
             'widgetPrefs' => $user->widgetPreferences(),
             'activeWidgetPreset' => $user->activeWidgetPreset(),
             'widgetCatalog' => [],
@@ -1945,10 +2054,9 @@ class DashboardController extends Controller
         } elseif ($activeTab === 'reviews' && $user->canMentor()) {
             $mentorSupervised = InternProfile::accessibleToMentor($mentorId ?? 0)
                 ->with([
-                    'user:id,name,email,photo_path',
+                    'user:id,name',
                     'institution:id,canonical_name',
                     'monthlyEvaluations:id,intern_id,mentor_id,period_number,score_avg,grade_summary,submitted_at',
-                    'projects:id,intern_id,status',
                 ])
                 ->orderByDesc('start_date')
                 ->get();

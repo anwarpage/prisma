@@ -95,8 +95,8 @@
             <strong>{{ $daysLeft }} <small>hari</small></strong>
           </div>
           <div class="db-journey__kpi">
-            <span>Indeks Evaluasi</span>
-            <strong>{{ $fmtScore($scores['MENTOR_TO_INTERN']['avg']) }} <small>/ 4{{ $scores['MENTOR_TO_INTERN']['grade'] ? ' · ' . $scores['MENTOR_TO_INTERN']['grade'] : '' }}</small></strong>
+            <span>Predikat Evaluasi</span>
+            <strong>{{ \App\Support\EvaluationScale::labelOf($scores['MENTOR_TO_INTERN']['grade']) }}</strong>
           </div>
         </div>
       </div>
@@ -320,8 +320,8 @@
     <div class="db-card">
       <div class="db-card__head">
         <div>
-          <h2 class="db-card__title">Indeks Evaluasi per Aspek</h2>
-          <div class="db-card__sub">Hasil evaluasi bulanan pembimbing langsung tampil secara transparan (skala SB/B/C/K)</div>
+          <h2 class="db-card__title">Ringkasan Evaluasi per Aspek</h2>
+          <div class="db-card__sub">Hasil evaluasi bulanan pembimbing ditampilkan secara transparan</div>
         </div>
         <span style="font-size:12px;color:var(--u-muted);font-variant-numeric:tabular-nums;">{{ $totalUnlockedEvaluations }} evaluasi</span>
       </div>
@@ -331,13 +331,13 @@
             <div style="display:grid;gap:7px;align-content:start;">
               <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:600;">
                 <span>{{ $group['label'] }}</span>
-                <span style="font-variant-numeric:tabular-nums;">{{ $fmtScore($group['avg']) }} / 4.00{{ $group['grade'] ? ' · ' . $group['grade'] : '' }}</span>
+                <span>{{ \App\Support\EvaluationScale::labelOf($group['grade']) }}</span>
               </div>
               @forelse ($group['aspects'] as $aspect => $avg)
                 <div>
                   <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px;color:var(--u-muted);">
                     <span>{{ $aspect }}</span>
-                    <span style="font-variant-numeric:tabular-nums;">{{ \App\Support\EvaluationScale::gradeFromAverage($avg) }} ({{ number_format($avg, 2) }})</span>
+                    <span>{{ \App\Support\EvaluationScale::labelFromAverage($avg) }}</span>
                   </div>
                   <div class="db-bar {{ $scoreTone($avg) }}"><span style="width:{{ $scorePct($avg) }}%;"></span></div>
                 </div>

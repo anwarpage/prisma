@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AppSetting;
+use App\Models\EvaluationAspect;
 use App\Models\InternProfile;
 use App\Models\InternshipLetter;
 use App\Models\MentorFeedback;
@@ -169,7 +170,9 @@ class InternWorkflowTest extends TestCase
         ])->assertSessionHasNoErrors();
 
         // 4. Evaluasi akhir pembimbing belum terbuka di awal periode (H-14 sebelum selesai), namun terbuka saat mendekati akhir magang
-        $fbGrades = ['responsivitas' => 'SB', 'arahan' => 'B', 'umpan_balik' => 'SB', 'lingkungan' => 'B'];
+        EvaluationAspect::ensureDefaultMentorFeedbackAspects();
+        $fbAspects = EvaluationAspect::mentorFeedback()->active()->ordered()->get();
+        $fbGrades = $fbAspects->values()->mapWithKeys(fn (EvaluationAspect $a, int $idx) => [$a->id => $idx % 2 === 0 ? 'SB' : 'B'])->all();
         $this->actingAs($intern)->post(route('dashboard.evaluations.feedback.store'), [
             'grades' => $fbGrades,
             'comment_text' => 'masih terlalu awal di bulan pertama',
@@ -180,7 +183,7 @@ class InternWorkflowTest extends TestCase
         $this->actingAs($intern)->post(route('dashboard.evaluations.feedback.store'), [
             'grades' => $fbGrades,
             'comment_text' => 'pembimbing memberi arahan jelas selama masa magang berlangsung',
-        ])->assertRedirect(route('dashboard', ['tab' => 'reviews']))->assertSessionHasNoErrors();
+        ])->assertRedirect(route('dashboard', ['tab' => 'reviews', 'view' => 'feedback']))->assertSessionHasNoErrors();
         $fb = MentorFeedback::where('intern_id', $p->id)->firstOrFail();
         $this->assertSame('SB', $fb->grade_summary);
         $this->assertFalse($fb->isUnlockedFor($mentor)); // Masih aktif -> tersegel untuk pembimbing

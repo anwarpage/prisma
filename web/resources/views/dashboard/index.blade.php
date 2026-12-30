@@ -1473,6 +1473,8 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
       window.setInternView(localStorage.getItem('prisma_interns_view') || prefView);
     } else if (resolvedTab === 'mentors' && mainContainer.querySelector('#mentorsListView') && typeof window.setMentorView === 'function') {
       window.setMentorView(localStorage.getItem('prisma_mentors_view') || prefView);
+    } else if (resolvedTab === 'reviews' && typeof window.initRubricSortables === 'function') {
+      window.initRubricSortables(mainContainer);
     }
 
     const urlHasQ = new URL(urlKey, window.location.origin).searchParams.has('q');
@@ -2897,6 +2899,242 @@ Kata sandi: " . $cred['password'] }}" onclick="copyCredential(this)">Salin</butt
     }
   }
   window.toggleAcademicPanel = toggleAcademicPanel;
+
+  // =========================================================================
+  // Rubrik Penilaian & Kurikulum: Modal Tambah, Inline Edit, & Drag Reorder
+  // =========================================================================
+  function openAddAspectModal(scope, title, subtitle, placeholder) {
+    const scopeInput = document.getElementById('addAspectScopeInput');
+    const titleEl = document.getElementById('addAspectModalTitle');
+    const subEl = document.getElementById('addAspectModalSub');
+    const nameInput = document.getElementById('addAspectNameInput');
+    if (scopeInput) scopeInput.value = scope || 'GLOBAL';
+    if (titleEl && title) titleEl.textContent = title;
+    if (subEl && subtitle) subEl.textContent = subtitle;
+    if (nameInput) {
+      nameInput.value = '';
+      if (placeholder) nameInput.placeholder = placeholder;
+    }
+    openModal('modalAddAspect');
+    if (nameInput) {
+      setTimeout(function () { nameInput.focus(); }, 60);
+    }
+  }
+  window.openAddAspectModal = openAddAspectModal;
+
+  function toggleRubricEditRow(aspectId, forceOpen) {
+    const targetForm = document.getElementById('rubricEditForm-' + aspectId);
+    if (!targetForm) return;
+    const willOpen = typeof forceOpen === 'boolean' ? forceOpen : targetForm.hidden;
+
+    document.querySelectorAll('[data-rubric-edit-form]').forEach(function (formEl) {
+      formEl.hidden = true;
+      const parentRow = formEl.closest('.db-rubric-row');
+      if (parentRow && parentRow.dataset.origDraggable === 'true') {
+        parentRow.setAttribute('draggable', 'true');
+      }
+    });
+
+    if (willOpen) {
+      targetForm.hidden = false;
+      const row = targetForm.closest('.db-rubric-row');
+      if (row) {
+        if (!row.dataset.origDraggable) {
+          row.dataset.origDraggable = row.getAttribute('draggable') || 'false';
+        }
+        row.setAttribute('draggable', 'false');
+      }
+      const input = targetForm.querySelector('input[name="name"]');
+      if (input) {
+        input.focus();
+        input.select();
+      }
+    }
+  }
+  window.toggleRubricEditRow = toggleRubricEditRow;
+
+  function syncRubricNumbers(listEl) {
+    const rows = Array.from(listEl.querySelectorAll(':scope > .db-rubric-row'));
+    rows.forEach(function (row, idx) {
+      const numEl = row.querySelector('[data-rubric-num]');
+      if (numEl) numEl.textContent = String(idx + 1);
+      const upBtn = row.querySelector('[data-rubric-move="up"]');
+      const downBtn = row.querySelector('[data-rubric-move="down"]');
+      if (upBtn) upBtn.disabled = idx === 0;
+      if (downBtn) downBtn.disabled = idx === rows.length - 1;
+    });
+  }
+
+  function setRubricSaveState(scope, state, text) {
+    const pill = document.querySelector('[data-rubric-save-pill="' + scope + '"]');
+    if (!pill) return;
+    clearTimeout(pill._hideTimer);
+    pill.hidden = false;
+    pill.dataset.state = state;
+    const label = pill.querySelector('[data-rubric-save-text]');
+    if (label && text) label.textContent = text;
+    if (state === 'saved') {
+      pill._hideTimer = setTimeout(function () {
+        pill.hidden = true;
+        pill.dataset.state = 'idle';
+      }, 2400);
+    }
+  }
+
+  async function persistRubricOrder(listEl, prevOrderIds) {
+    const scope = listEl.getAttribute('data-rubric-sortable');
+    const url = listEl.getAttribute('data-reorder-url');
+    if (!scope || !url) return;
+
+    if (listEl._rubricSaving) {
+      listEl._rubricQueued = true;
+      return;
+    }
+    if (!listEl._rubricConfirmedIds) {
+      listEl._rubricConfirmedIds = prevOrderIds;
+    }
+
+    const orderedIds = Array.from(listEl.querySelectorAll(':scope > .db-rubric-row'))
+      .map(function (row) { return Number(row.getAttribute('data-aspect-id')); })
+      .filter(function (id) { return Number.isFinite(id) && id > 0; });
+
+    if (orderedIds.join(',') === listEl._rubricConfirmedIds.join(',')) return;
+
+    listEl._rubricSaving = true;
+    listEl._rubricQueued = false;
+    setRubricSaveState(scope, 'saving', 'Menyimpan urutan...');
+    try {
+      const res = await fetch(url, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-CSRF-TOKEN': prismaCsrfToken,
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify({ scope: scope, ordered_ids: orderedIds }),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(function () { return {}; });
+        throw new Error(errData.message || 'Gagal menyimpan urutan aspek.');
+      }
+      listEl._rubricConfirmedIds = orderedIds;
+      setRubricSaveState(scope, 'saved', 'Urutan tersimpan');
+    } catch (err) {
+      const rollbackIds = listEl._rubricConfirmedIds || prevOrderIds;
+      const byId = new Map();
+      listEl.querySelectorAll(':scope > .db-rubric-row').forEach(function (row) {
+        byId.set(Number(row.getAttribute('data-aspect-id')), row);
+      });
+      rollbackIds.forEach(function (id) {
+        const row = byId.get(id);
+        if (row) listEl.appendChild(row);
+      });
+      syncRubricNumbers(listEl);
+      listEl._rubricQueued = false;
+      setRubricSaveState(scope, 'error', 'Gagal menyimpan');
+      showToast(err?.message || 'Gagal menyimpan urutan aspek.', 'err', 4200);
+    } finally {
+      listEl._rubricSaving = false;
+      if (listEl._rubricQueued) {
+        persistRubricOrder(listEl, listEl._rubricConfirmedIds || prevOrderIds);
+      }
+    }
+  }
+
+  function moveRubricAspect(btn, delta) {
+    const row = btn.closest('.db-rubric-row');
+    const listEl = row ? row.parentElement : null;
+    if (!row || !listEl || !listEl.hasAttribute('data-rubric-sortable')) return;
+
+    const prevOrderIds = Array.from(listEl.querySelectorAll(':scope > .db-rubric-row'))
+      .map(function (r) { return Number(r.getAttribute('data-aspect-id')); });
+
+    if (delta < 0 && row.previousElementSibling) {
+      listEl.insertBefore(row, row.previousElementSibling);
+    } else if (delta > 0 && row.nextElementSibling) {
+      listEl.insertBefore(row.nextElementSibling, row);
+    } else {
+      return;
+    }
+
+    syncRubricNumbers(listEl);
+    btn.focus();
+    persistRubricOrder(listEl, prevOrderIds);
+  }
+  window.moveRubricAspect = moveRubricAspect;
+
+  function initRubricSortables(root) {
+    const scopeRoot = root || document;
+    scopeRoot.querySelectorAll('[data-rubric-sortable]').forEach(function (listEl) {
+      if (listEl.dataset.rubricBound === '1') return;
+      listEl.dataset.rubricBound = '1';
+
+      let draggedRow = null;
+      let prevOrderIds = [];
+
+      function clearDropMarkers() {
+        listEl.querySelectorAll('.is-drop-before, .is-drop-after').forEach(function (el) {
+          el.classList.remove('is-drop-before', 'is-drop-after');
+        });
+      }
+
+      listEl.addEventListener('dragstart', function (e) {
+        const row = e.target.closest('.db-rubric-row');
+        if (!row || row.parentElement !== listEl || row.getAttribute('draggable') !== 'true') {
+          e.preventDefault();
+          return;
+        }
+        const openEdit = row.querySelector('[data-rubric-edit-form]:not([hidden])');
+        if (openEdit) {
+          e.preventDefault();
+          return;
+        }
+        draggedRow = row;
+        prevOrderIds = Array.from(listEl.querySelectorAll(':scope > .db-rubric-row'))
+          .map(function (r) { return Number(r.getAttribute('data-aspect-id')); });
+        row.classList.add('is-dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', row.getAttribute('data-aspect-id') || '');
+        }
+      });
+
+      listEl.addEventListener('dragover', function (e) {
+        if (!draggedRow) return;
+        const target = e.target.closest('.db-rubric-row');
+        if (!target || target === draggedRow || target.parentElement !== listEl) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        clearDropMarkers();
+        const rect = target.getBoundingClientRect();
+        const after = e.clientY > rect.top + rect.height / 2;
+        target.classList.add(after ? 'is-drop-after' : 'is-drop-before');
+      });
+
+      listEl.addEventListener('drop', function (e) {
+        if (!draggedRow) return;
+        e.preventDefault();
+        const target = e.target.closest('.db-rubric-row');
+        if (target && target !== draggedRow && target.parentElement === listEl) {
+          const rect = target.getBoundingClientRect();
+          const after = e.clientY > rect.top + rect.height / 2;
+          listEl.insertBefore(draggedRow, after ? target.nextElementSibling : target);
+          syncRubricNumbers(listEl);
+          persistRubricOrder(listEl, prevOrderIds);
+        }
+        clearDropMarkers();
+      });
+
+      listEl.addEventListener('dragend', function () {
+        if (draggedRow) draggedRow.classList.remove('is-dragging');
+        draggedRow = null;
+        clearDropMarkers();
+      });
+    });
+  }
+  window.initRubricSortables = initRubricSortables;
+  initRubricSortables(document);
 
   function filterAcademicRows(rawQuery) {
     const q = String(rawQuery || '').trim().toLowerCase();

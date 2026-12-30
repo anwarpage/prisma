@@ -1,5 +1,7 @@
-{{-- Panel Analitik Collapsible: Evaluasi Magang (Distribusi Predikat SB/B/C/K & Rata-rata per Aspek) --}}
+{{-- Panel Analitik Collapsible: Evaluasi Magang (Distribusi Predikat 5 Tingkat & Capaian per Aspek) --}}
 @php
+  use App\Support\EvaluationScale;
+
   $ra = $reviewAnalytics ?? null;
   $wp = $widgetPrefs ?? $user->widgetPreferences();
   $showGrades = (bool) ($wp['reviews.grade_distribution'] ?? true);
@@ -12,14 +14,9 @@
     $stripClass = $visibleCount === 1 ? 'db-analytics-strip db-analytics-strip--1' : 'db-analytics-strip db-analytics-strip--2';
     $tot = (int) ($ra['total'] ?? 0);
     $avgScore = $ra['avg'] ?? null;
+    $avgLabel = EvaluationScale::labelFromAverage($avgScore);
     $pctOf = fn (int $n, int $d) => $d > 0 ? round(($n / $d) * 100, 1) : 0;
 
-    $gradeMeta = [
-        'SB' => ['label' => 'SB · Sangat Baik', 'color' => '#55a630'],
-        'B' => ['label' => 'B · Baik', 'color' => '#005596'],
-        'C' => ['label' => 'C · Cukup', 'color' => '#f37021'],
-        'K' => ['label' => 'K · Kurang', 'color' => '#dc2626'],
-    ];
     $donutC = 238.761;
     $runningOffset = 0.0;
     $aspects = $ra['aspects'] ?? [];
@@ -38,10 +35,10 @@
           <div class="db-acard__empty">Belum ada evaluasi bulanan yang tercatat.</div>
         @else
           <div class="db-donut-layout">
-            <div class="db-donut-ring" role="img" aria-label="Rata-rata skor {{ $avgScore !== null ? number_format($avgScore, 2) : '-' }} dari 4">
+            <div class="db-donut-ring" role="img" aria-label="Predikat rata-rata {{ $avgLabel }}">
               <svg viewBox="0 0 100 100">
                 <circle cx="50" cy="50" r="38" fill="none" stroke="var(--u-fill-2)" stroke-width="13" />
-                @foreach ($gradeMeta as $gCode => $gInfo)
+                @foreach (EvaluationScale::GRADES as $gCode => $gInfo)
                   @php
                     $gCnt = (int) ($ra['grades'][$gCode] ?? 0);
                     $segLen = $tot > 0 ? ($gCnt / $tot) * $donutC : 0;
@@ -60,13 +57,13 @@
                 @endforeach
               </svg>
               <div class="db-donut-center">
-                <strong>{{ $avgScore !== null ? number_format($avgScore, 2) : '–' }}</strong>
-                <span>/ 4.00</span>
+                <strong style="font-size:12px;line-height:1.15;padding:0 6px;text-align:center;">{{ $avgLabel }}</strong>
+                <span>{{ $tot }} data</span>
               </div>
             </div>
 
             <div class="db-donut-legend">
-              @foreach ($gradeMeta as $gCode => $gInfo)
+              @foreach (EvaluationScale::GRADES as $gCode => $gInfo)
                 @php
                   $gCnt = (int) ($ra['grades'][$gCode] ?? 0);
                   $gPct = $pctOf($gCnt, $tot);
@@ -94,30 +91,31 @@
     @if ($showAspects)
       <x-db.chart-card
         id="reviewAspectScoresChartCard"
-        title="Rata-rata Skor per Aspek"
-        :subtitle="'Skala SB (4) s.d. K (1) · diurutkan tertinggi ke terendah'"
+        title="Capaian Rata-rata per Aspek"
+        subtitle="Urutan predikat tertinggi hingga terendah"
         dot="blue"
         export-prefix="evaluasi-skor-aspek"
       >
         @if (empty($aspects))
-          <div class="db-acard__empty">Belum ada rincian skor per aspek yang tercatat.</div>
+          <div class="db-acard__empty">Belum ada rincian capaian per aspek yang tercatat.</div>
         @else
           <div class="db-hbar-list">
             @foreach (array_slice($aspects, 0, 6) as $asp)
               @php
-                $aspPct = \App\Support\EvaluationScale::percentOf($asp['avg']);
-                $aspColor = $asp['avg'] >= 3.5 ? '#55a630' : ($asp['avg'] >= 2.5 ? '#005596' : '#f37021');
+                $aspPct = EvaluationScale::percentOf($asp['avg']);
+                $aspLabel = EvaluationScale::labelOf($asp['grade']);
+                $aspColor = EvaluationScale::colorOf($asp['grade']);
               @endphp
               <div
                 class="db-hbar-item"
                 data-export-label="{{ $asp['label'] }}"
-                data-export-value="{{ number_format($asp['avg'], 2) }} ({{ $asp['grade'] }})"
+                data-export-value="{{ $aspLabel }}"
                 data-export-color="{{ $aspColor }}"
                 data-export-pct="{{ $aspPct }}"
               >
                 <div class="db-hbar-item__top">
                   <span class="db-hbar-item__label" title="{{ $asp['label'] }}">{{ $asp['label'] }}</span>
-                  <span class="db-hbar-item__val">{{ number_format($asp['avg'], 2) }} <span style="color:var(--u-faint);font-weight:400;">· {{ $asp['grade'] }}</span></span>
+                  <span class="db-hbar-item__val">{{ $aspLabel }}</span>
                 </div>
                 <div class="db-hbar-item__track">
                   <div class="db-hbar-item__fill" style="width:{{ $aspPct }}%;background:{{ $aspColor }};"></div>

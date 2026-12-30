@@ -9,8 +9,11 @@ use App\Models\MonthlyEvaluation;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\EvaluationScheduleService;
+use App\Services\GovernanceAuditor;
 use App\Support\EvaluationScale;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -27,46 +30,61 @@ class EvaluationController extends Controller
 
         $data = $request->validate([
             'name' => ['required', 'string', 'min:3', 'max:160'],
-            'sort_order' => ['nullable', 'integer', 'min:1', 'max:99'],
-            'scope' => ['nullable', Rule::in([EvaluationAspect::SCOPE_GLOBAL, EvaluationAspect::SCOPE_CURRICULUM])],
+            'sort_order' => ['nullable', 'integer', 'min:1', 'max:9999'],
+            'scope' => ['nullable', Rule::in([
+                EvaluationAspect::SCOPE_GLOBAL,
+                EvaluationAspect::SCOPE_CURRICULUM,
+                EvaluationAspect::SCOPE_MENTOR_FEEDBACK,
+            ])],
         ]);
 
         $name = preg_replace('/\s+/', ' ', trim($data['name']));
-        $wantsCurriculum = ($data['scope'] ?? null) === EvaluationAspect::SCOPE_CURRICULUM || ! $user->isOperationalManager();
+        $requestedScope = $data['scope'] ?? ($user->isOperationalManager() ? EvaluationAspect::SCOPE_GLOBAL : EvaluationAspect::SCOPE_CURRICULUM);
 
-        if (! $wantsCurriculum && $user->isOperationalManager()) {
-            $nextOrder = (int) (EvaluationAspect::global()->max('sort_order') ?? 0) + 1;
-            EvaluationAspect::create([
-                'scope' => EvaluationAspect::SCOPE_GLOBAL,
+        if (in_array($requestedScope, [EvaluationAspect::SCOPE_GLOBAL, EvaluationAspect::SCOPE_MENTOR_FEEDBACK], true)) {
+            abort_unless($user->isOperationalManager(), 403, 'Hanya Admin Administrasi atau Super Admin yang dapat mengelola metrik penilaian kantor.');
+
+            $nextOrder = (int) ($this->aspectScopeQuery($requestedScope)->max('sort_order') ?? 0) + 1;
+            $aspect = EvaluationAspect::create([
+                'scope' => $requestedScope,
                 'mentor_id' => null,
                 'name' => $name,
                 'sort_order' => $data['sort_order'] ?? $nextOrder,
                 'is_active' => true,
             ]);
 
-            return redirect()->route('dashboard', ['tab' => 'reviews', 'view' => 'aspects'])
-                ->with('status', 'Aspek penilaian standar "'.$name.'" berhasil ditambahkan.');
+            GovernanceAuditor::record(
+                action: 'evaluation_aspect_created',
+                metadata: [
+                    'aspect_id' => $aspect->id,
+                    'scope' => $requestedScope,
+                    'target_name' => $aspect->name,
+                ]
+            );
+
+            return redirect()->route('dashboard', $this->aspectRedirectParams($aspect, $user))
+                ->with('status', 'Aspek '.$this->officeScopeLabel($requestedScope).' "'.$name.'" berhasil ditambahkan.');
         }
 
         $mentorId = $user->canMentor() ? $user->mentorProfile?->id : null;
         abort_unless($mentorId !== null, 403);
 
-        $activeCount = EvaluationAspect::curriculumForMentor($mentorId)->active()->count();
-        if ($activeCount >= EvaluationAspect::MAX_MENTOR_CURRICULUM) {
-            return redirect()->route('dashboard', ['tab' => 'reviews', 'view' => 'curriculum'])
+        $curriculumRoute = $this->curriculumRedirectParams($user);
+        $scopeQuery = $this->aspectScopeQuery(EvaluationAspect::SCOPE_CURRICULUM, $mentorId);
+        if ((clone $scopeQuery)->active()->count() >= EvaluationAspect::MAX_MENTOR_CURRICULUM) {
+            return redirect()->route('dashboard', $curriculumRoute)
                 ->withErrors(['aspect' => 'Maksimal '.EvaluationAspect::MAX_MENTOR_CURRICULUM.' aspek capaian kurikulum aktif per pembimbing. Nonaktifkan atau hapus aspek lain terlebih dahulu.']);
         }
 
-        $nextOrder = (int) (EvaluationAspect::curriculumForMentor($mentorId)->max('sort_order') ?? 0) + 1;
         EvaluationAspect::create([
             'scope' => EvaluationAspect::SCOPE_CURRICULUM,
             'mentor_id' => $mentorId,
             'name' => $name,
-            'sort_order' => $data['sort_order'] ?? $nextOrder,
+            'sort_order' => $data['sort_order'] ?? ((int) ($scopeQuery->max('sort_order') ?? 0) + 1),
             'is_active' => true,
         ]);
 
-        return redirect()->route('dashboard', ['tab' => 'reviews', 'view' => 'curriculum'])
+        return redirect()->route('dashboard', $curriculumRoute)
             ->with('status', 'Capaian kurikulum "'.$name.'" berhasil ditambahkan untuk peserta bimbingan Anda.');
     }
 
@@ -78,11 +96,11 @@ class EvaluationController extends Controller
 
         $data = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'min:3', 'max:160'],
-            'sort_order' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:99'],
+            'sort_order' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:9999'],
             'is_active' => ['sometimes', 'boolean'],
         ]);
 
-        $viewParam = $aspect->scope === EvaluationAspect::SCOPE_GLOBAL ? 'aspects' : 'curriculum';
+        $redirectParams = $this->aspectRedirectParams($aspect, $user);
         $updates = [];
 
         if (array_key_exists('name', $data)) {
@@ -94,30 +112,42 @@ class EvaluationController extends Controller
         if (array_key_exists('is_active', $data)) {
             $targetActive = (bool) $data['is_active'];
 
-            if ($aspect->scope === EvaluationAspect::SCOPE_GLOBAL && ! $targetActive && $aspect->is_active) {
-                $otherActive = EvaluationAspect::global()->active()->whereKeyNot($aspect->id)->count();
-                if ($otherActive < 1) {
-                    return redirect()->route('dashboard', ['tab' => 'reviews', 'view' => $viewParam])
-                        ->withErrors(['aspect' => 'Minimal 1 aspek penilaian standar harus tetap aktif.']);
-                }
+            if ($aspect->isOfficeManaged() && ! $targetActive && $aspect->is_active && ! $this->hasOtherActiveOfficeAspect($aspect)) {
+                return redirect()->route('dashboard', $redirectParams)
+                    ->withErrors(['aspect' => 'Minimal 1 aspek '.$this->officeScopeLabel($aspect->scope).' harus tetap aktif.']);
             }
 
             if ($aspect->scope === EvaluationAspect::SCOPE_CURRICULUM && $targetActive && ! $aspect->is_active) {
-                $activeCount = EvaluationAspect::curriculumForMentor((int) $aspect->mentor_id)->active()->count();
+                $activeCount = $this->aspectScopeQuery(EvaluationAspect::SCOPE_CURRICULUM, $aspect->mentor_id)->active()->count();
                 if ($activeCount >= EvaluationAspect::MAX_MENTOR_CURRICULUM) {
-                    return redirect()->route('dashboard', ['tab' => 'reviews', 'view' => $viewParam])
+                    return redirect()->route('dashboard', $redirectParams)
                         ->withErrors(['aspect' => 'Maksimal '.EvaluationAspect::MAX_MENTOR_CURRICULUM.' aspek capaian kurikulum aktif per pembimbing.']);
                 }
             }
 
             $updates['is_active'] = $targetActive;
+
+            if ($targetActive && ! $aspect->is_active && ! array_key_exists('sort_order', $updates)) {
+                $updates['sort_order'] = (int) $this->aspectScopeQuery($aspect->scope, $aspect->mentor_id)->active()->max('sort_order') + 1;
+            }
         }
 
         if ($updates !== []) {
             $aspect->update($updates);
+            if ($aspect->isOfficeManaged()) {
+                GovernanceAuditor::record(
+                    action: 'evaluation_aspect_updated',
+                    metadata: [
+                        'aspect_id' => $aspect->id,
+                        'scope' => $aspect->scope,
+                        'target_name' => $aspect->fresh()->name,
+                        'updates' => $updates,
+                    ]
+                );
+            }
         }
 
-        return redirect()->route('dashboard', ['tab' => 'reviews', 'view' => $viewParam])
+        return redirect()->route('dashboard', $redirectParams)
             ->with('status', 'Aspek "'.$aspect->fresh()->name.'" berhasil diperbarui.');
     }
 
@@ -127,21 +157,89 @@ class EvaluationController extends Controller
         $user = Auth::user();
         $this->authorizeAspect($user, $aspect);
 
-        $viewParam = $aspect->scope === EvaluationAspect::SCOPE_GLOBAL ? 'aspects' : 'curriculum';
+        $redirectParams = $this->aspectRedirectParams($aspect, $user);
 
-        if ($aspect->scope === EvaluationAspect::SCOPE_GLOBAL && $aspect->is_active) {
-            $otherActive = EvaluationAspect::global()->active()->whereKeyNot($aspect->id)->count();
-            if ($otherActive < 1) {
-                return redirect()->route('dashboard', ['tab' => 'reviews', 'view' => $viewParam])
-                    ->withErrors(['aspect' => 'Minimal 1 aspek penilaian standar harus tetap aktif.']);
-            }
+        if ($aspect->isOfficeManaged() && $aspect->is_active && ! $this->hasOtherActiveOfficeAspect($aspect)) {
+            return redirect()->route('dashboard', $redirectParams)
+                ->withErrors(['aspect' => 'Minimal 1 aspek '.$this->officeScopeLabel($aspect->scope).' harus tetap aktif.']);
         }
 
         $name = $aspect->name;
+        $scope = $aspect->scope;
+        $isOffice = $aspect->isOfficeManaged();
+        $aspectId = $aspect->id;
         $aspect->delete();
 
-        return redirect()->route('dashboard', ['tab' => 'reviews', 'view' => $viewParam])
+        if ($isOffice) {
+            GovernanceAuditor::record(
+                action: 'evaluation_aspect_deleted',
+                metadata: [
+                    'aspect_id' => $aspectId,
+                    'scope' => $scope,
+                    'target_name' => $name,
+                ]
+            );
+        }
+
+        return redirect()->route('dashboard', $redirectParams)
             ->with('status', 'Aspek "'.$name.'" dihapus. Histori evaluasi sebelumnya tetap tersimpan utuh.');
+    }
+
+    public function reorderAspects(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = Auth::user();
+        abort_unless($user->isOperationalManager() || $user->canMentor(), 403);
+
+        $data = $request->validate([
+            'scope' => ['required', Rule::in([
+                EvaluationAspect::SCOPE_GLOBAL,
+                EvaluationAspect::SCOPE_CURRICULUM,
+                EvaluationAspect::SCOPE_MENTOR_FEEDBACK,
+            ])],
+            'ordered_ids' => ['required', 'array', 'min:1'],
+            'ordered_ids.*' => ['required', 'integer', 'distinct'],
+        ]);
+
+        $scope = (string) $data['scope'];
+        $orderedIds = array_values(array_map('intval', $data['ordered_ids']));
+        $isOffice = in_array($scope, [EvaluationAspect::SCOPE_GLOBAL, EvaluationAspect::SCOPE_MENTOR_FEEDBACK], true);
+
+        if ($isOffice) {
+            abort_unless($user->isOperationalManager(), 403, 'Hanya Admin Administrasi atau Super Admin yang dapat mengubah urutan metrik penilaian kantor.');
+            $scopeQuery = $this->aspectScopeQuery($scope);
+        } else {
+            $mentorId = $user->canMentor() ? $user->mentorProfile?->id : null;
+            abort_unless($mentorId !== null, 403, 'Anda hanya dapat mengubah urutan capaian kurikulum milik Anda sendiri.');
+            $scopeQuery = $this->aspectScopeQuery($scope, $mentorId);
+        }
+
+        $existingIds = $scopeQuery->ordered()->pluck('id')->map(fn ($id) => (int) $id)->all();
+        abort_unless(array_diff($orderedIds, $existingIds) === [], 422, 'Daftar aspek tidak sesuai cakupan.');
+
+        $finalIds = array_values(array_merge($orderedIds, array_diff($existingIds, $orderedIds)));
+
+        DB::transaction(function () use ($finalIds) {
+            foreach ($finalIds as $index => $aspectId) {
+                EvaluationAspect::whereKey($aspectId)->update(['sort_order' => $index + 1]);
+            }
+        });
+
+        if ($isOffice) {
+            GovernanceAuditor::record(
+                action: 'evaluation_aspect_reordered',
+                metadata: [
+                    'scope' => $scope,
+                    'target_name' => 'Aspek '.ucfirst($this->officeScopeLabel($scope)),
+                    'ordered_ids' => $orderedIds,
+                ]
+            );
+        }
+
+        return response()->json([
+            'ok' => true,
+            'ordered_ids' => $orderedIds,
+        ]);
     }
 
     public function storeMonthlyEvaluation(Request $request, InternProfile $intern, int $period): RedirectResponse
@@ -162,6 +260,11 @@ class EvaluationController extends Controller
             422,
             'Evaluasi Bulan '.$period.' baru dapat diisi mulai '.$slot['opens_at']->locale('id')->translatedFormat('d F Y').'.'
         );
+        abort_unless(
+            ! ($intern->is_locked && $slot['evaluation'] !== null),
+            403,
+            'Penilaian yang sudah tersimpan untuk peserta alumni tidak dapat diubah kembali.'
+        );
 
         EvaluationAspect::ensureDefaultGlobalAspects();
         $globalAspects = EvaluationAspect::global()->active()->ordered()->get();
@@ -180,7 +283,7 @@ class EvaluationController extends Controller
 
         $data = $request->validate($rules, [
             'grades.*.required' => 'Semua aspek penilaian wajib dipilih.',
-            'grades.*.in' => 'Skala penilaian harus SB, B, C, atau K.',
+            'grades.*.in' => 'Pilihan predikat penilaian tidak valid.',
             'comment_text.min' => 'Komentar mentor minimal 10 karakter.',
         ]);
 
@@ -202,9 +305,10 @@ class EvaluationController extends Controller
 
         $avg = round($sum / count($scoreRows), 2);
         $summaryGrade = EvaluationScale::gradeFromAverage($avg);
+        $summaryLabel = EvaluationScale::labelOf($summaryGrade);
         $isUpdate = $slot['evaluation'] !== null;
 
-        DB::transaction(function () use ($intern, $user, $slot, $avg, $summaryGrade, $data, $scoreRows) {
+        DB::transaction(function () use ($intern, $user, $slot, $avg, $summaryGrade, $summaryLabel, $data, $scoreRows) {
             $evaluation = MonthlyEvaluation::updateOrCreate(
                 [
                     'intern_id' => $intern->id,
@@ -227,8 +331,8 @@ class EvaluationController extends Controller
             ActivityLogger::record(
                 category: 'EVALUATION',
                 action: 'monthly_evaluation_saved',
-                title: $user->name.' menilai '.$slot['label'].' untuk '.($intern->user?->name ?? 'peserta').' ('.$summaryGrade.')',
-                description: 'Rata-rata '.number_format($avg, 2).' / 4.00',
+                title: $user->name.' menilai '.$slot['label'].' untuk '.($intern->user?->name ?? 'peserta').' ('.$summaryLabel.')',
+                description: 'Predikat '.$summaryLabel,
                 internId: $intern->id,
                 mentorId: $user->mentorProfile->id,
                 targetTab: 'reviews',
@@ -236,10 +340,15 @@ class EvaluationController extends Controller
             );
         });
 
-        $message = ($isUpdate ? 'Evaluasi ' : 'Penilaian ').$slot['label'].' untuk '.$intern->user->name.' berhasil disimpan ('.EvaluationScale::labelOf($summaryGrade).').';
+        $message = ($isUpdate ? 'Evaluasi ' : 'Penilaian ').$slot['label'].' untuk '.$intern->user->name.' berhasil disimpan ('.$summaryLabel.').';
 
-        if ($request->input('redirect_to') === 'reviews') {
-            return redirect()->route('dashboard', ['tab' => 'reviews'])->with('status', $message);
+        if ($request->input('redirect_to') === 'queue') {
+            $params = ['tab' => 'reviews', 'view' => 'queue'];
+            if ($user->isDualHatMentor()) {
+                $params['scope'] = 'mine';
+            }
+
+            return redirect()->route('dashboard', $params)->with('status', $message);
         }
 
         return redirect()->route('dashboard.interns.show', [
@@ -259,35 +368,39 @@ class EvaluationController extends Controller
         $state = MentorFeedback::submissionStateFor($intern);
 
         if ($state['status'] === 'SUBMITTED') {
-            return redirect()->route('dashboard', ['tab' => 'reviews'])
+            return redirect()->route('dashboard', ['tab' => 'reviews', 'view' => 'feedback'])
                 ->withErrors(['feedback' => $state['reason']]);
         }
 
         abort_unless($state['can'], 422, $state['reason']);
 
+        EvaluationAspect::ensureDefaultMentorFeedbackAspects();
+        $feedbackAspects = EvaluationAspect::mentorFeedback()->active()->ordered()->get();
+        abort_unless($feedbackAspects->isNotEmpty(), 422, 'Belum ada aspek evaluasi pembimbing yang aktif.');
+
         $rules = [
             'grades' => ['required', 'array'],
             'comment_text' => ['required', 'string', 'min:10', 'max:1500'],
         ];
-        foreach (array_keys(MentorFeedback::ASPECTS) as $key) {
-            $rules['grades.'.$key] = ['required', Rule::in(EvaluationScale::GRADE_CODES)];
+        foreach ($feedbackAspects as $aspect) {
+            $rules['grades.'.$aspect->id] = ['required', Rule::in(EvaluationScale::GRADE_CODES)];
         }
 
         $data = $request->validate($rules, [
             'grades.*.required' => 'Semua aspek penilaian pembimbing wajib dipilih.',
-            'grades.*.in' => 'Skala penilaian harus SB, B, C, atau K.',
+            'grades.*.in' => 'Pilihan predikat penilaian tidak valid.',
             'comment_text.min' => 'Komentar evaluasi minimal 10 karakter.',
         ]);
 
         $scores = [];
         $sum = 0;
-        foreach (MentorFeedback::ASPECTS as $key => $label) {
-            $grade = (string) $data['grades'][$key];
+        foreach ($feedbackAspects as $aspect) {
+            $grade = (string) $data['grades'][$aspect->id];
             $numeric = EvaluationScale::scoreOf($grade);
             $sum += $numeric;
             $scores[] = [
-                'key' => $key,
-                'label' => $label,
+                'aspect_id' => $aspect->id,
+                'label' => $aspect->name,
                 'grade' => $grade,
                 'numeric_score' => $numeric,
             ];
@@ -319,18 +432,38 @@ class EvaluationController extends Controller
                 );
             });
         } catch (UniqueConstraintViolationException) {
-            return redirect()->route('dashboard', ['tab' => 'reviews'])
+            return redirect()->route('dashboard', ['tab' => 'reviews', 'view' => 'feedback'])
                 ->withErrors(['feedback' => 'Anda sudah mengirim evaluasi akhir untuk pembimbing Anda.']);
         }
 
-        return redirect()->route('dashboard', ['tab' => 'reviews'])
+        return redirect()->route('dashboard', ['tab' => 'reviews', 'view' => 'feedback'])
             ->with('status', 'Evaluasi akhir pembimbing berhasil dikirim. Pembimbing baru dapat membacanya setelah masa magang Anda selesai.');
+    }
+
+    private function aspectScopeQuery(string $scope, ?int $mentorId = null): Builder
+    {
+        return $scope === EvaluationAspect::SCOPE_CURRICULUM
+            ? EvaluationAspect::curriculumForMentor((int) $mentorId)
+            : EvaluationAspect::where('scope', $scope)->whereNull('mentor_id');
+    }
+
+    private function hasOtherActiveOfficeAspect(EvaluationAspect $aspect): bool
+    {
+        return $this->aspectScopeQuery($aspect->scope)
+            ->active()
+            ->whereKeyNot($aspect->id)
+            ->exists();
+    }
+
+    private function officeScopeLabel(string $scope): string
+    {
+        return $scope === EvaluationAspect::SCOPE_MENTOR_FEEDBACK ? 'evaluasi pembimbing' : 'penilaian peserta';
     }
 
     private function authorizeAspect(User $user, EvaluationAspect $aspect): void
     {
-        if ($aspect->scope === EvaluationAspect::SCOPE_GLOBAL) {
-            abort_unless($user->isOperationalManager(), 403, 'Hanya Admin Administrasi atau Super Admin yang dapat mengelola aspek penilaian standar.');
+        if ($aspect->isOfficeManaged()) {
+            abort_unless($user->isOperationalManager(), 403, 'Hanya Admin Administrasi atau Super Admin yang dapat mengelola metrik penilaian kantor.');
 
             return;
         }
@@ -340,5 +473,30 @@ class EvaluationController extends Controller
             403,
             'Anda hanya dapat mengelola capaian kurikulum milik Anda sendiri.'
         );
+    }
+
+    /** @return array<string, string> */
+    private function aspectRedirectParams(EvaluationAspect $aspect, User $user): array
+    {
+        if ($aspect->scope === EvaluationAspect::SCOPE_MENTOR_FEEDBACK) {
+            return ['tab' => 'reviews', 'view' => 'aspects', 'rubric' => 'mentor'];
+        }
+
+        if ($aspect->scope === EvaluationAspect::SCOPE_GLOBAL) {
+            return ['tab' => 'reviews', 'view' => 'aspects', 'rubric' => 'intern'];
+        }
+
+        return $this->curriculumRedirectParams($user);
+    }
+
+    /** @return array<string, string> */
+    private function curriculumRedirectParams(User $user): array
+    {
+        $params = ['tab' => 'reviews', 'view' => 'curriculum'];
+        if ($user->isDualHatMentor()) {
+            $params['scope'] = 'mine';
+        }
+
+        return $params;
     }
 }

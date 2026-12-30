@@ -271,7 +271,7 @@ class DashboardAnalyticsAndWidgetsTest extends TestCase
             ->assertOk()
             ->assertSee('id="reviewsAnalyticsStrip"', false)
             ->assertSee('Distribusi Predikat Evaluasi')
-            ->assertSee('Rata-rata Skor per Aspek');
+            ->assertSee('Capaian Rata-rata per Aspek');
 
         // 4. Mematikan 1 sub-grafik (mis. interns.institution_types) hanya menyembunyikan kartu tersebut
         $this->actingAs($admin->fresh())

@@ -10,6 +10,7 @@ class EvaluationAspect extends Model
 {
     public const SCOPE_GLOBAL = 'GLOBAL';
     public const SCOPE_CURRICULUM = 'CURRICULUM';
+    public const SCOPE_MENTOR_FEEDBACK = 'MENTOR_FEEDBACK';
     public const MAX_MENTOR_CURRICULUM = 5;
 
     public const DEFAULT_GLOBAL_ASPECTS = [
@@ -21,6 +22,13 @@ class EvaluationAspect extends Model
         'Pengetahuan teknis',
         'Produktivitas dan ketepatan waktu',
         'Kerja sama tim',
+    ];
+
+    public const DEFAULT_MENTOR_FEEDBACK_ASPECTS = [
+        'Ketersediaan & responsivitas pembimbing',
+        'Kejelasan arahan & bimbingan tugas',
+        'Kualitas umpan balik & evaluasi',
+        'Lingkungan kerja & dukungan fasilitas',
     ];
 
     protected $fillable = [
@@ -49,6 +57,16 @@ class EvaluationAspect extends Model
         return $query->where('scope', self::SCOPE_GLOBAL)->whereNull('mentor_id');
     }
 
+    public function scopeMentorFeedback(Builder $query): Builder
+    {
+        return $query->where('scope', self::SCOPE_MENTOR_FEEDBACK)->whereNull('mentor_id');
+    }
+
+    public function isOfficeManaged(): bool
+    {
+        return in_array($this->scope, [self::SCOPE_GLOBAL, self::SCOPE_MENTOR_FEEDBACK], true);
+    }
+
     public function scopeCurriculumForMentor(Builder $query, int $mentorId): Builder
     {
         return $query->where('scope', self::SCOPE_CURRICULUM)->where('mentor_id', $mentorId);
@@ -74,6 +92,24 @@ class EvaluationAspect extends Model
         foreach (self::DEFAULT_GLOBAL_ASPECTS as $index => $name) {
             self::create([
                 'scope' => self::SCOPE_GLOBAL,
+                'mentor_id' => null,
+                'name' => $name,
+                'sort_order' => $index + 1,
+                'is_active' => true,
+            ]);
+        }
+    }
+
+    /** Pastikan 4 aspek evaluasi akhir pembimbing (Peserta -> Mentor) bawaan tersedia. */
+    public static function ensureDefaultMentorFeedbackAspects(): void
+    {
+        if (self::mentorFeedback()->exists()) {
+            return;
+        }
+
+        foreach (self::DEFAULT_MENTOR_FEEDBACK_ASPECTS as $index => $name) {
+            self::create([
+                'scope' => self::SCOPE_MENTOR_FEEDBACK,
                 'mentor_id' => null,
                 'name' => $name,
                 'sort_order' => $index + 1,

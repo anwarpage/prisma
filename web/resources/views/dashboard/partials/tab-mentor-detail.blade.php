@@ -28,9 +28,8 @@
   if ($canViewMentorFeedback) {
       $fbGrade = $detailMentorFeedbackAvg !== null ? EvaluationScale::gradeFromAverage($detailMentorFeedbackAvg) : null;
       $mentorKpis[] = [
-          'label' => 'Indeks Pembimbing',
-          'value' => $detailMentorFeedbackAvg !== null ? number_format($detailMentorFeedbackAvg, 2) : '–',
-          'suffix' => $fbGrade ? '(' . $fbGrade . ')' : null,
+          'label' => 'Predikat Pembimbing',
+          'value' => EvaluationScale::labelOf($fbGrade),
       ];
   }
 
@@ -475,7 +474,7 @@
           @if ($detailMentorFeedbackAvg !== null)
             @php $avgGrade = EvaluationScale::gradeFromAverage($detailMentorFeedbackAvg); @endphp
             <span class="ui-chip {{ EvaluationScale::toneOf($avgGrade) }}">
-              Rata-rata {{ number_format($detailMentorFeedbackAvg, 2) }}/4.00 · {{ EvaluationScale::labelOf($avgGrade) }}
+              Rata-rata: {{ EvaluationScale::labelOf($avgGrade) }}
             </span>
           @endif
         </div>
@@ -492,9 +491,14 @@
                   </div>
                 </div>
                 @if ($unlocked)
-                  <span class="ui-chip {{ EvaluationScale::toneOf($fb->grade_summary) }}">
-                    {{ $fb->grade_summary }} · {{ number_format($fb->score_avg, 2) }}/4.00
-                  </span>
+                  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+                    <span class="ui-chip {{ EvaluationScale::toneOf($fb->grade_summary) }}">
+                      {{ EvaluationScale::labelOf($fb->grade_summary) }}
+                    </span>
+                    @if ($user->isKepalaBps() && $fb->intern?->is_current)
+                      <span class="ui-chip ui-chip--warn" style="font-size:11px;">Tersegel bagi pembimbing</span>
+                    @endif
+                  </div>
                 @else
                   <span class="ui-chip ui-chip--warn"><span class="ui-dot"></span>Tersegel hingga magang selesai</span>
                 @endif
@@ -505,7 +509,7 @@
                   <div style="display:flex;flex-wrap:wrap;gap:6px;">
                     @foreach ($fb->scores as $sc)
                       <span class="ui-chip {{ EvaluationScale::toneOf($sc['grade'] ?? null) }}" style="font-size:11px;">
-                        {{ $sc['label'] ?? $sc['key'] }}: <strong>{{ $sc['grade'] ?? '-' }}</strong>
+                        {{ $sc['label'] ?? $sc['key'] }}: <strong>{{ EvaluationScale::labelOf($sc['grade'] ?? null) }}</strong>
                       </span>
                     @endforeach
                   </div>

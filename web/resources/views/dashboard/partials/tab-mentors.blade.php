@@ -197,8 +197,8 @@
                   </td>
                   <td style="font-variant-numeric:tabular-nums;">
                     @if ($fbAvg !== null)
-                      <span class="ui-chip {{ EvaluationScale::toneOf($fbGrade) }}" title="{{ $user->isKepalaBps() ? 'Rata-rata seluruh umpan balik peserta' : 'Rata-rata agregat umpan balik alumni' }}">
-                        {{ number_format($fbAvg, 2) }} · {{ $fbGrade }}
+                      <span class="ui-chip {{ EvaluationScale::toneOf($fbGrade) }}" title="{{ $user->isKepalaBps() ? 'Predikat rata-rata seluruh umpan balik peserta' : 'Predikat rata-rata agregat umpan balik alumni' }}">
+                        {{ EvaluationScale::labelOf($fbGrade) }}
                       </span>
                     @else
                       <span style="font-size:13px;color:var(--u-faint);">Belum ada</span>

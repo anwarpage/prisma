@@ -28,24 +28,24 @@
 
   <div class="db-metric">
     <div class="db-metric__label">
-      <span>Indeks Peserta</span>
-      <button type="button" class="db-info-tip" aria-label="Info Indeks Peserta" data-tip="Rata-rata evaluasi bulanan pembimbing ke peserta ({{ $scores['MENTOR_TO_INTERN']['n'] }} penilaian, skala SB=4 s.d. K=1).">
+      <span>Evaluasi Peserta</span>
+      <button type="button" class="db-info-tip" aria-label="Info Evaluasi Peserta" data-tip="Predikat rata-rata evaluasi bulanan pembimbing ke peserta ({{ $scores['MENTOR_TO_INTERN']['n'] }} penilaian).">
         <x-ui.icon name="info" size="14" />
       </button>
     </div>
-    <div class="db-metric__val">{{ $fmtScore($scores['MENTOR_TO_INTERN']['avg']) }} <small>/ 4{{ $scores['MENTOR_TO_INTERN']['grade'] ? ' · ' . $scores['MENTOR_TO_INTERN']['grade'] : '' }}</small></div>
+    <div class="db-metric__val" style="font-size:20px;">{{ \App\Support\EvaluationScale::labelOf($scores['MENTOR_TO_INTERN']['grade']) }}</div>
     <div class="db-bar db-metric__bar {{ $scoreTone($scores['MENTOR_TO_INTERN']['avg']) }}" aria-hidden="true"><span style="width:{{ $scorePct($scores['MENTOR_TO_INTERN']['avg']) }}%;"></span></div>
   </div>
 
   @if ($user->isKepalaBps() || $user->canMentor())
     <div class="db-metric">
       <div class="db-metric__label">
-        <span>{{ $user->isKepalaBps() ? 'Indeks Pembimbing' : 'Indeks Bimbingan Saya' }}</span>
-        <button type="button" class="db-info-tip" aria-label="Info Indeks Pembimbing" data-tip="Rata-rata umpan balik akhir dari peserta ke pembimbing ({{ $scores['INTERN_TO_MENTOR']['n'] }} ulasan, skala SB=4 s.d. K=1).">
+        <span>{{ $user->isKepalaBps() ? 'Evaluasi Pembimbing' : 'Umpan Balik Saya' }}</span>
+        <button type="button" class="db-info-tip" aria-label="Info Evaluasi Pembimbing" data-tip="Predikat rata-rata umpan balik akhir dari peserta ke pembimbing ({{ $scores['INTERN_TO_MENTOR']['n'] }} ulasan).">
           <x-ui.icon name="info" size="14" />
         </button>
       </div>
-      <div class="db-metric__val">{{ $fmtScore($scores['INTERN_TO_MENTOR']['avg']) }} <small>/ 4{{ $scores['INTERN_TO_MENTOR']['grade'] ? ' · ' . $scores['INTERN_TO_MENTOR']['grade'] : '' }}</small></div>
+      <div class="db-metric__val" style="font-size:20px;">{{ \App\Support\EvaluationScale::labelOf($scores['INTERN_TO_MENTOR']['grade']) }}</div>
       <div class="db-bar db-metric__bar {{ $scoreTone($scores['INTERN_TO_MENTOR']['avg']) }}" aria-hidden="true"><span style="width:{{ $scorePct($scores['INTERN_TO_MENTOR']['avg']) }}%;"></span></div>
     </div>
   @else
@@ -199,13 +199,13 @@
         <div style="display:grid;gap:7px;">
           <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:600;">
             <span>{{ $group['label'] }}</span>
-            <span style="font-variant-numeric:tabular-nums;">{{ $fmtScore($group['avg']) }} / 4.00{{ $group['grade'] ? ' · ' . $group['grade'] : '' }}</span>
+            <span>{{ \App\Support\EvaluationScale::labelOf($group['grade']) }}</span>
           </div>
           @forelse ($group['aspects'] as $aspect => $avg)
             <div>
               <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px;color:var(--u-muted);">
                 <span>{{ $aspect }}</span>
-                <span style="font-variant-numeric:tabular-nums;">{{ \App\Support\EvaluationScale::gradeFromAverage($avg) }} ({{ number_format($avg, 2) }})</span>
+                <span>{{ \App\Support\EvaluationScale::labelFromAverage($avg) }}</span>
               </div>
               <div class="db-bar {{ $scoreTone($avg) }}"><span style="width:{{ $scorePct($avg) }}%;"></span></div>
             </div>

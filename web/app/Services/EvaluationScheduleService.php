@@ -10,10 +10,6 @@ use Illuminate\Support\Collection;
 
 class EvaluationScheduleService
 {
-    public const OPEN_DAYS_BEFORE_PERIOD_END = 7;
-
-    public const MIN_TAIL_DAYS = 14;
-
     /**
      * Hitung seluruh siklus evaluasi bulanan berbasis tanggal masuk (anniversary cycle).
      *

@@ -1,3 +1,47 @@
+@if (($user->isOperationalManager() || $user->canMentor()) && $activeTab === 'reviews')
+<!-- MODAL: TAMBAH ASPEK RUBRIK / KURIKULUM (Reusable db.modal) -->
+<x-db.modal
+  id="modalAddAspect"
+  title="Tambah Aspek Penilaian"
+  title-id="addAspectModalTitle"
+  subtitle="Aspek baru otomatis ditambahkan di urutan terakhir formulir evaluasi."
+  subtitle-id="addAspectModalSub"
+  size="md"
+  :dismissable="true"
+  :form="true"
+  :form-action="route('dashboard.evaluation-aspects.store')"
+  form-method="POST"
+>
+  <input type="hidden" name="scope" id="addAspectScopeInput" value="GLOBAL">
+  <div class="db-field">
+    <label class="db-label" for="addAspectNameInput">Nama Aspek Penilaian</label>
+    <input
+      id="addAspectNameInput"
+      type="text"
+      name="name"
+      required
+      minlength="3"
+      maxlength="160"
+      placeholder="Contoh: Etika kerja &amp; kepatuhan SOP"
+      class="db-input"
+      autocomplete="off"
+    >
+  </div>
+  <div class="db-rubric-modal-tip">
+    <x-ui.icon name="info" size="14" />
+    <span>Gunakan frasa kualitas atau kompetensi (bukan kalimat tanya) agar selaras dengan predikat <strong>Sangat Kurang – Sangat Baik</strong>.</span>
+  </div>
+
+  <x-slot:footer>
+    <span class="db-modal__foot-meta">Urutan dapat digeser langsung setelah tersimpan</span>
+    <div class="db-modal__foot-actions">
+      <button type="button" class="db-btn" onclick="closeModal('modalAddAspect')">Batal</button>
+      <button type="submit" class="db-btn db-btn--primary">Simpan Aspek</button>
+    </div>
+  </x-slot:footer>
+</x-db.modal>
+@endif
+
 @if ($user->isOperationalManager() && in_array($activeTab, ['interns', 'users'], true))
 <!-- MODAL: DAFTARKAN PESERTA (Reusable db.modal, static backdrop) -->
 <x-db.modal

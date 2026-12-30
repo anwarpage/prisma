@@ -121,20 +121,20 @@ class MentorDirectoryAndKanbanTest extends TestCase
         $this->assertSame(0, (int) $rinaForAdmin->feedback_count);
         $this->assertNull($rinaForAdmin->feedback_avg);
 
-        // Bila ada ulasan dari alumni (terbuka), ADMIN melihat angka agregatnya tanpa isi komentar
+        // Bila ada ulasan dari alumni (terbuka), ADMIN melihat predikat agregatnya tanpa isi komentar
         MentorFeedback::create([
             'intern_id' => $alumniIntern->id,
             'mentor_id' => $mentorRina->mentorProfile->id,
-            'scores' => [['key' => 'responsivitas', 'label' => 'Responsivitas', 'grade' => 'SB', 'score' => 4]],
-            'score_avg' => 3.75,
+            'scores' => [['label' => 'Responsivitas', 'grade' => 'SB', 'numeric_score' => 5]],
+            'score_avg' => 4.75,
             'grade_summary' => 'SB',
             'comment_text' => 'Komentar rahasia alumni uji',
             'submitted_at' => now()->subMonths(7),
         ]);
         $adminDirAfter = $this->actingAs($admin)->get('/dashboard?tab=mentors')->assertOk();
         $rinaAfter = $adminDirAfter->viewData('mentors')->firstWhere('id', $mentorRina->mentorProfile->id);
-        $this->assertEquals(3.75, round((float) $rinaAfter->feedback_avg, 2));
-        $adminDirAfter->assertSee('3.75 · SB')->assertDontSee('Komentar rahasia alumni uji');
+        $this->assertEquals(4.75, round((float) $rinaAfter->feedback_avg, 2));
+        $adminDirAfter->assertSee('Sangat Baik')->assertDontSee('Komentar rahasia alumni uji');
 
         // Kepala BPS melihat Kanban dalam mode baca (data-can-drag="0")
         $this->actingAs($kepala)->get('/dashboard?tab=mentors&view=grouping')

@@ -24,6 +24,10 @@ class GovernanceAuditLog extends Model
         'division_deleted' => 'Divisi Dihapus Permanen',
         'mentor_division_updated' => 'Divisi Pembimbing Dipindahkan',
         'office_policy_updated' => 'Kebijakan Magang Diperbarui',
+        'evaluation_aspect_created' => 'Aspek Evaluasi Ditambahkan',
+        'evaluation_aspect_updated' => 'Aspek Evaluasi Diperbarui',
+        'evaluation_aspect_reordered' => 'Urutan Aspek Evaluasi Diubah',
+        'evaluation_aspect_deleted' => 'Aspek Evaluasi Dihapus',
         'pdf_identity_updated' => 'Identitas & Kop PDF Diperbarui',
         'institution_merged' => 'Institusi Digabungkan',
         'major_merged' => 'Program Studi Digabungkan',
@@ -74,9 +78,9 @@ class GovernanceAuditLog extends Model
     public function getActionToneAttribute(): string
     {
         return match ($this->action) {
-            'account_deactivated', 'account_deleted', 'division_deleted', 'division_archived' => 'ui-chip--danger',
+            'account_deactivated', 'account_deleted', 'division_deleted', 'division_archived', 'evaluation_aspect_deleted' => 'ui-chip--danger',
             'role_changed', 'password_reset', 'break_glass_superadmin' => 'ui-chip--warn',
-            'account_created', 'account_reactivated', 'division_created', 'division_reactivated' => 'ui-chip--ok',
+            'account_created', 'account_reactivated', 'division_created', 'division_reactivated', 'evaluation_aspect_created' => 'ui-chip--ok',
             default => 'ui-chip--sky',
         };
     }

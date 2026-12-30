@@ -11,13 +11,6 @@ class MentorFeedback extends Model
 {
     protected $table = 'mentor_feedbacks';
 
-    public const ASPECTS = [
-        'responsivitas' => 'Ketersediaan & responsivitas pembimbing',
-        'arahan' => 'Kejelasan arahan & bimbingan tugas',
-        'umpan_balik' => 'Kualitas umpan balik & evaluasi',
-        'lingkungan' => 'Lingkungan kerja & dukungan fasilitas',
-    ];
-
     public const OPEN_DAYS_BEFORE_END = 14;
 
     protected $fillable = [
@@ -70,7 +63,7 @@ class MentorFeedback extends Model
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
         return $this->scopeAccessibleTo($query, $user)
-            ->with(['intern.user', 'intern.institution', 'intern.major', 'mentor.user'])
+            ->with(['intern.user:id,name', 'intern.institution:id,canonical_name', 'mentor.user:id,name', 'mentor.division:id,name'])
             ->latest('submitted_at');
     }
 

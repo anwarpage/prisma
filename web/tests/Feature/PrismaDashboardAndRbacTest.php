@@ -191,7 +191,7 @@ class PrismaDashboardAndRbacTest extends TestCase
 
         $evalMonth2 = MonthlyEvaluation::where('intern_id', $fauzil->internProfile->id)->where('period_number', 2)->with('scores')->firstOrFail();
         $this->assertSame('SB', $evalMonth2->grade_summary);
-        $this->assertSame(4.0, $evalMonth2->score_avg);
+        $this->assertSame(5.0, $evalMonth2->score_avg);
         $this->assertCount($activeAspects->count(), $evalMonth2->scores);
 
         // Snapshot immutability: menghapus aspek kurikulum tidak merusak histori penilaian Bulan 2

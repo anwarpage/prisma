@@ -81,6 +81,7 @@ Route::middleware(['auth', 'active', 'workflow'])->group(function () {
     Route::get('/dashboard/archives/{type}/{id}/download', [ArchiveController::class, 'downloadArchive'])->name('dashboard.archives.download');
 
     Route::post('/dashboard/evaluation-aspects', [EvaluationController::class, 'storeAspect'])->name('dashboard.evaluation-aspects.store');
+    Route::patch('/dashboard/evaluation-aspects/reorder', [EvaluationController::class, 'reorderAspects'])->name('dashboard.evaluation-aspects.reorder');
     Route::patch('/dashboard/evaluation-aspects/{aspect}', [EvaluationController::class, 'updateAspect'])->name('dashboard.evaluation-aspects.update');
     Route::delete('/dashboard/evaluation-aspects/{aspect}', [EvaluationController::class, 'destroyAspect'])->name('dashboard.evaluation-aspects.destroy');
     Route::post('/dashboard/interns/{intern}/evaluations/{period}', [EvaluationController::class, 'storeMonthlyEvaluation'])->whereNumber('period')->name('dashboard.evaluations.monthly.store');

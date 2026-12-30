@@ -1565,9 +1565,9 @@
         <div class="db-card">
           <div class="db-settings-row">
             <div class="db-settings-row__info">
-              <div class="db-settings-row__title">Aspek Penilaian Standar (Global)</div>
+              <div class="db-settings-row__title">Rubrik Penilaian Magang</div>
               <div class="db-settings-row__desc">
-                Saat ini terdapat <strong>{{ $activeGlobalAspectsCount ?? 0 }} aspek aktif</strong> yang otomatis tampil pada formulir Evaluasi Bulanan seluruh pembimbing.
+                Saat ini aktif <strong>{{ $activeGlobalAspectsCount ?? 0 }} aspek evaluasi peserta</strong> (bulanan) dan <strong>{{ $activeMentorFeedbackAspectsCount ?? 0 }} aspek evaluasi pembimbing</strong> (akhir periode).
               </div>
             </div>
             <div class="db-settings-row__control">
@@ -1575,7 +1575,7 @@
                 href="{{ route('dashboard', ['tab' => 'reviews', 'view' => $canManageOfficeSettings ? 'aspects' : 'evaluations']) }}"
                 class="db-btn db-btn--sm"
               >
-                <span>{{ $canManageOfficeSettings ? 'Kelola Aspek Standar' : 'Lihat Evaluasi' }}</span>
+                <span>{{ $canManageOfficeSettings ? 'Kelola Rubrik' : 'Lihat Evaluasi' }}</span>
                 <x-ui.icon name="external-link" size="14" />
               </a>
             </div>

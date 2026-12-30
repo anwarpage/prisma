@@ -877,9 +877,10 @@ class HistoricalDummySeeder extends Seeder
         $gradeFromRoll = function (int $roll): string {
             return match (true) {
                 $roll >= 62 => 'SB',
-                $roll >= 22 => 'B',
-                $roll >= 6 => 'C',
-                default => 'K',
+                $roll >= 25 => 'B',
+                $roll >= 10 => 'C',
+                $roll >= 4 => 'K',
+                default => 'SK',
             };
         };
 
@@ -944,15 +945,17 @@ class HistoricalDummySeeder extends Seeder
                 ],
             ];
 
+            EvaluationAspect::ensureDefaultMentorFeedbackAspects();
+            $fbAspects = EvaluationAspect::mentorFeedback()->active()->ordered()->get();
             $scores = [];
             $sum = 0;
-            foreach (MentorFeedback::ASPECTS as $key => $label) {
+            foreach ($fbAspects as $aspect) {
                 $grade = $gradeFromRoll($this->randInt(1, 100) + $yearBoost);
                 $num = EvaluationScale::scoreOf($grade);
                 $sum += $num;
-                $scores[] = ['key' => $key, 'label' => $label, 'grade' => $grade, 'numeric_score' => $num];
+                $scores[] = ['aspect_id' => $aspect->id, 'label' => $aspect->name, 'grade' => $grade, 'numeric_score' => $num];
             }
-            $avg = round($sum / count($scores), 2);
+            $avg = round($sum / max(1, count($scores)), 2);
             $summary = EvaluationScale::gradeFromAverage($avg);
             $fbAt = $endDate->copy()->subDays($this->randInt(0, 3))->setTime($this->randInt(9, 16), $this->randInt(0, 59));
 

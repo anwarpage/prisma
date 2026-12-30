@@ -578,9 +578,11 @@ class DatabaseSeeder extends Seeder
             }
         }
 
-        // 7. Master Aspek Penilaian Standar (8 Aspek Super Admin) + Capaian Kurikulum per Mentor (Maks 5)
+        // 7. Master Aspek Penilaian Standar (8 Aspek Peserta + 4 Aspek Pembimbing) + Capaian Kurikulum per Mentor (Maks 5)
         EvaluationAspect::ensureDefaultGlobalAspects();
+        EvaluationAspect::ensureDefaultMentorFeedbackAspects();
         $globalAspects = EvaluationAspect::global()->active()->ordered()->get();
+        $mentorFeedbackAspects = EvaluationAspect::mentorFeedback()->active()->ordered()->get();
 
         $curriculumSeed = [
             'IPDS' => ['Pengembangan & Integrasi Sistem', 'Pengelolaan Basis Data'],
@@ -653,24 +655,24 @@ class DatabaseSeeder extends Seeder
             $eval->scores()->createMany($rows);
         };
 
-        $seedFeedback = function (InternProfile $intern, array $gradesByKey, string $comment, Carbon $submittedAt): void {
+        $seedFeedback = function (InternProfile $intern, array $gradesByIndex, string $comment, Carbon $submittedAt) use ($mentorFeedbackAspects): void {
             if (! $intern->mentor_id) {
                 return;
             }
             $scores = [];
             $sum = 0;
-            foreach (MentorFeedback::ASPECTS as $key => $label) {
-                $grade = $gradesByKey[$key] ?? 'B';
+            foreach ($mentorFeedbackAspects as $idx => $aspect) {
+                $grade = $gradesByIndex[$idx] ?? 'B';
                 $num = EvaluationScale::scoreOf($grade);
                 $sum += $num;
                 $scores[] = [
-                    'key' => $key,
-                    'label' => $label,
+                    'aspect_id' => $aspect->id,
+                    'label' => $aspect->name,
                     'grade' => $grade,
                     'numeric_score' => $num,
                 ];
             }
-            $avg = round($sum / count($scores), 2);
+            $avg = round($sum / max(1, count($scores)), 2);
             MentorFeedback::updateOrCreate(
                 ['intern_id' => $intern->id],
                 [
@@ -700,7 +702,7 @@ class DatabaseSeeder extends Seeder
         $seedMonthly($nadia, 2, ['SB', 'SB', 'SB', 'SB', 'SB', 'SB', 'B', 'SB', 'SB', 'SB'], 'Mampu menyusun ringkasan indikator kemiskinan makro daerah secara mandiri dengan grafik yang akurat.');
         $seedFeedback(
             $nadia,
-            ['responsivitas' => 'B', 'arahan' => 'SB', 'umpan_balik' => 'B', 'lingkungan' => 'B'],
+            ['B', 'SB', 'B', 'B'],
             'Bimbingan analisis Susenas sangat bermanfaat dan terarah, hanya di minggu pertama sempat menunggu jadwal koordinasi karena tim sedang dinas lapangan.',
             Carbon::parse('2026-12-08 14:20:00')
         );
@@ -712,7 +714,7 @@ class DatabaseSeeder extends Seeder
         $seedMonthly($rizky, 3, ['SB', 'SB', 'SB', 'SB', 'SB', 'SB', 'SB', 'SB', 'SB'], 'Menyelesaikan seluruh target pemagangan nasional dengan sangat baik, dokumentasi rapi dan siap dipakai tim.');
         $seedFeedback(
             $rizky,
-            ['responsivitas' => 'SB', 'arahan' => 'SB', 'umpan_balik' => 'SB', 'lingkungan' => 'B'],
+            ['SB', 'SB', 'SB', 'B'],
             'Pengalaman pemagangan nasional di Fungsi Produksi BPS Kabupaten Banjar sangat terarah dan menambah wawasan statistik pertanian.',
             Carbon::parse('2026-09-29 11:00:00')
         );

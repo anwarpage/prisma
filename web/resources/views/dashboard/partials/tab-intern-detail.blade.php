@@ -14,9 +14,8 @@
   $internKpis = [];
   if ($canViewEvaluations) {
       $internKpis[] = [
-          'label' => 'Indeks Evaluasi',
-          'value' => $diAvg !== null ? number_format($diAvg, 2) : '–',
-          'suffix' => $diAvg !== null ? '(' . $diGrade . ')' : null,
+          'label' => 'Predikat Evaluasi',
+          'value' => EvaluationScale::labelOf($diGrade),
       ];
       $internKpis[] = [
           'label' => 'Evaluasi Bulanan',
@@ -612,7 +611,7 @@
           </div>
           @if ($diAvg !== null)
             <span class="ui-chip {{ EvaluationScale::toneOf($diGrade) }}">
-              Rata-rata {{ number_format($diAvg, 2) }}/4.00 · {{ EvaluationScale::labelOf($diGrade) }}
+              {{ EvaluationScale::labelOf($diGrade) }}
             </span>
           @endif
         </div>
@@ -627,8 +626,8 @@
                     <span style="color:var(--p-accent);font-size:11px;">· Kurikulum</span>
                   @endif
                 </span>
-                <span style="font-variant-numeric:tabular-nums;color:var(--u-muted);white-space:nowrap;">
-                  <strong>{{ $aspGrade }}</strong> ({{ number_format($asp['avg'], 1) }})
+                <span style="color:var(--u-muted);white-space:nowrap;">
+                  <strong>{{ EvaluationScale::labelOf($aspGrade) }}</strong>
                 </span>
               </div>
               <div class="db-bar {{ EvaluationScale::barToneOf($asp['avg']) }}"><span style="width:{{ EvaluationScale::percentOf($asp['avg']) }}%;"></span></div>
@@ -658,7 +657,7 @@
                 @php
                   $isActiveSlot = $detailSelectedSlot && $detailSelectedSlot['period_number'] === $p['period_number'];
                   $pBadge = match ($p['status']) {
-                      'COMPLETED' => [$p['evaluation']->grade_summary, EvaluationScale::toneOf($p['evaluation']->grade_summary)],
+                      'COMPLETED' => [EvaluationScale::labelOf($p['evaluation']->grade_summary), EvaluationScale::toneOf($p['evaluation']->grade_summary)],
                       'OVERDUE' => ['Terlambat', 'ui-chip--danger'],
                       'OPEN' => ['Buka', 'ui-chip--warn'],
                       default => ['Mendatang', ''],
@@ -885,12 +884,20 @@
         @if (! $fb)
           <div class="db-empty">Peserta belum mengirimkan evaluasi akhir pembimbing.</div>
         @elseif ($fb->isUnlockedFor($user))
+          @php
+            $fbDetailLowCount = EvaluationScale::attentionCount(collect($fb->scores ?? [])->pluck('grade'), $fb->grade_summary);
+          @endphp
           <div style="display:grid;gap:14px;">
             <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--u-muted);">
               <span>Untuk pembimbing <strong style="color:var(--p-heading);">{{ $fb->mentor?->user?->name ?? '-' }}</strong> · Dikirim {{ $fb->submitted_at->locale('id')->translatedFormat('d M Y, H:i') }} WITA</span>
-              <span class="ui-chip {{ EvaluationScale::toneOf($fb->grade_summary) }}">
-                {{ $fb->grade_summary }} · {{ number_format($fb->score_avg, 2) }}/4.00 ({{ EvaluationScale::labelOf($fb->grade_summary) }})
-              </span>
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+                <span class="ui-chip {{ EvaluationScale::toneOf($fb->grade_summary) }}">
+                  {{ EvaluationScale::labelOf($fb->grade_summary) }}
+                </span>
+                @if ($fbDetailLowCount > 0)
+                  <span class="ui-chip ui-chip--orange" style="font-size:11px;">{{ $fbDetailLowCount }} aspek perlu perhatian</span>
+                @endif
+              </div>
             </div>
 
             <div class="db-eval-table-wrap">
@@ -898,7 +905,7 @@
                 <thead>
                   <tr>
                     <th>Aspek Pembimbingan</th>
-                    <th style="width:140px;text-align:right;">Hasil</th>
+                    <th style="width:160px;text-align:right;">Predikat</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -907,7 +914,7 @@
                       <td>{{ $sc['label'] ?? $sc['key'] }}</td>
                       <td style="text-align:right;">
                         <span class="ui-chip {{ EvaluationScale::toneOf($sc['grade'] ?? null) }}">
-                          {{ $sc['grade'] ?? '-' }} · {{ EvaluationScale::labelOf($sc['grade'] ?? null) }}
+                          {{ EvaluationScale::labelOf($sc['grade'] ?? null) }}
                         </span>
                       </td>
                     </tr>
